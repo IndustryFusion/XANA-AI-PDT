@@ -289,7 +289,7 @@ async def ifric_check(registry, token="tok", participant=FACTORY, url=REGISTRY):
     class Gateway:
         connection = Connection()
 
-    settings = make_settings()
+    settings = gateway_settings()
     service = HealthService(
         settings, Migrator(settings.postgres_memory_url.get_secret_value()), gateway=Gateway(), registry=client
     )
@@ -325,12 +325,49 @@ async def test_health_without_a_token():
     assert check["status"] == "degraded" and "Not connected" in check["detail"]
 
 
+async def test_health_without_a_dataspace_credential_is_not_configured():
+    registry = Registry()
+    client = RegistryClient(make_settings(ifric_url=REGISTRY), lambda: "tok", transport=registry.transport())
+
+    class Connection:
+        participant_id = None
+
+        async def status(self):
+            return {"state": "disconnected", "credential_configured": False}
+
+    class Gateway:
+        connection = Connection()
+
+    settings = gateway_settings()
+    service = HealthService(
+        settings, Migrator(settings.postgres_memory_url.get_secret_value()), gateway=Gateway(), registry=client
+    )
+    check = await service._ifric_check()
+    assert check[0] == "not_configured" and "credential" in check[1]
+
+
+async def test_health_of_a_dataspace_that_waits_for_a_sign_in_says_so():
+    class Connection:
+        participant_id = None
+
+        async def status(self):
+            return {"state": "not_configured", "needs_sign_in": True, "credential_configured": False}
+
+    class Gateway:
+        connection = Connection()
+
+    settings = gateway_settings()
+    service = HealthService(settings, Migrator(settings.postgres_memory_url.get_secret_value()), gateway=Gateway())
+    status, detail = await service._connector_check()
+    assert status == "not_configured" and "sign-in" in detail and "no client" not in detail
+
+
 async def test_health_not_configured_does_not_count():
     settings = make_settings()
     service = HealthService(settings, Migrator(settings.postgres_memory_url.get_secret_value()))
     report = await service.report(fresh=True)
     check = next(c for c in report["checks"] if c["id"] == "ifric")
-    assert check["status"] == "ok" and "No IFRIC" in check["detail"] and report["overall"] == "error"
+    assert check["status"] == "not_configured" and "No IFRIC" in check["detail"] and report["overall"] == "error"
 
 
 # ── Through the application ─────────────────────────────────────────────────

@@ -79,6 +79,10 @@ export default function DevControls() {
             <input type="checkbox" checked={Boolean(controls.noWriteRole)} onChange={(e) => update({ noWriteRole: e.target.checked })} />
             Signed-in operator may not change the factory&apos;s data (Factory-Reader, not Factory-Admin)
           </label>
+          <label className="row">
+            <input type="checkbox" checked={Boolean(controls.accessRefused)} onChange={(e) => update({ accessRefused: e.target.checked })} />
+            The broker refuses the operator although the role allows reading (access problem)
+          </label>
           <label className="field">
             <span className="field__label">Dataspace connection</span>
             <select value={controls.connection ?? store.get().connection.state} onChange={(e) => update({ connection: e.target.value })}>

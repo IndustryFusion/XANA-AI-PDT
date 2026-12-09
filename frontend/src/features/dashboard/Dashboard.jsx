@@ -278,9 +278,33 @@ function HealthTile({ opts }) {
                 </li>
               ))}
             </ul>
+            <AccessLines access={health.access} />
           </div>
         )}
       </DataView>
     </Card>
+  )
+}
+
+const ACCESS_LINES = {
+  broker_read: { no_role: 'No read access (role missing)', refused: 'Access problem: reading the data' },
+  broker_write: { no_role: 'No write access (role missing)', refused: 'Access problem: changing the data' },
+  mqtt_read: { refused: 'Access problem: live updates' },
+  machine_events: { no_role: 'No machine events (role missing)', refused: 'Access problem: machine events' },
+}
+
+/** What the signed-in operator may not do, beside the health it doesn't change. */
+function AccessLines({ access = [] }) {
+  const lines = access.map((a) => ({ ...a, text: ACCESS_LINES[a.id]?.[a.status] })).filter((a) => a.text)
+  if (!lines.length) return null
+  return (
+    <ul className="tile__list" aria-label="Your access">
+      {lines.map((a) => (
+        <li key={a.id} className="tile__item">
+          <span title={a.detail ?? undefined}>{a.text}</span>
+          <StatusBadge kind="access" value={a.status} />
+        </li>
+      ))}
+    </ul>
   )
 }

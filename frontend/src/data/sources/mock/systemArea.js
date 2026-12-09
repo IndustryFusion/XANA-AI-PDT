@@ -130,9 +130,36 @@ export function createSystemArea(store, { connectionState }) {
     if (id === 'knowledge-base' && failed('knowledgeBase')) return down('Not reachable (simulated failure).')
     if (id === 'gateway') {
       if (failed('dataspace') || !gatewayReachable) return down('Not reachable (simulated failure).')
-      if (connectionState() === 'not_configured') return { id, label, status: 'unknown', latencyMs: null, detail: 'No dataspace connection is configured.' }
+      if (connectionState() === 'not_configured') return { id, label, status: 'not_configured', latencyMs: null, detail: 'No dataspace is configured.' }
     }
     return { id, label, status: 'ok', latencyMs, detail: address ? `Reached at ${address}` : null }
+  }
+
+  /** What the signed-in operator may do, as the backend reports it apart from the health. */
+  function access(checks) {
+    const { authEnabled, noReadRole, noWriteRole, accessRefused } = currentControls()
+    const readRole = 'Factory-Admin or Factory-Reader on client scorpio'
+    const writeRole = 'Factory-Admin on client scorpio'
+    const entry = (id, label, status, detail) => ({ id, label, status, detail })
+    const brokerDown = checks.find((c) => c.id === 'context-broker')?.status === 'error'
+    const read = () => {
+      if (authEnabled && noReadRole) return ['no_role', `No read access: that needs ${readRole}. The broker was not asked.`]
+      if (brokerDown) return ['unknown', 'Not checked: the context broker is not available.']
+      if (accessRefused) return ['refused', 'The broker refused the operator\'s token (HTTP 403) although the role allows reading: likely a misconfiguration.']
+      return ['ok', 'The broker answers the operator\'s requests.']
+    }
+    const write = authEnabled && (noReadRole || noWriteRole)
+      ? ['no_role', `No write access: that needs ${writeRole}.`]
+      : ['ok', authEnabled ? `The operator has ${writeRole}.` : 'Sign-in is off: the broker decides.']
+    const [readStatus, readDetail] = read()
+    return [
+      entry('broker_read', "Read the factory's data (context broker)", readStatus, readDetail),
+      entry('broker_write', "Change the factory's data (context broker)", ...write),
+      entry('mqtt_read', 'Live updates (MQTT broker)', readStatus, readStatus === 'ok' ? 'The MQTT broker accepts the operator for live updates.' : readDetail),
+      // Machine events are subscribed with the operator's identity, which needs the write role.
+      entry('machine_events', 'Machine events (subscription in the context broker)', write[0] === 'no_role' ? 'no_role' : 'ok',
+        write[0] === 'no_role' ? `No machine events: subscribing needs ${writeRole}.` : 'Subscribed with the operator\'s identity.'),
+    ]
   }
 
   return {
@@ -140,9 +167,11 @@ export function createSystemArea(store, { connectionState }) {
       const checks = store.get().health.map(check)
       const errors = checks.filter((c) => c.status === 'error').length
       return {
+        // Only availability counts: the operator's access never makes the platform degraded.
         overall: errors === 0 ? 'ok' : errors === checks.length ? 'error' : 'degraded',
         checkedAt: new Date().toISOString(),
         checks,
+        access: access(checks),
         models: [{
           name: 'llama3.1',
           role: 'agent',

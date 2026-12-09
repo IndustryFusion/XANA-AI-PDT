@@ -41,6 +41,7 @@ describe('dependency health', () => {
       checks: [
         { id: 'alerta', label: 'Alert manager', status: 'error', latencyMs: 3, detail: 'Alerta refused the key (HTTP 401)', probe: 'http://alerta:8080/api/alerts/count', hint: 'Check ALERTA_API_KEY.' },
         { id: 'broker', label: 'Context broker', status: 'ok', latencyMs: 3, detail: 'Reachable', probe: 'http://broker:9090', hint: 'Check NGSI_URL.' },
+        { id: 'gateway', label: 'Dataspace gateway', status: 'not_configured', latencyMs: null, detail: 'GATEWAY_URL is not set', hint: 'Check GATEWAY_URL.' },
       ],
       models: [],
     })
@@ -49,6 +50,7 @@ describe('dependency health', () => {
     expect(within(checkRow('alerta')).getByTestId('check-probe')).toHaveTextContent('http://alerta:8080/api/alerts/count')
     expect(within(checkRow('alerta')).getByTestId('check-hint')).toHaveTextContent('Check ALERTA_API_KEY.')
     expect(within(checkRow('broker')).queryByTestId('check-hint')).toBeNull()
+    expect(within(checkRow('gateway')).queryByTestId('check-hint')).toBeNull()
     read.mockRestore()
   })
 
@@ -310,5 +312,21 @@ describe('allowed contexts', () => {
     expect(screen.getByText(/Contexts can be added on a backend with a memory database/)).toBeVisible()
     expect(screen.queryByText(/Only an operator with/)).toBeNull()
     read.mockRestore()
+  })
+})
+
+describe('a dataspace that is not configured', () => {
+  test('shows Not configured, neutral, and leaves the overall health OK', async () => {
+    open({ connection: 'not_configured' })
+    const health = await healthTable()
+    const badge = within(checkRow('gateway')).getByText('Not configured')
+    expect(badge.closest('.badge')).toHaveClass('badge--neutral')
+    expect(within(health).getByText('Overall health: OK')).toBeVisible()
+  })
+
+  test('configured but unreachable stays degraded', async () => {
+    open({ gatewayReachable: false })
+    const health = await healthTable()
+    expect(within(health).getByText('Overall health: Degraded')).toBeVisible()
   })
 })

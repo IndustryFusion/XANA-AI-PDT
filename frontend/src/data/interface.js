@@ -87,7 +87,11 @@ export const ALERT_ACTIONS = ['ack', 'unack', 'shelve', 'unshelve', 'close', 'op
 /** Health of live entity updates, and per-entity results of an import. */
 export const LIVE_UPDATE_STATES = ['ok', 'unavailable']
 export const IMPORT_RESULTS = ['created', 'updated', 'failed']
-export const HEALTH_STATES = ['ok', 'degraded', 'error', 'unknown']
+// `not_configured`: the installation has no such service set up -- neutral, never part of the overall health.
+export const HEALTH_STATES = ['ok', 'degraded', 'error', 'unknown', 'not_configured']
+// What the signed-in operator may do, apart from the platform's health: allowed, the role is missing, a role the
+// broker refuses (likely a misconfiguration), nobody signed in, or not checked (the broker is down).
+export const ACCESS_STATES = ['ok', 'no_role', 'refused', 'not_signed_in', 'unknown']
 
 /** Dataspace: data-sharing tiers, policy status of a capability, and capability request statuses. */
 export const SHARING_TIERS = ['minimal', 'adjacent', 'timeseries']
@@ -448,6 +452,7 @@ export const SHAPES = {
       overall: { $enum: HEALTH_STATES },
       checkedAt: 'date',
       checks: [{ id: 'string', label: 'string', status: { $enum: HEALTH_STATES }, latencyMs: '?number', detail: '?string', probe: { $optional: '?string' }, hint: { $optional: '?string' } }],
+      access: { $optional: [{ id: 'string', label: 'string', status: { $enum: ACCESS_STATES }, detail: '?string' }] },
       models: [{ name: 'string', role: 'string', provider: 'string', available: 'boolean' }],
     },
     getServiceSettings: [serviceSetting],

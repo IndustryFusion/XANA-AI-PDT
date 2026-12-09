@@ -159,7 +159,11 @@ def create_app(
         return service_identity.token() or session.token()
 
     machine_watch = MachineWatch(
-        settings, triggered_token, session.enabled, identity_problem=lambda: service_identity.problem
+        settings,
+        triggered_token,
+        session.enabled,
+        identity_problem=lambda: service_identity.problem,
+        by_operator=lambda: session.enabled and service_identity.token() is None,
     )
     health = health or HealthService(
         settings,
@@ -168,6 +172,7 @@ def create_app(
         gateway=gateway_client,
         registry=registry,
         machine_watch=machine_watch,
+        rights=session.data_rights,
     )
     agent = agent or AgentDeps.from_settings(settings, token=session.token, triggered_token=triggered_token)
     incident_store = IncidentStore(db)

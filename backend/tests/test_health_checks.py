@@ -123,42 +123,42 @@ def mqtt():
     return FakeMqtt
 
 
-async def test_mqtt_connects_with_the_operators_token(mqtt):
-    status, detail = await service(token=lambda: TOKEN, mqtt_client=mqtt, keycloak_url="http://k")._mqtt()
-    assert status == "ok"
+async def test_mqtt_access_connects_with_the_operators_token(mqtt):
+    entry = await service(token=lambda: TOKEN, mqtt_client=mqtt, keycloak_url="http://k")._mqtt_access(TOKEN)
+    assert entry["status"] == "ok"
     assert mqtt.made[0]["password"] == TOKEN and mqtt.made[0]["hostname"] == "emqx" and mqtt.made[0]["port"] == 1883
-    assert TOKEN not in detail
+    assert TOKEN not in entry["detail"]
 
 
-async def test_mqtt_without_sign_in_connects_with_nothing(mqtt):
-    assert (await service(mqtt_client=mqtt)._mqtt())[0] == "ok"
+async def test_mqtt_access_without_sign_in_connects_with_nothing(mqtt):
+    assert (await service(mqtt_client=mqtt)._mqtt_access(None))["status"] == "ok"
     assert mqtt.made[0]["password"] is None
 
 
 @pytest.mark.parametrize("code", [4, 5, 134, 135])
-async def test_refused_mqtt_credentials_are_a_failure(mqtt, code):
+async def test_refused_mqtt_credentials_are_an_access_problem(mqtt, code):
     mqtt.refuse = code
-    status, detail = await service(mqtt_client=mqtt)._mqtt()
-    assert status == "error"
-    assert "refused" in detail
+    entry = await service(mqtt_client=mqtt)._mqtt_access(None)
+    assert entry["status"] == "refused"
+    assert "refused" in entry["detail"]
 
 
-async def test_another_mqtt_failure_is_a_failure_too(mqtt):
+async def test_another_mqtt_failure_leaves_access_unknown(mqtt):
     mqtt.refuse = 3
     report = await service(mqtt_client=mqtt).report()
-    check = next(c for c in report["checks"] if c["id"] == "mqtt")
-    assert check["status"] == "error"
+    access = next(a for a in report["access"] if a["id"] == "mqtt_read")
+    assert access["status"] == "unknown"
 
 
-async def test_mqtt_with_nobody_signed_in_checks_only_that_it_can_be_reached(mqtt):
+async def test_mqtt_availability_only_checks_that_it_can_be_reached(mqtt):
     listening = await asyncio.start_server(lambda r, w: w.close(), "127.0.0.1", 0)
     port = listening.sockets[0].getsockname()[1]
     async with listening:
         status, detail = await service(
-            token=lambda: None, mqtt_client=mqtt, keycloak_url="http://k", mqtt_broker_url=f"mqtt://127.0.0.1:{port}"
+            token=lambda: TOKEN, mqtt_client=mqtt, keycloak_url="http://k", mqtt_broker_url=f"mqtt://127.0.0.1:{port}"
         )._mqtt()
-    assert status == "degraded"
-    assert "credentials can't be checked" in detail
+    assert status == "ok"
+    assert f"127.0.0.1:{port}" in detail
     assert mqtt.made == []
 
 
@@ -293,9 +293,9 @@ def test_settings_and_probes_mask_a_query():
 
 
 async def test_a_broker_refusing_the_token_says_so():
-    status, detail = await service(answering(401))._broker()
-    assert status == "error"
-    assert "refused" in detail
+    entry = await service(answering(401))._read_access(TOKEN)
+    assert entry["status"] == "refused"
+    assert "refused" in entry["detail"] and TOKEN not in entry["detail"]
 
 
 def test_settings_can_be_read_and_not_changed():

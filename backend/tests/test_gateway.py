@@ -683,11 +683,47 @@ async def test_health_when_up():
     await conn.close()
 
 
-async def test_health_when_not_connected():
+async def test_health_when_configured_and_not_connected():
     space = Dataspace()
-    checks = await health_of(space, connection(space))
+    checks = await health_of(space, connection(space, store=MemoryStore(StoredCredential(secret=SECRET))))
     assert checks["gateway"]["status"] == "ok" and checks["dataspace_connector"]["status"] == "degraded"
     assert "Not connected" in checks["dataspace_connector"]["detail"]
+
+
+async def test_health_without_a_credential_is_not_configured_and_stays_out_of_the_overall_state():
+    space = Dataspace()
+    settings = gateway_settings()
+    service = HealthService(
+        settings,
+        Migrator(settings.postgres_memory_url.get_secret_value()),
+        gateway=GatewayClient(connection(space), transport=space.transport()),
+        probes=None,
+    )
+    service._probes = {k: service._probes[k] for k in ("gateway", "dataspace_connector")}
+    report = await service.report(fresh=True)
+    checks = {c["id"]: c for c in report["checks"]}
+    assert checks["gateway"]["status"] == "ok"  # its address is configured: it is checked as it is
+    assert checks["dataspace_connector"]["status"] == "not_configured"
+    assert "credential" in checks["dataspace_connector"]["detail"]
+    assert report["overall"] == "ok"
+
+
+async def test_a_configured_dataspace_that_is_down_is_degraded():
+    space = Dataspace()
+    space.gateway_down = True
+    settings = gateway_settings()
+    service = HealthService(
+        settings,
+        Migrator(settings.postgres_memory_url.get_secret_value()),
+        gateway=GatewayClient(
+            connection(space, store=MemoryStore(StoredCredential(secret=SECRET))), transport=space.transport()
+        ),
+    )
+    service._probes = {k: service._probes[k] for k in ("gateway", "dataspace_connector")}
+    report = await service.report(fresh=True)
+    checks = {c["id"]: c["status"] for c in report["checks"]}
+    assert checks["gateway"] == "error" and checks["dataspace_connector"] == "degraded"
+    assert report["overall"] != "ok"
 
 
 async def test_health_when_the_gateway_is_down():
@@ -712,9 +748,10 @@ async def test_no_dataspace_leaves_the_overall_state_alone(caplog):
     with caplog.at_level(logging.ERROR, logger="httpx"):
         report = await service.report(fresh=True)
     checks = {c["id"]: c for c in report["checks"]}
-    assert checks["gateway"]["status"] == "ok" and "No dataspace" in checks["gateway"]["detail"]
-    assert checks["dataspace_connector"]["status"] == "ok"
-    assert report["overall"] == "error"  # everything else is down, and these two don't hide that
+    assert checks["gateway"]["status"] == "not_configured" and "No dataspace" in checks["gateway"]["detail"]
+    assert checks["dataspace_connector"]["status"] == "not_configured"
+    assert checks["ifric"]["status"] == "not_configured"
+    assert report["overall"] == "error"  # everything else is down, and these don't hide that
 
 
 # ── With a database: what is stored, and a restart ──────────────────────────

@@ -164,12 +164,16 @@ async def test_broker_probe():
     s = make_settings(ngsi_tenant="plant")
 
     def handler(request):
+        if request.url.path == "/q/health/ready":
+            assert "authorization" not in request.headers
+            return httpx.Response(200, json={"status": "UP"})
         assert request.url.path == "/ngsi-ld/v1/types"
         assert request.headers["NGSILD-Tenant"] == "plant"
         return httpx.Response(200, json=[])
 
-    status, _ = await HealthService(s, Migrator(""), transport=httpx.MockTransport(handler))._broker()
-    assert status == "ok"
+    checks = HealthService(s, Migrator(""), transport=httpx.MockTransport(handler))
+    assert (await checks._broker())[0] == "ok"
+    assert (await checks._read_access("t"))["status"] == "ok"
 
 
 def test_app_starts_without_dependencies():

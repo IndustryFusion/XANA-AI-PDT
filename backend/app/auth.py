@@ -152,6 +152,22 @@ class KeycloakSession:
         """The role that may change the factory's data, as operators read it."""
         return f"{WRITE_ROLE} on client {self.client_id}"
 
+    def data_rights(self) -> dict[str, Any] | None:
+        """What the signed-in operator may do with the factory's data, and the roles that may; None when nobody is
+        signed in."""
+        token = self.token()
+        if token is None:
+            return None
+        claims = token_claims(token)
+        return {
+            # Who it is, so that the health report never gives one operator another's access.
+            "operator": str(claims.get("sub") or claims.get("preferred_username", "")),
+            "read": any(role in READ_ROLES for role in self.data_roles()),
+            "write": self.may_write_data(),
+            "read_role": self.read_role(),
+            "write_role": self.write_role(),
+        }
+
     def status(self) -> dict[str, Any]:
         token = self.token()
         if token is None:

@@ -41,3 +41,32 @@ test('an operator who reads but may not change the data finds the changes greyed
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Import…' })).toHaveAttribute('title', NO_WRITE)
 })
+
+test('without a read role the broker is healthy, access says the role is missing, and nothing is degraded', async ({ page }) => {
+  await presetControls(page, { noReadRole: true })
+  await openSignedIn(page, '/system')
+  const health = page.getByRole('region', { name: 'Dependency health' })
+  await expect(health.getByText('Overall health: OK')).toBeVisible()
+  await expect(health.locator('tr[data-check="context-broker"]').getByText('OK', { exact: true })).toBeVisible()
+  const access = page.getByRole('region', { name: 'Your access' })
+  await expect(access.locator('tr[data-access="broker_read"]').getByText('No access (role missing)')).toBeVisible()
+  await page.goto('/')
+  await expect(page.getByText('No read access (role missing)')).toBeVisible()
+  await expect(page.getByText('Overall: ok')).toBeVisible()
+})
+
+test('a context broker outage is degraded, with or without a role', async ({ page }) => {
+  await presetControls(page, { noReadRole: true, failure: { entities: 'unavailable' } })
+  await openSignedIn(page, '/system')
+  const health = page.getByRole('region', { name: 'Dependency health' })
+  await expect(health.getByText('Overall health: Degraded')).toBeVisible()
+  await expect(health.locator('tr[data-check="context-broker"]').getByText('Error')).toBeVisible()
+})
+
+test('a dataspace that is not configured is shown as such and leaves the health OK', async ({ page }) => {
+  await presetControls(page, { connection: 'not_configured' })
+  await openSignedIn(page, '/system')
+  const health = page.getByRole('region', { name: 'Dependency health' })
+  await expect(health.getByText('Overall health: OK')).toBeVisible()
+  await expect(health.locator('tr[data-check="gateway"]').getByText('Not configured', { exact: true })).toBeVisible()
+})

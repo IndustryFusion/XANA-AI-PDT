@@ -48,6 +48,8 @@ WAITING = "waiting_for_identity"
 ACTIVE = "active"
 DELIVERY_FAILING = "delivery_failing"
 FAILED = "failed"
+# The broker refused the identity the subscription is made with: a matter of the operator's access, not an outage.
+REFUSED = "identity_refused"
 TENANT_LIMIT = "no_delivery_in_tenant"
 BROKER_UNREACHABLE = "broker_unreachable"
 
@@ -60,6 +62,7 @@ class MachineWatch:
         identity_required: bool,
         transport: httpx.AsyncBaseTransport | None = None,
         identity_problem: Callable[[], str | None] = lambda: None,
+        by_operator: Callable[[], bool] = lambda: True,
         clock: Callable[[], float] = time.monotonic,
         tick_s: float = TICK_S,
     ) -> None:
@@ -67,6 +70,9 @@ class MachineWatch:
         self._token = token
         self._identity_required = identity_required
         self._identity_problem = identity_problem
+        self._by_operator = by_operator
+        # Whether the last try used the signed-in operator's identity, not a service identity.
+        self.by_operator = by_operator()
         self._transport = transport
         self._clock = clock
         self._tick_s = tick_s
@@ -112,6 +118,7 @@ class MachineWatch:
     async def check(self) -> None:
         """One step towards a subscription that exists and delivers."""
         token = self._token()
+        self.by_operator = self._by_operator()
         if self._identity_required and not token:
             if not self._ensured:
                 problem = self._identity_problem()
@@ -217,8 +224,18 @@ class MachineWatch:
 
     def _refused(self, status: int) -> None:
         self._ensured = False
-        reason = " The identity lacks access to the context broker." if status in (401, 403) else ""
-        self._set(FAILED, f"The context broker answered HTTP {status}; trying again.{reason}")
+        if status in (401, 403) and self.by_operator:
+            detail = f"The context broker answered HTTP {status}; trying again. The identity lacks access to it."
+            self._set(REFUSED, detail)
+            return
+        if status in (401, 403):
+            # A service identity that lacks access is an outage of machine events for everyone.
+            detail = (
+                f"The context broker answered HTTP {status}; trying again. The service identity lacks access to it."
+            )
+            self._set(FAILED, detail)
+            return
+        self._set(FAILED, f"The context broker answered HTTP {status}; trying again.")
 
     def _subscription(self) -> dict[str, Any]:
         return {

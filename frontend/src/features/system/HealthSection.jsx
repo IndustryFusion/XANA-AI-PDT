@@ -39,12 +39,43 @@ function Models({ models = [] }) {
 
 const ROLES = { agent: 'Agent' }
 
+/** What the signed-in operator may do: shown apart from the health, which it never degrades. */
+function Access({ access }) {
+  if (!access?.length) return null
+  return (
+    <Card title="Your access" className="health">
+      <div className="table-wrap">
+        <table className="table health-table">
+          <caption className="visually-hidden">What the signed-in operator may do</caption>
+          <thead>
+            <tr>
+              <th scope="col">Access</th>
+              <th scope="col">Status</th>
+              <th scope="col">Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            {access.map((a) => (
+              <tr key={a.id} data-access={a.id}>
+                <th scope="row">{a.label}</th>
+                <td><StatusBadge kind="access" value={a.status} /></td>
+                <td className="health-table__detail">{a.detail ?? <span className="muted">—</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  )
+}
+
 /** Every dependency with status, latency, detail and time of the check, plus overall health. */
 export default function HealthSection({ round, onCheckAgain }) {
   const result = useData('system', 'getHealth', [{ fresh: round > 0 }], { refreshKey: round })
   const health = result.data
   const checking = result.status === 'loading'
   return (
+    <>
     <Card
       title="Dependency health"
       className="health"
@@ -77,7 +108,7 @@ export default function HealthSection({ round, onCheckAgain }) {
                       <td className="health-table__detail">
                         {c.detail ?? <span className="muted">—</span>}
                         {c.probe && <div className="muted mono" data-testid="check-probe">{c.probe}</div>}
-                        {c.hint && c.status !== 'ok' && <div className="muted" data-testid="check-hint">{c.hint}</div>}
+                        {c.hint && c.status !== 'ok' && c.status !== 'not_configured' && <div className="muted" data-testid="check-hint">{c.hint}</div>}
                       </td>
                     </tr>
                   ))}
@@ -89,5 +120,7 @@ export default function HealthSection({ round, onCheckAgain }) {
         )}
       </DataView>
     </Card>
+    <Access access={health?.access} />
+    </>
   )
 }

@@ -35,6 +35,7 @@ from app.events.subscription import (
     BROKER_UNREACHABLE,
     DELIVERY_FAILING,
     FAILED,
+    REFUSED,
     SUBSCRIPTION_ID,
     TENANT_LIMIT,
     WAITING,
@@ -932,7 +933,10 @@ class Clock:
         return self.now
 
 
-def watch(fake, token=lambda: None, identity_required=False, clock=None, identity_problem=lambda: None, **settings):
+def watch(
+    fake, token=lambda: None, identity_required=False, clock=None, identity_problem=lambda: None, by_operator=None,
+    **settings,
+):  # fmt: skip
     values = {
         "callback_base_url": "http://xana:8000/",
         "event_webhook_secret": SECRET,
@@ -945,6 +949,7 @@ def watch(fake, token=lambda: None, identity_required=False, clock=None, identit
         transport=httpx.MockTransport(fake),
         clock=clock or Clock(),
         tick_s=0.01,
+        **({"by_operator": by_operator} if by_operator else {}),
         identity_problem=identity_problem,
     )
 
@@ -1078,7 +1083,7 @@ async def test_a_refusal_says_why_without_the_secret_and_tries_again(status_code
     subscription = watch(fake)
     with caplog.at_level(logging.DEBUG):
         await subscription.check()
-    assert subscription.state == FAILED
+    assert subscription.state == (REFUSED if status_code in (401, 403) else FAILED)
     assert str(status_code) in subscription.detail
     assert SECRET not in subscription.detail
     assert SECRET not in caplog.text
@@ -1164,14 +1169,14 @@ async def test_a_list_entry_without_a_delivery_status_counts_as_delivering():
     assert subscription.state == ACTIVE
 
 
-async def test_everything_refused_is_failed_says_why_and_comes_back(caplog):
+async def test_everything_refused_says_why_and_comes_back(caplog):
     fake, clock = Broker(), Clock()
     subscription = watch(fake, clock=clock)
     await subscription.check()
     fake.read_answer = fake.list_answer = fake.update_answer = 403
     with caplog.at_level(logging.DEBUG):
         await checked_minutes(subscription, clock, 1)
-    assert subscription.state == FAILED
+    assert subscription.state == REFUSED
     assert "HTTP 403" in subscription.detail and "lacks access" in subscription.detail
     assert SECRET not in subscription.detail and "quoted" not in subscription.detail
     assert SECRET not in caplog.text
@@ -1508,6 +1513,14 @@ async def test_a_triggered_run_with_nobody_signed_in_uses_the_service_identity(u
 
 
 @pytest.mark.db
+async def test_the_machine_watch_knows_it_uses_the_service_identity(url, platform):
+    app = whole_app(url, platform)
+    async with app.router.lifespan_context(app):
+        await wait_for_token(app)
+        assert app.state.machine_watch._by_operator() is False
+
+
+@pytest.mark.db
 async def test_a_triggered_run_uses_it_with_an_operator_signed_in_too_and_after_a_restart(url, platform):
     app = whole_app(url, platform)
     async with app.router.lifespan_context(app), await app_client(app) as client:
@@ -1589,3 +1602,34 @@ def test_a_declared_value_in_a_notification(value, shown):
         notification({"id": "urn:m:1", "alarmLevel": {"type": "Property", "value": value}}), WATCHED
     )
     assert event.issue == f"Machine event: alarmLevel={shown}"
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_a_subscription_the_broker_refuses_to_the_identity_is_refused_not_failed(status):
+    def refusing(request):
+        return httpx.Response(status, json={"title": "no"})
+
+    subscription = watch(refusing, token=lambda: "t")
+    await subscription.check()
+    assert subscription.state == REFUSED
+    assert "lacks access" in subscription.detail
+
+
+async def test_another_failure_stays_failed():
+    subscription = watch(lambda request: httpx.Response(500))
+    await subscription.check()
+    assert subscription.state == FAILED
+
+
+@pytest.mark.parametrize("status", [401, 403])
+async def test_a_subscription_refused_to_the_service_identity_is_a_failure(status):
+    """Only the operator's identity makes a refusal a matter of access; a service identity's refusal is an outage."""
+
+    def refusing(request):
+        return httpx.Response(status, json={"title": "no"})
+
+    subscription = watch(refusing, token=lambda: "service", by_operator=lambda: False)
+    await subscription.check()
+    assert subscription.state == FAILED
+    assert subscription.by_operator is False
+    assert "service identity lacks access" in subscription.detail

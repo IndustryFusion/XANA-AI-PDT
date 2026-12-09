@@ -42,6 +42,8 @@ export const DEFAULT_CONTROLS = {
   noReadRole: false,
   // The signed-in operator reads but may not change the factory's data (Factory-Reader, not Factory-Admin).
   noWriteRole: false,
+  // The broker refuses the operator although their role allows reading (an access problem, not an outage).
+  accessRefused: false,
   // Scenario of the next started run, and playback speed of simulated runs.
   scenario: 'happy_path',
   speed: 1,

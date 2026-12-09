@@ -59,6 +59,15 @@ export const HEALTH = {
   degraded: { label: 'Degraded', tone: 'warning' },
   error: { label: 'Error', tone: 'danger' },
   unknown: { label: 'Unknown', tone: 'neutral' },
+  not_configured: { label: 'Not configured', tone: 'neutral' },
+}
+
+export const ACCESS = {
+  ok: { label: 'Allowed', tone: 'success' },
+  no_role: { label: 'No access (role missing)', tone: 'neutral' },
+  refused: { label: 'Access problem', tone: 'warning' },
+  not_signed_in: { label: 'Not signed in', tone: 'neutral' },
+  unknown: { label: 'Not checked', tone: 'neutral' },
 }
 
 export const CONNECTION = {
@@ -177,7 +186,7 @@ export function confidenceTone(value) {
 }
 
 export const STATUS_KINDS = {
-  run: RUN_STATUS, severity: SEVERITY, health: HEALTH, connection: CONNECTION,
+  run: RUN_STATUS, severity: SEVERITY, health: HEALTH, access: ACCESS, connection: CONNECTION,
   delivery: DELIVERY, conversation: CONVERSATION, outcome: INCIDENT_OUTCOME,
   alert: ALERT_STATUS, live: LIVE_UPDATES, import: IMPORT_RESULT, confidence: CONFIDENCE,
   policy: POLICY, request: CAPABILITY_REQUEST, ingest: INGEST, session: SESSION, setting: SETTING,

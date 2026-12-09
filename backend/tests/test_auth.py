@@ -345,11 +345,11 @@ async def test_machine_lookup_sends_the_token():
     assert set(broker.seen) == {"Bearer the-token"}
 
 
-async def test_health_check_sends_the_token():
+async def test_the_read_access_check_sends_the_token():
     broker = Broker()
     settings = make_settings()
     health = HealthService(settings, Migrator(""), transport=httpx.MockTransport(broker), token=lambda: "the-token")
-    assert (await health._broker())[0] == "ok"
+    assert (await health._read_access("the-token"))["status"] == "ok"
 
 
 async def test_app_wires_the_session_token_to_the_agent():
@@ -655,4 +655,19 @@ async def test_the_session_says_whether_the_operator_may_change_the_data(claims,
     status = await s.connect("op", PASSWORD)
     assert (status["may_read_data"], status["may_write_data"], s.may_write_data()) == (reads, writes, writes)
     assert status["write_role"] == "Factory-Admin on client scorpio"
+    await s.close()
+
+
+async def test_the_data_rights_of_the_signed_in_operator():
+    provider = Provider(sub="operator-1", resource_access={"scorpio": {"roles": ["Factory-Reader"]}})
+    s = session(provider, keycloak_client_id="scorpio")
+    assert s.data_rights() is None
+    await s.connect("op", PASSWORD)
+    assert s.data_rights() == {
+        "operator": "operator-1",
+        "read": True,
+        "write": False,
+        "read_role": "Factory-Admin or Factory-Reader on client scorpio",
+        "write_role": "Factory-Admin on client scorpio",
+    }
     await s.close()

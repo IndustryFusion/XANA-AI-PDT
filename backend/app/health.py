@@ -40,6 +40,7 @@ from app.events.subscription import (
     BROKER_UNREACHABLE,
     DELIVERY_FAILING,
     NOT_CONFIGURED,
+    REFUSED,
     TENANT_LIMIT,
     WAITING,
     MachineWatch,
@@ -51,7 +52,8 @@ from app.redact import mask_url
 
 log = logging.getLogger(__name__)
 
-Status = Literal["ok", "degraded", "error"]
+# `not_configured`: the installation has no such service set up -- neutral, and never part of the overall health.
+Status = Literal["ok", "degraded", "error", "unknown", "not_configured"]
 Probe = Callable[[], Awaitable[tuple[Status, str]]]
 
 UNCONFIRMED = "could not be confirmed, so it is assumed to be available"
@@ -81,14 +83,10 @@ LABELS = {
 HINTS = {
     "memory": "Check POSTGRES_MEMORY_URL, and that the database is running. Runs can't be stored without it.",
     "timeseries": "Check TIMESCALE_DB_URL and TIMESCALE_TABLE. The agent reads signal history from it.",
-    "broker": (
-        "Check, in order: that someone is signed in (the check uses the operator's token); that KEYCLOAK_URL is "
-        "the issuer the context broker checks, Keycloak's external address; that the user has a role on client "
-        "scorpio; and that NGSI_TENANT, if set, names a tenant that exists."
-    ),
+    "broker": "Check NGSI_URL, and that the context broker is running and ready (it is asked without a token).",
     "llm": "Check LLM_PROVIDER and LLM_MODEL, and that the model has been downloaded or the key is valid.",
     "alerta": "Check ALERTA_URL, which ends in /api, and ALERTA_API_KEY. The Alerts screen and alert events use it.",
-    "mqtt": "Check MQTT_BROKER_URL, and that operators have Factory-Admin or Factory-Reader on client scorpio.",
+    "mqtt": "Check MQTT_BROKER_URL, and that the MQTT broker is running (only that it can be reached is checked).",
     "pgrest": "Check PGREST_URL, and that the operator's token carries the role claim. The explorer's history uses it.",
     "fuseki": "Check FUSEKI_URL and FUSEKI_DATASET, and that shapes and knowledge are loaded. Value hints use it.",
     "gateway": "Check GATEWAY_URL, and that the dataspace's gateway is running.",
@@ -96,6 +94,30 @@ HINTS = {
     "ifric": "Check IFRIC_URL, with its port, and that it shares a realm with the dataspace.",
     "machine_events": "Check CALLBACK_BASE_URL, and that the context broker can reach it and an identity is available.",
 }
+
+
+# Scorpio's (Quarkus) readiness, which answers without a token.
+BROKER_HEALTH = "/q/health/ready"
+ACCESS_LABELS = {
+    "broker_read": "Read the factory's data (context broker)",
+    "broker_write": "Change the factory's data (context broker)",
+    "mqtt_read": "Live updates (MQTT broker)",
+    "machine_events": "Machine events (subscription in the context broker)",
+}
+
+
+def _entry(cid: str, status: str, detail: str) -> dict:
+    return {"id": cid, "label": ACCESS_LABELS[cid], "status": status, "detail": detail}
+
+
+def _down_checks(response: httpx.Response) -> str:
+    """The health checks a not-ready broker names as down."""
+    try:
+        checks = response.json().get("checks") or []
+        down = [str(c.get("name")) for c in checks if isinstance(c, dict) and c.get("status") != "UP"]
+    except (ValueError, AttributeError):
+        return ""
+    return f"; down: {', '.join(down)}" if down else ""
 
 
 @dataclass
@@ -132,7 +154,9 @@ class HealthService:
         registry: RegistryClient | None = None,
         machine_watch: MachineWatch | None = None,
         mqtt_client: Callable[..., aiomqtt.Client] = aiomqtt.Client,
+        rights: Callable[[], dict | None] | None = None,
     ) -> None:
+        self._rights = rights or (lambda: None)
         self._mqtt_client = mqtt_client
         self._machine_watch = machine_watch
         self._registry = registry
@@ -142,39 +166,57 @@ class HealthService:
         self._transport = transport
         self._migrator = migrator
         self._redact = settings.redactor()
-        self._probes = probes or {
-            "memory": self._memory,
-            "timeseries": self._timeseries,
-            "broker": self._broker,
-            "llm": self._llm,
-            "gateway": self._gateway_check,
-            "alerta": self._alerta,
-            "mqtt": self._mqtt,
-            "pgrest": self._pgrest,
-            "fuseki": self._fuseki,
-            "dataspace_connector": self._connector_check,
-            "ifric": self._ifric_check,
-            "machine_events": self._machine_events_check,
-        }
+        self._probes = (
+            probes
+            if probes is not None
+            else {
+                "memory": self._memory,
+                "timeseries": self._timeseries,
+                "broker": self._broker,
+                "llm": self._llm,
+                "gateway": self._gateway_check,
+                "alerta": self._alerta,
+                "mqtt": self._mqtt,
+                "pgrest": self._pgrest,
+                "fuseki": self._fuseki,
+                "dataspace_connector": self._connector_check,
+                "ifric": self._ifric_check,
+                "machine_events": self._machine_events_check,
+            }
+        )
         self._clock = clock
-        self._cached: tuple[float, dict] | None = None
+        self._cached: tuple[float, dict, str | None] | None = None
         self._lock = asyncio.Lock()
 
     async def report(self, fresh: bool = False) -> dict:
         async with self._lock:
             now = self._clock()
-            if not fresh and self._cached and now - self._cached[0] < self._s.health_cache_s:
+            rights = self._rights()
+            # Access belongs to the operator: another one is checked anew.
+            who = repr(sorted(rights.items())) if rights else None
+            if not fresh and self._cached and now - self._cached[0] < self._s.health_cache_s and self._cached[2] == who:
                 return self._cached[1]
-            checks = await asyncio.gather(*(self._run(cid, probe) for cid, probe in self._probes.items()))
+            checks, access = await asyncio.gather(
+                asyncio.gather(*(self._run(cid, probe) for cid, probe in self._probes.items())),
+                self._access(rights),
+            )
             result = {
+                # Only availability counts: what the operator may do never makes the platform degraded.
                 "overall": overall(
-                    [c.status for c in checks if c.detail not in (NO_DATASPACE, NO_REGISTRY, NO_EVENTS)]
+                    [
+                        c.status
+                        for c in checks
+                        if c.detail != NO_EVENTS
+                        and c.status != "not_configured"
+                        and not (c.id == "machine_events" and c.status == "unknown")
+                    ]
                 ),
                 "checked_at": datetime.now(UTC).isoformat(),
                 "checks": [asdict(c) for c in checks],
+                "access": access,
                 "models": self._models(checks),
             }
-            self._cached = (now, result)
+            self._cached = (now, result, who)
             return result
 
     async def model_problem(self) -> str | None:
@@ -213,7 +255,7 @@ class HealthService:
         addresses = {
             "memory": s.postgres_memory_url.get_secret_value(),
             "timeseries": s.timescale_db_url.get_secret_value(),
-            "broker": f"{s.ngsi_url.rstrip('/')}/ngsi-ld/v1/types",
+            "broker": f"{s.ngsi_url.rstrip('/')}{BROKER_HEALTH}",
             "llm": self._llm_address(),
             "alerta": f"{s.alerta_url}/alerts/count",
             "mqtt": s.mqtt_broker_url,
@@ -267,26 +309,127 @@ class HealthService:
         return "ok", f"Reachable at {mask_url(url)}; table {table} present"
 
     async def _broker(self) -> tuple[Status, str]:
+        """Whether the context broker is available, asked without the operator: its health endpoint, or, where it
+        has none, whether it answers at all -- a refusal of a request without a token is an answer."""
+        base = self._s.ngsi_url.rstrip("/")
+        async with httpx.AsyncClient(timeout=self._s.health_timeout_s, transport=self._transport) as client:
+            response = await client.get(f"{base}{BROKER_HEALTH}")
+            # Without a health endpoint, or with one a proxy guards: ask whether the broker answers at all.
+            if response.status_code not in (401, 403, 404, 405) and not response.is_redirect:
+                if response.status_code == 200:
+                    return "ok", f"Ready at {mask_url(self._s.ngsi_url)}"
+                down = _down_checks(response)
+                return "error", f"{mask_url(base + BROKER_HEALTH)} is not ready (HTTP {response.status_code}){down}"
+            response = await client.get(f"{base}/ngsi-ld/v1/types", headers=self._broker_headers(None))
+        if response.status_code in (200, 401, 403):
+            return "ok", f"Answers at {mask_url(self._s.ngsi_url)}"
+        return "error", f"{mask_url(base)}/ngsi-ld/v1/types answered HTTP {response.status_code}"
+
+    def _broker_headers(self, token: str | None) -> dict[str, str]:
         # As the platform's own clients ask: NGSI-LD answers its problem details in JSON-LD.
         headers = {"Accept": "application/ld+json"}
         if self._s.ngsi_tenant:
             headers["NGSILD-Tenant"] = self._s.ngsi_tenant
-        token = self._token() if self._token else None
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        address = f"{self._s.ngsi_url.rstrip('/')}/ngsi-ld/v1/types"
-        async with httpx.AsyncClient(timeout=self._s.health_timeout_s, transport=self._transport) as client:
-            response = await client.get(address, headers=headers)
-        if response.status_code == 200:
-            return "ok", f"Reachable at {mask_url(self._s.ngsi_url)}"
-        sent = "a token was sent" if token else "no token was sent"
-        said = _broker_answer(response, token)
-        if response.status_code in (401, 403):
-            what = f"refused the token (HTTP {response.status_code}; {sent})"
+        return headers
+
+    # Access ------------------------------------------------------------------
+
+    async def _access(self, rights: dict | None) -> list[dict]:
+        """What the signed-in operator may do, from their roles, tried with their token only where a role allows.
+        Never part of the platform's health."""
+        signin = bool(self._s.keycloak_url)
+        if signin and rights is None:
+            ids = [cid for cid in ACCESS_LABELS if cid != "machine_events" or self._watching()]
+            return [_entry(cid, "not_signed_in", "Nobody is signed in.") for cid in ids]
+        token = self._token() if signin and self._token else None
+        if signin and not rights["read"]:
+            missing = f"No read access: that needs {rights['read_role']}. The broker was not asked."
+            read = _entry("broker_read", "no_role", missing)
+            mqtt = _entry("mqtt_read", "no_role", missing)
         else:
-            what = f"answered HTTP {response.status_code} ({sent})"
-        # The report's redactor masks every configured secret in this detail as well.
-        return "error", f"{mask_url(address)} {what}. The broker said: {said}"
+            read, mqtt = await asyncio.gather(self._read_access(token), self._mqtt_access(token))
+        if not signin:
+            write = _entry(
+                "broker_write", read["status"], "Sign-in is off: the backend acts as itself, the broker decides."
+            )
+        elif rights["write"]:
+            write = _entry("broker_write", "ok", f"The operator has {rights['write_role']}.")
+        else:
+            write = _entry("broker_write", "no_role", f"No write access: that needs {rights['write_role']}.")
+        entries = [read, write, mqtt]
+        if self._watching():
+            entries.append(self._events_access(rights if signin else None))
+        return entries
+
+    def _watching(self) -> bool:
+        return self._machine_watch is not None and self._machine_watch.state != NOT_CONFIGURED
+
+    def _events_access(self, rights: dict | None) -> dict:
+        """Machine events are subscribed with the operator's identity, which needs the broker's write role."""
+        watch = self._machine_watch
+        if not getattr(watch, "by_operator", True):
+            if watch.state == ACTIVE:
+                return _entry("machine_events", "ok", "Subscribed with the service identity, not the operator's.")
+            return _entry(
+                "machine_events", "unknown", f"Made with the service identity, not the operator's: {watch.detail}"
+            )
+        if rights is not None and not rights["write"]:
+            detail = f"No machine events: subscribing needs {rights['write_role']}."
+            return _entry("machine_events", "no_role", detail)
+        if watch.state == REFUSED:
+            detail = f"{watch.detail} The role allows it: likely a misconfiguration."
+            return _entry("machine_events", "refused", detail)
+        if watch.state == ACTIVE:
+            return _entry("machine_events", "ok", "Subscribed with the operator's identity.")
+        return _entry("machine_events", "unknown", f"Not checked: {watch.detail}")
+
+    async def _read_access(self, token: str | None) -> dict:
+        address = f"{self._s.ngsi_url.rstrip('/')}/ngsi-ld/v1/types"
+        try:
+            async with httpx.AsyncClient(timeout=self._s.health_timeout_s, transport=self._transport) as client:
+                response = await client.get(address, headers=self._broker_headers(token))
+        except Exception as error:  # noqa: BLE001 - availability reports the broker's failure
+            return _entry("broker_read", "unknown", f"Not checked: {self._redact(_describe(error))}")
+        if response.status_code == 200:
+            return _entry("broker_read", "ok", "The broker answers the operator's requests.")
+        if response.status_code in (401, 403):
+            sent = "the operator's token" if token else "no token"
+            said = _broker_answer(response, token)
+            detail = (
+                f"The broker refused {sent} (HTTP {response.status_code}) although the role allows reading: likely a "
+                f"misconfiguration. Check that KEYCLOAK_URL is the issuer the broker checks, Keycloak's external "
+                f"address, and that NGSI_TENANT, if set, names a tenant that exists. The broker said: {said}"
+            )
+            return _entry("broker_read", "refused", self._redact(detail))
+        return _entry("broker_read", "unknown", f"Not checked: the broker answered HTTP {response.status_code}.")
+
+    async def _mqtt_access(self, token: str | None) -> dict:
+        parts = urlsplit(self._s.mqtt_broker_url)
+        secure = parts.scheme in ("mqtts", "ssl", "tls")
+        try:
+            async with self._mqtt_client(
+                hostname=parts.hostname or "localhost",
+                port=parts.port or (8883 if secure else 1883),
+                username=MQTT_USER if token else None,
+                password=token,
+                identifier=f"xana-health-{uuid.uuid4().hex[:12]}",
+                tls_context=ssl.create_default_context() if secure else None,
+                timeout=self._s.health_timeout_s,
+            ):
+                pass
+        except aiomqtt.MqttCodeError as error:
+            if getattr(error.rc, "value", error.rc) in NOT_AUTHORISED:
+                detail = (
+                    "The MQTT broker refused the credentials although the role allows reading: likely a "
+                    "misconfiguration."
+                )
+                return _entry("mqtt_read", "refused", detail)
+            return _entry("mqtt_read", "unknown", f"Not checked: {self._redact(_describe(error))}")
+        except Exception as error:  # noqa: BLE001 - availability reports the broker's failure
+            return _entry("mqtt_read", "unknown", f"Not checked: {self._redact(_describe(error))}")
+        return _entry("mqtt_read", "ok", "The MQTT broker accepts the operator for live updates.")
 
     async def _llm(self) -> tuple[Status, str]:
         s = self._s
@@ -312,31 +455,13 @@ class HealthService:
         return "ok", f"Reachable at {mask_url(s.alerta_url)}"
 
     async def _mqtt(self) -> tuple[Status, str]:
-        s = self._s
-        parts = urlsplit(s.mqtt_broker_url)
+        """Whether the MQTT broker can be reached, without the operator: who it accepts is access."""
+        parts = urlsplit(self._s.mqtt_broker_url)
         secure = parts.scheme in ("mqtts", "ssl", "tls")
         host, port = parts.hostname or "localhost", parts.port or (8883 if secure else 1883)
-        token = self._token() if self._token else None
-        if s.keycloak_url and not token:
-            _, writer = await asyncio.open_connection(host, port)
-            writer.close()
-            return "degraded", f"Reachable at {host}:{port}; nobody is signed in, so credentials can't be checked"
-        try:
-            async with self._mqtt_client(
-                hostname=host,
-                port=port,
-                username=MQTT_USER if token else None,
-                password=token,
-                identifier=f"xana-health-{uuid.uuid4().hex[:12]}",
-                tls_context=ssl.create_default_context() if secure else None,
-                timeout=s.health_timeout_s,
-            ):
-                pass
-        except aiomqtt.MqttCodeError as error:
-            if getattr(error.rc, "value", error.rc) in NOT_AUTHORISED:
-                return "error", "The MQTT broker refused the credentials"
-            raise
-        return "ok", f"Connected to {host}:{port}"
+        _, writer = await asyncio.open_connection(host, port)
+        writer.close()
+        return "ok", f"Reachable at {host}:{port}"
 
     async def _pgrest(self) -> tuple[Status, str]:
         s = self._s
@@ -368,15 +493,32 @@ class HealthService:
             return "degraded", f"Dataset {s.fuseki_dataset} is empty, so there are no value hints"
         return "ok", f"Dataset {s.fuseki_dataset} holds data"
 
+    async def _dataspace_missing(self) -> str | None:
+        """Why the dataspace isn't set up in this installation, or None: no gateway, no client, or no participant
+        credential, neither in the deployment nor stored by an operator. Set up but unreachable is not this."""
+        if self._gateway is None or not self._s.gateway_url:
+            return NO_DATASPACE
+        status = getattr(self._gateway.connection, "status", None)
+        if status is None:
+            return None
+        state = await status()
+        if state["state"] == "not_configured" and state.get("needs_sign_in"):
+            return "The dataspace takes its client from an operator's sign-in: nobody has signed in yet"
+        if state["state"] == "not_configured":
+            return f"{NO_DATASPACE}: no client for the connection is set"
+        if not state["credential_configured"]:
+            return f"{NO_DATASPACE}: no participant credential is set, so it can't be connected"
+        return None
+
     async def _gateway_check(self) -> tuple[Status, str]:
         if self._gateway is None or not self._s.gateway_url:
-            return "ok", NO_DATASPACE
+            return "not_configured", NO_DATASPACE
         await self._gateway.healthy()
         return "ok", f"Reachable at {mask_url(self._s.gateway_url)}"
 
     async def _connector_check(self) -> tuple[Status, str]:
-        if self._gateway is None or not self._s.gateway_url:
-            return "ok", NO_DATASPACE
+        if missing := await self._dataspace_missing():
+            return "not_configured", missing
         if self._gateway.connection.token() is None:
             problem, retrying = self._gateway.connection.not_connected_reason()
             detail = "Not connected to the dataspace, so the path to the connector can't be checked"
@@ -389,7 +531,9 @@ class HealthService:
 
     async def _ifric_check(self) -> tuple[Status, str]:
         if self._registry is None or not self._registry.configured:
-            return "ok", NO_REGISTRY
+            return "not_configured", NO_REGISTRY
+        if self._gateway is not None and (missing := await self._dataspace_missing()):
+            return "not_configured", f"{missing}, so the IFRIC registry can't be asked"
         participant = self._gateway.connection.participant_id if self._gateway else None
         return await self._registry.check(participant)
 
@@ -399,6 +543,9 @@ class HealthService:
             return "ok", NO_EVENTS
         if watch.state == ACTIVE:
             return "ok", watch.detail
+        if watch.state == REFUSED:
+            # The subscription is made with the operator's identity: its refusal is access, not an outage.
+            return "unknown", f"{watch.detail} See your access."
         return (
             "degraded" if watch.state in (WAITING, DELIVERY_FAILING, TENANT_LIMIT, BROKER_UNREACHABLE) else "error"
         ), watch.detail
