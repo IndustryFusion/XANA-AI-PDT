@@ -38,6 +38,10 @@ export const DEFAULT_CONTROLS = {
   credentialConfigured: false,
   // Bumped to invalidate the current mock session ("Expire session now").
   sessionRevision: 0,
+  // The signed-in operator has neither Factory-Admin nor Factory-Reader: may not read the factory's data.
+  noReadRole: false,
+  // The signed-in operator reads but may not change the factory's data (Factory-Reader, not Factory-Admin).
+  noWriteRole: false,
   // Scenario of the next started run, and playback speed of simulated runs.
   scenario: 'happy_path',
   speed: 1,

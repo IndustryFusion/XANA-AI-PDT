@@ -71,6 +71,14 @@ export default function DevControls() {
           <div className="row">
             <Button size="sm" onClick={() => update({ sessionRevision: (controls.sessionRevision ?? 0) + 1 })}>Expire session now</Button>
           </div>
+          <label className="row">
+            <input type="checkbox" checked={Boolean(controls.noReadRole)} onChange={(e) => update({ noReadRole: e.target.checked })} />
+            Signed-in operator may not read the factory&apos;s data (neither Factory-Admin nor Factory-Reader)
+          </label>
+          <label className="row">
+            <input type="checkbox" checked={Boolean(controls.noWriteRole)} onChange={(e) => update({ noWriteRole: e.target.checked })} />
+            Signed-in operator may not change the factory&apos;s data (Factory-Reader, not Factory-Admin)
+          </label>
           <label className="field">
             <span className="field__label">Dataspace connection</span>
             <select value={controls.connection ?? store.get().connection.state} onChange={(e) => update({ connection: e.target.value })}>

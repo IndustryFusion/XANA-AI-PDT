@@ -16,7 +16,8 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useData } from '../../data/useData'
-import { entityLabel } from '../../app/EntityRef'
+import { entityLabel, explorerAccess } from '../../app/EntityRef'
+import { useDataAccess } from '../../app/session'
 import { Link, paths, useRoute } from '../../app/router'
 import { useRevealOnChange } from '../../app/reveal'
 import { rememberPath } from '../../app/lastPath'
@@ -153,6 +154,7 @@ function ActionResults({ outcome, onDismiss }) {
  */
 export default function Alerts() {
   const { params, query, pathname, search, navigate } = useRoute()
+  const access = useDataAccess()
   const filters = readFilters(query)
   const selectedAlert = params.alertId ?? null
   const [chosenRefresh, setChosenRefresh] = useState(readChosenRefresh)
@@ -239,7 +241,7 @@ export default function Alerts() {
     return [
       { label: 'Start new incident', primary: true, onSelect: () => navigate(paths.newIncident(alert.resource, alert.text)) },
       { label: 'Open details', onSelect: () => navigate(alertPath(alert.id, filters)) },
-      { label: 'Open resource in the data explorer', onSelect: () => navigate(paths.entity(alert.resource)) },
+      { label: 'Open resource in the data explorer', onSelect: () => navigate(paths.entity(alert.resource)), ...explorerAccess(access) },
       { label: 'Show active incidents', onSelect: () => navigate(paths.activeIncidentsFor(alert.resource)) },
       { label: 'Show incident history', onSelect: () => navigate(paths.historyFor(alert.resource)) },
       { separator: true },

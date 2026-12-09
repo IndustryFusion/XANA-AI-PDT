@@ -16,6 +16,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { entityLabel, entityMenuItems } from '../../app/EntityRef'
+import { changeProps, useDataAccess } from '../../app/session'
 import { headerOffset } from '../../app/reveal'
 import { useRoute } from '../../app/router'
 import { entities } from '../../data'
@@ -90,6 +91,7 @@ export default function EntityNode({
   // A link can name an attribute path of the entity it opens; only that node shows it.
   const focus = current ? readFocus(urlQuery) : null
   const readOnly = !!at
+  const access = useDataAccess()
   const [ownExpanded, setOwnExpanded] = useKept(`${at ?? ''}|${nodeKey}|open`, place !== 'pinned')
   const expanded = expandedProp ?? ownExpanded
   const setExpanded = (next) => (onExpandedChange ? onExpandedChange(next) : setOwnExpanded(next))
@@ -261,7 +263,7 @@ export default function EntityNode({
   )
 
   const lineCtx = (name) => ({
-    entityId: id, entityType: entity.type, readOnly, refTo, depth, chain: ownChain, headingLevel: level, nodeKey,
+    entityId: id, entityType: entity.type, readOnly, access, refTo, depth, chain: ownChain, headingLevel: level, nodeKey,
     changed: !!changed[name], historyOf, focus,
     recorded: !!statusOf(states.data, name),
     stored: statusOf(states.data, name),
@@ -279,7 +281,7 @@ export default function EntityNode({
   let body = null
   if (expanded) {
     if (!entity) body = <p className="muted entity-node__loading" role="status">Loading entity…</p>
-    else if (raw) body = <RawJsonEditor entity={entity} readOnly={readOnly} onApply={applyRaw} onClose={() => setRaw(false)} />
+    else if (raw) body = <RawJsonEditor entity={entity} readOnly={readOnly || !access.mayWrite} onApply={applyRaw} onClose={() => setRaw(false)} />
     else {
       body = (
         <>
@@ -357,11 +359,11 @@ export default function EntityNode({
           {!readOnly && (
             <IconButton
               icon="add" tone="muted" aria-expanded={adding} label={`Add attribute to ${title}`}
-              onClick={() => openBody(() => { setRaw(false); setAdding((a) => !a) })}
+              {...changeProps(access, () => openBody(() => { setRaw(false); setAdding((a) => !a) }))}
             />
           )}
           {!readOnly && canWhole && (
-            <IconButton icon="delete" tone="muted" className="icon-button--danger-hover" label={`Delete entity ${title}`} onClick={() => setDeleting({ entity: true })} />
+            <IconButton icon="delete" tone="muted" className="icon-button--danger-hover" label={`Delete entity ${title}`} {...changeProps(access, () => setDeleting({ entity: true }))} />
           )}
         </span>
         {menu.menu}

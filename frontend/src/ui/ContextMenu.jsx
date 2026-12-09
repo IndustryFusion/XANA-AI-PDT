@@ -76,10 +76,13 @@ export function ContextMenu({ at, label, items, onClose }) {
         ? <li key={`separator-${i}`} role="separator" className="context-menu__separator" />
         : (
           <li key={item.label} role="none">
+            {/* A disabled item stays focusable (aria-disabled), so its title says why. */}
             <button
               type="button" role="menuitem" tabIndex={-1}
               className={`context-menu__item${item.primary ? ' context-menu__item--primary' : ''}`}
-              onClick={() => { onClose(); item.onSelect() }}
+              aria-disabled={item.disabled ? 'true' : undefined}
+              title={item.title}
+              onClick={() => { if (item.disabled) return; onClose(); item.onSelect() }}
             >
               {item.label}
             </button>

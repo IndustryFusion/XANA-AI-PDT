@@ -24,7 +24,7 @@ export const SESSION_CHECK_MS = 60_000
 /** How often to look for a backend that could not be reached when the UI loaded. */
 export const BACKEND_CHECK_MS = 10_000
 
-const SessionContext = createContext(null)
+export const SessionContext = createContext(null)
 
 /**
  * Shows the sign-in screen when authentication is enabled and there is no
@@ -126,4 +126,31 @@ export function SessionGate({ children, checkIntervalMs = SESSION_CHECK_MS }) {
 
 export function useSession() {
   return useContext(SessionContext)
+}
+
+/**
+ * Whether the signed-in operator may read the factory's data (Factory-Admin or Factory-Reader on the platform's
+ * client) and change it (Factory-Admin), and, where not, why. Everyone may with sign-in off, or when the backend
+ * does not tell.
+ */
+export function useDataAccess() {
+  const context = useContext(SessionContext)
+  const session = context?.authEnabled && context.session?.valid ? context.session : null
+  const may = session?.mayReadData !== false
+  const mayWrite = may && session?.mayWriteData !== false
+  return {
+    may,
+    reason: may ? null : `You may not read the factory's data: that needs ${session.readRole ?? 'Factory-Admin or Factory-Reader'}.`,
+    mayWrite,
+    writeReason: mayWrite ? null : `You may not change the factory's data: that needs ${session.writeRole ?? 'Factory-Admin'}.`,
+  }
+}
+
+/**
+ * The props of a control that changes the factory's data: as given, or, for an operator who may not change it,
+ * greyed out (aria-disabled, so its tooltip still shows) with the reason, doing nothing.
+ */
+export function changeProps(access, onClick) {
+  if (access.mayWrite) return { onClick }
+  return { onClick: undefined, 'aria-disabled': 'true', title: access.writeReason }
 }

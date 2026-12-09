@@ -21,6 +21,7 @@ import { Button, StatusBadge } from '../ui/components'
 import { ThemeSelect } from '../ui/theme'
 import { Brand } from './Brand'
 import { lastPath } from './lastPath'
+import ExplorerLink from './ExplorerLink'
 import { Link, NAV_ITEMS, paths, useRoute } from './router'
 import { useSession } from './session'
 
@@ -37,9 +38,15 @@ export default function Header() {
         <ul>
           {NAV_ITEMS.map((item) => (
             <li key={item.area}>
-              <Link to={lastPath(item.area, item.path)} kind="return" className="app-nav__link" aria-current={area === item.area ? 'page' : undefined}>
-                {item.label}
-              </Link>
+              {item.area === 'explorer' ? (
+                <ExplorerLink to={lastPath(item.area, item.path)} kind="return" className="app-nav__link" aria-current={area === item.area ? 'page' : undefined}>
+                  {item.label}
+                </ExplorerLink>
+              ) : (
+                <Link to={lastPath(item.area, item.path)} kind="return" className="app-nav__link" aria-current={area === item.area ? 'page' : undefined}>
+                  {item.label}
+                </Link>
+              )}
             </li>
           ))}
         </ul>

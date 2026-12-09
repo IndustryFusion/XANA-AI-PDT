@@ -60,7 +60,7 @@ The optional knowledge base has no backend: with its build setting on, its opera
 | Operation | Input | Result | Errors |
 |---|---|---|---|
 | `getAuthConfig()` | — | `{ enabled, provider, backendUnreachable? }`: whether sign-in is required, the identity provider's name, and, on the backend source, that the backend has not answered yet | `unavailable` |
-| `getSession()` | — | `{ valid, user: { username, name, email } \| null, factoryId, companyId, tokenExpiresInS }`; `tokenExpiresInS` is the time left on the current token, or `null` | `unavailable` |
+| `getSession()` | — | `{ valid, user: { username, name, email } \| null, factoryId, companyId, tokenExpiresInS, mayReadData, readRole, mayWriteData, writeRole }`; `tokenExpiresInS` is the time left on the current token, or `null`; `mayReadData`/`mayWriteData` say whether the operator may read (Factory-Admin or Factory-Reader) and change (Factory-Admin) the factory's data, `null` without a session, and `readRole`/`writeRole` name the roles that may | `unavailable` |
 | `signIn({ username, password })` | credentials | the new session (as `getSession`) | `unauthorized` (wrong credentials), `unavailable` (provider unreachable) |
 | `signOut()` | — | nothing | `unavailable` |
 | `getFactory()` | — | `{ id, name, owner \| null, location: { city, country } \| null }` | `not_found`, `unavailable` |

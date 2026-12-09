@@ -622,3 +622,37 @@ async def test_no_roles_without_them_on_the_client(access):
     await s.connect("op", PASSWORD)
     assert s.client_roles() == []
     await s.close()
+
+
+@pytest.mark.parametrize(
+    ("roles", "may"),
+    [(["Factory-Admin"], True), (["Factory-Reader"], True), (["kms-admin"], False), ([], False)],
+)
+async def test_the_session_says_whether_the_operator_may_read_the_data(roles, may):
+    s = session(Provider(resource_access={"scorpio": {"roles": roles}}), keycloak_client_id="scorpio")
+    assert s.status()["may_read_data"] is None  # nobody signed in
+    status = await s.connect("op", PASSWORD)
+    await s.close()
+    assert status["may_read_data"] is may
+    assert status["read_role"] == "Factory-Admin or Factory-Reader on client scorpio"
+
+
+@pytest.mark.parametrize(
+    ("claims", "reads", "writes"),
+    [
+        ({"resource_access": {"scorpio": {"roles": ["Factory-Admin"]}}}, True, True),
+        ({"realm_access": {"roles": ["Factory-Admin"]}}, True, True),
+        ({"resource_access": {"scorpio": {"roles": ["Factory-Reader"]}}}, True, False),
+        ({"realm_access": {"roles": ["Factory-Reader"]}}, True, False),
+        # The broker knows no writer role: only Factory-Admin writes.
+        ({"resource_access": {"scorpio": {"roles": ["Factory-Writer"]}}}, False, False),
+        ({"resource_access": {"other": {"roles": ["Factory-Admin"]}}}, False, False),
+    ],
+)
+async def test_the_session_says_whether_the_operator_may_change_the_data(claims, reads, writes):
+    s = session(Provider(**claims), keycloak_client_id="scorpio")
+    assert s.may_write_data() is False  # nobody signed in
+    status = await s.connect("op", PASSWORD)
+    assert (status["may_read_data"], status["may_write_data"], s.may_write_data()) == (reads, writes, writes)
+    assert status["write_role"] == "Factory-Admin on client scorpio"
+    await s.close()

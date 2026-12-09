@@ -18,7 +18,9 @@ import { useState } from 'react'
 import { CONNECTION_CHANGED } from '../../data'
 import { useData } from '../../data/useData'
 import { EntityRef } from '../../app/EntityRef'
+import ExplorerLink from '../../app/ExplorerLink'
 import { Link, paths } from '../../app/router'
+import { useDataAccess } from '../../app/session'
 import { Button, Card, DataView, EmptyState, StatusBadge } from '../../ui/components'
 import { triggeredBy } from '../../ui/format'
 import { SEVERITY_ORDER, toneOf } from '../../ui/status'
@@ -143,7 +145,20 @@ function AlertsTile({ opts }) {
   )
 }
 
+/** The data overview; for an operator who may not read the factory's data, why not, without asking the broker. */
 function DataTile({ opts }) {
+  const { may, reason } = useDataAccess()
+  if (!may) {
+    return (
+      <Card title={<ExplorerLink to={paths.explorer()}>Data overview</ExplorerLink>} className="tile">
+        <p className="muted">{reason}</p>
+      </Card>
+    )
+  }
+  return <DataOverview opts={opts} />
+}
+
+function DataOverview({ opts }) {
   const result = useData('entities', 'getStats', [], opts)
   return (
     <Card title={<TileTitle to={paths.explorer()}>Data overview</TileTitle>} className="tile">

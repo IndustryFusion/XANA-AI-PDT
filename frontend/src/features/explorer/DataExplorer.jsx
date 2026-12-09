@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { rememberPath } from '../../app/lastPath'
+import { changeProps, useDataAccess } from '../../app/session'
 import { useData } from '../../data/useData'
 import { entities } from '../../data'
 import { isReturn, navigationKind, useRoute } from '../../app/router'
@@ -299,7 +300,22 @@ function UnnestedList({ list, renderNode }) {
  * the rest of the view (results, expansions, unnested entities, pins,
  * scroll) is kept in the explorer's store, so it is the same on return.
  */
+/** The Data Explorer; for an operator who may not read the factory's data, why not, without asking the broker. */
 export default function DataExplorer() {
+  const { may, reason } = useDataAccess()
+  if (!may) {
+    return (
+      <section className="page explorer" aria-labelledby="page-title">
+        <div className="page__header"><h1 id="page-title">Data explorer</h1></div>
+        <EmptyState title={reason} />
+      </section>
+    )
+  }
+  return <Explorer />
+}
+
+function Explorer() {
+  const access = useDataAccess()
   useRegistry()
   useContextPrefixes()
   const { params, query: urlQuery, search, pathname, navigate } = useRoute()
@@ -479,8 +495,8 @@ export default function DataExplorer() {
           </span>
           <TimeShiftControl key={at ?? 'present'} at={at} onShift={(moment) => go({ ...query, at: moment })} />
           <PrefixLegend />
-          <Button onClick={() => setDialog('import')} disabled={!!at}>Import…</Button>
-          <Button variant="danger" onClick={() => setDialog('delete')} disabled={!!at}>Delete by type…</Button>
+          <Button disabled={!!at} {...changeProps(access, () => setDialog('import'))}>Import…</Button>
+          <Button variant="danger" disabled={!!at} {...changeProps(access, () => setDialog('delete'))}>Delete by type…</Button>
         </div>
       </div>
 

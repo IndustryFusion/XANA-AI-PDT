@@ -16,6 +16,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { entityLabel } from '../../app/EntityRef'
+import { changeProps } from '../../app/session'
 import { entities } from '../../data'
 import { formatTime } from '../../ui/format'
 import { useContextMenu } from '../../ui/ContextMenu'
@@ -168,6 +169,8 @@ function Line({ name, path, inst, ctx, actions, multi = false, dataset = null, f
   const instanceName = dataset && multi ? `${registry.shorten(name)}[${datasetLabel(dataset)}]` : registry.shorten(name)
   const label = path.length ? `sub-attribute ${shortDotted(own)} of ${[instanceName, ...path.slice(0, -1).map((level) => shortDotted(level))].join('.')}` : instanceName
   const readOnly = ctx.readOnly
+  // An operator who may not change the data sees the change controls greyed out; selecting a value edits nothing.
+  const access = ctx.access ?? { mayWrite: true }
   const editable = actions && !readOnly && editableValue(inst)
   const subs = subAttributesOf(inst)
   const changed = path.length === 0 && ctx.changed
@@ -266,7 +269,7 @@ function Line({ name, path, inst, ctx, actions, multi = false, dataset = null, f
     )
   } else if (kind === 'relationship') {
     value = <Targets inst={inst} ctx={ctx} open={nested} onToggle={toggleNested} level={levelId} />
-  } else if (editable && !linkValue) {
+  } else if (editable && !linkValue && access.mayWrite) {
     value = (
       <button type="button" className="attr-line__value-btn" onClick={() => setEditing(true)}>
         <span className="visually-hidden">Value of {label}: </span><AttributeValue attr={inst} refTo={ctx.refTo} />
@@ -315,9 +318,9 @@ function Line({ name, path, inst, ctx, actions, multi = false, dataset = null, f
               {first && hasHistory(inst, path.length === 0 && !!ctx.recorded) && (
                 <IconButton icon="history" tone="muted" label={`History of ${label}`} aria-pressed={historyOpen} onClick={() => ctx.onHistory(pathKey)} />
               )}
-              {editable && !editing && <IconButton icon="edit" tone="muted" label={`Edit ${label}`} onClick={() => setEditing(true)} />}
+              {editable && !editing && <IconButton icon="edit" tone="muted" label={`Edit ${label}`} {...changeProps(access, () => setEditing(true))} />}
               {!readOnly && (
-                <IconButton icon="addSub" tone="muted" label={`Add sub-attribute to ${label}`} aria-expanded={addingSub} onClick={() => setAddingSub((a) => !a)} />
+                <IconButton icon="addSub" tone="muted" label={`Add sub-attribute to ${label}`} aria-expanded={addingSub} {...changeProps(access, () => setAddingSub((a) => !a))} />
               )}
               {/* Each instance of a multi-attribute is deleted alone (its last one takes the attribute along);
                   a lone attribute is deleted whole; a sub-attribute in its own instance. */}
@@ -325,7 +328,7 @@ function Line({ name, path, inst, ctx, actions, multi = false, dataset = null, f
                 <IconButton
                   icon="delete" tone="muted" className="icon-button--danger-hover"
                   label={path.length === 0 && multi ? `Delete the instance ${registry.shorten(name)}[${dataset ? datasetLabel(dataset) : 'default'}]` : `Delete ${label}`}
-                  onClick={() => (path.length === 0 && multi ? ctx.onDelete(name, [], null, dataset ?? '@none') : ctx.onDelete(name, path, path.length ? (dataset ?? (multi ? '@none' : null)) : null))}
+                  {...changeProps(access, () => (path.length === 0 && multi ? ctx.onDelete(name, [], null, dataset ?? '@none') : ctx.onDelete(name, path, path.length ? (dataset ?? (multi ? '@none' : null)) : null)))}
                 />
               )}
             </span>

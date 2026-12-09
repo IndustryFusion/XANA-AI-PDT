@@ -444,6 +444,13 @@ textarea { width: 100%; min-height: 5rem; resize: vertical; }
 .context-menu__item:hover,
 .context-menu__item:focus-visible { background: var(--surface-2); outline: none; box-shadow: inset 3px 0 0 var(--accent); }
 .context-menu__item--primary { font-weight: 600; }
+.context-menu__item[aria-disabled="true"] { color: var(--text-muted); opacity: 0.5; cursor: not-allowed; }
+/* What the operator may not use (no right to read or change the data): greyed out, its title says why. */
+.link--disabled,
+.app-nav__link.link--disabled { color: var(--text-muted); opacity: 0.5; cursor: not-allowed; text-decoration: none; }
+.app-nav__link.link--disabled:hover { color: var(--text-muted); background: none; }
+.btn[aria-disabled="true"] { opacity: 0.6; cursor: not-allowed; }
+.icon-button[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .context-menu__separator { height: 1px; margin: var(--space-1) 0; background: var(--border); }
 
 /* ── Toned entries: a status colour stripe on list entries and panels ──── */

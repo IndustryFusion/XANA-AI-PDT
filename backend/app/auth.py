@@ -48,6 +48,12 @@ PROVIDER = "Keycloak"
 SignInHook = Callable[[], Awaitable[None]]
 
 
+# The roles that may read, and the one that may change, the factory's data: the context broker's check, which takes
+# them on the platform's client or as realm roles. The broker knows no writer role.
+READ_ROLES = ("Factory-Admin", "Factory-Reader")
+WRITE_ROLE = "Factory-Admin"
+
+
 @dataclass
 class _Tokens:
     access: str
@@ -128,10 +134,38 @@ class KeycloakSession:
         roles = client.get("roles") if isinstance(client, dict) else None
         return [role for role in roles if isinstance(role, str)] if isinstance(roles, list) else []
 
+    def data_roles(self) -> list[str]:
+        """The operator's roles that the broker checks: on the platform's client and in the realm."""
+        token = self.token()
+        if token is None:
+            return []
+        access = token_claims(token).get("realm_access")
+        roles = access.get("roles") if isinstance(access, dict) else None
+        realm = [role for role in roles if isinstance(role, str)] if isinstance(roles, list) else []
+        return [*self.client_roles(), *realm]
+
+    def may_write_data(self) -> bool:
+        """Whether the signed-in operator may change the factory's data."""
+        return WRITE_ROLE in self.data_roles()
+
+    def write_role(self) -> str:
+        """The role that may change the factory's data, as operators read it."""
+        return f"{WRITE_ROLE} on client {self.client_id}"
+
     def status(self) -> dict[str, Any]:
         token = self.token()
         if token is None:
-            return {"valid": False, "user": None, "factory_id": None, "company_id": None, "token_expires_in_s": None}
+            return {
+                "valid": False,
+                "user": None,
+                "factory_id": None,
+                "company_id": None,
+                "token_expires_in_s": None,
+                "may_read_data": None,
+                "read_role": self.read_role(),
+                "may_write_data": None,
+                "write_role": self.write_role(),
+            }
         claims = token_claims(token)
         return {
             "valid": True,
@@ -143,7 +177,16 @@ class KeycloakSession:
             "factory_id": _text(claims.get("ifric_factory_id")) or self._s.factory_id,
             "company_id": _text(claims.get("ifric_company_id")),
             "token_expires_in_s": max(0, round(self._tokens.expires_at - self._clock())),
+            # Whether the operator may read the factory's data: the broker refuses everyone else.
+            "may_read_data": any(role in READ_ROLES for role in self.data_roles()),
+            "read_role": self.read_role(),
+            "may_write_data": self.may_write_data(),
+            "write_role": self.write_role(),
         }
+
+    def read_role(self) -> str:
+        """The roles that may read the factory's data, as operators read them."""
+        return f"{' or '.join(READ_ROLES)} on client {self.client_id}"
 
     async def connect(self, username: str, password: str) -> dict[str, Any]:
         if not self.enabled:

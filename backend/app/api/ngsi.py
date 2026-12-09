@@ -28,7 +28,7 @@ import asyncio
 import contextlib
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Body, Depends, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -122,6 +122,21 @@ def _only_admins(request: Request) -> None:
         )
 
 
+def _only_writers(request: Request) -> None:
+    """A change to the factory's data needs the broker's write role; refused here, before the broker, with the role
+    named. Without sign-in the backend acts as itself and the broker decides."""
+    session = request.app.state.session
+    if session.enabled and not session.may_write_data():
+        raise Refused(
+            "unauthorized",
+            f"Only an operator with {session.write_role()} can change the factory's data.",
+            status=403,
+        )
+
+
+WRITES = [Depends(_only_writers)]
+
+
 async def _listed(request: Request) -> dict:
     return await request.app.state.contexts.entries(_may_change_contexts(request), _change_role(request))
 
@@ -202,7 +217,7 @@ def _at_path(name: str | None, path: list[str], body: Any) -> Any:
     return body[name]
 
 
-@router.patch("/entities/{entity_id:path}/attrs", status_code=204)
+@router.patch("/entities/{entity_id:path}/attrs", status_code=204, dependencies=WRITES)
 async def update_attributes(
     entity_id: str,
     body: Annotated[Any, Body()],
@@ -224,7 +239,7 @@ async def update_attributes(
     return Response(status_code=204)
 
 
-@router.post("/entities/{entity_id:path}/attrs", status_code=204)
+@router.post("/entities/{entity_id:path}/attrs", status_code=204, dependencies=WRITES)
 async def append_attributes(
     entity_id: str,
     body: Annotated[Any, Body()],
@@ -244,7 +259,7 @@ async def append_attributes(
     return Response(status_code=204)
 
 
-@router.delete("/entities/{entity_id:path}/attrs", status_code=204)
+@router.delete("/entities/{entity_id:path}/attrs", status_code=204, dependencies=WRITES)
 async def delete_attribute(
     entity_id: str,
     request: Request,
@@ -293,18 +308,18 @@ async def get_entity(entity_id: str, request: Request) -> dict:
     return await request.app.state.broker.entity(entity_id)
 
 
-@router.delete("/entities/{entity_id:path}", status_code=204)
+@router.delete("/entities/{entity_id:path}", status_code=204, dependencies=WRITES)
 async def delete_entity(entity_id: str, request: Request) -> Response:
     await request.app.state.broker.delete_entity(entity_id)
     return Response(status_code=204)
 
 
-@router.post("/delete-by-types")
+@router.post("/delete-by-types", dependencies=WRITES)
 async def delete_by_types(body: TypeNames, request: Request) -> list[dict]:
     return await request.app.state.broker.delete_by_types(body.types)
 
 
-@router.post("/import")
+@router.post("/import", dependencies=WRITES)
 async def import_entities(body: Annotated[Any, Body()], request: Request) -> JSONResponse:
     if not isinstance(body, list):
         raise invalid("Import expects a list of NGSI-LD entities.")

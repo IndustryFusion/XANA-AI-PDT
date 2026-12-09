@@ -22,7 +22,7 @@ import { SEVERITY_RANK } from '../../src/data/sources/mock/alertsArea'
 import { REFRESH_KEY } from '../../src/features/alerts/Alerts'
 import { iriParts } from '../../src/features/alerts/AlertText'
 import { writeControls } from '../../src/data/sources/mock/controls'
-import { renderApp } from '../helpers'
+import { renderApp, renderAppWith, signInMock } from '../helpers'
 
 const open = (path = paths.alerts()) => renderApp({ path, controls: { authEnabled: false } })
 const listRegion = () => screen.findByRole('region', { name: 'Alert list' })
@@ -595,6 +595,16 @@ describe('context menu and quick start', () => {
     await user.click(within(menu).getByRole('menuitem', { name: 'Start new incident' }))
     expect(await screen.findByLabelText('Machine ID')).toHaveValue(alert.resource)
     expect(screen.getByLabelText('Issue')).toHaveValue(alert.text)
+  })
+
+  test('without the right to read the data, the jump into the data explorer is greyed out with the reason', async () => {
+    const [alert] = withStatus('open')
+    renderAppWith(signInMock, { path: paths.alerts(), controls: { authEnabled: true, noReadRole: true } })
+    await waitFor(() => expect(row(alert.id)).toBeTruthy())
+    fireEvent.contextMenu(within(row(alert.id)).getByText(alert.text))
+    const item = within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Open resource in the data explorer' })
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).toHaveAttribute('title', "You may not read the factory's data: that needs Factory-Admin or Factory-Reader on client scorpio.")
   })
 
   test('the keyboard opens the menu with Shift+F10, arrows move, Escape closes and returns focus', async () => {

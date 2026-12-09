@@ -283,8 +283,22 @@ def _test(actual: object, condition: str) -> bool:
     return {"lte": text <= operand, "gte": text >= operand, "gt": text > operand}[op]
 
 
+class AdminSession:
+    """A signed-in Factory-Admin: may read and change the factory's data."""
+
+    enabled = True
+    client_id = "scorpio"
+
+    def may_write_data(self) -> bool:
+        return True
+
+    def write_role(self) -> str:
+        return "Factory-Admin on client scorpio"
+
+
 def app_with(broker=None, rows=None, token=lambda: TOKEN, contexts=None, resolver=None, **settings) -> FastAPI:
     app = FastAPI()
+    app.state.session = AdminSession()
     values = {"ngsi_url": "http://broker.test:9090", "pgrest_url": "http://pgrest.test:3000", **settings}
     configured = make_settings(**values)
     app.state.broker = ContextBroker(configured, token, transport=httpx.MockTransport(broker or Broker()))

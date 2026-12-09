@@ -11,6 +11,10 @@
     },
     "factory_id": "urn:ifric:factory:sample",
     "company_id": "urn:ifric:company:sample",
-    "token_expires_in_s": 70
+    "token_expires_in_s": 70,
+    "may_read_data": true,
+    "read_role": "Factory-Admin or Factory-Reader on client scorpio",
+    "may_write_data": true,
+    "write_role": "Factory-Admin on client scorpio"
   }
 }

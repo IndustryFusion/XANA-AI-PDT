@@ -18,7 +18,9 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useToast } from '../ui/components'
 import { copyText } from '../ui/clipboard'
 import { useContextMenu } from '../ui/ContextMenu'
+import ExplorerLink from './ExplorerLink'
 import { Link, paths, useRoute } from './router'
+import { useDataAccess } from './session'
 
 /** Short display label for an NGSI-LD identifier: its last segment. */
 export function entityLabel(id) {
@@ -26,14 +28,17 @@ export function entityLabel(id) {
   return parts[parts.length - 1] || id
 }
 
+/** A menu item into the Data Explorer, greyed out with the reason for an operator who may not read the data. */
+export const explorerAccess = (access) => (access?.may === false ? { disabled: true, title: access.reason } : {})
+
 /**
  * The standard cross-navigation actions for an entity, as context-menu items:
  * open in the data explorer, start an incident, show active incidents and
  * incident history. `href` overrides the explorer URL.
  */
-export function entityMenuItems(id, navigate, href = paths.entity(id)) {
+export function entityMenuItems(id, navigate, href = paths.entity(id), access = { may: true }) {
   return [
-    { label: 'Open in data explorer', onSelect: () => navigate(href) },
+    { label: 'Open in data explorer', onSelect: () => navigate(href), ...explorerAccess(access) },
     { label: 'Start new incident', onSelect: () => navigate(paths.newIncident(id)) },
     { label: 'Show active incidents', onSelect: () => navigate(paths.activeIncidentsFor(id)) },
     { label: 'Show incident history', onSelect: () => navigate(paths.historyFor(id)) },
@@ -47,13 +52,14 @@ export function entityMenuItems(id, navigate, href = paths.entity(id)) {
  */
 function ContextEntityRef({ id, text, href, items = [], title, className = '' }) {
   const { navigate } = useRoute()
+  const access = useDataAccess()
   const menu = useContextMenu({
     label: `Actions for ${text}`,
-    items: () => [...items, ...(items.length ? [{ separator: true }] : []), ...entityMenuItems(id, navigate, href)],
+    items: () => [...items, ...(items.length ? [{ separator: true }] : []), ...entityMenuItems(id, navigate, href, access)],
   })
   return (
     <span className={`entity-ref entity-ref--context${className ? ` ${className}` : ''}`}>
-      <Link to={href} className="entity-ref__link" title={title ?? id} {...menu.triggerProps}>{text}</Link>
+      <ExplorerLink to={href} className="entity-ref__link" title={title ?? id} {...menu.triggerProps}>{text}</ExplorerLink>
       {menu.menu}
     </span>
   )
@@ -98,7 +104,7 @@ function ButtonEntityRef({ id, label, to }) {
 
   return (
     <span className="entity-ref" ref={ref} onKeyDown={(e) => { if (e.key === 'Escape') close() }}>
-      <Link to={href} className="entity-ref__link" title={id}>{text}</Link>
+      <ExplorerLink to={href} className="entity-ref__link" title={id}>{text}</ExplorerLink>
       <button
         type="button"
         className="entity-ref__toggle"
@@ -111,7 +117,7 @@ function ButtonEntityRef({ id, label, to }) {
       </button>
       {open && (
         <ul id={menuId} className="entity-ref__menu card">
-          <li><Link to={href} onClick={close}>Open in data explorer</Link></li>
+          <li><ExplorerLink to={href} onClick={close}>Open in data explorer</ExplorerLink></li>
           <li><button type="button" onClick={copy}>Copy identifier</button></li>
           <li><Link to={paths.newIncident(id)} onClick={close}>Start new incident</Link></li>
           <li><Link to={paths.activeIncidentsFor(id)} onClick={close}>Show active incidents</Link></li>

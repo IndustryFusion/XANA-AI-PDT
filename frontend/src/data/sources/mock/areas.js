@@ -40,7 +40,7 @@ export function createAreas(store) {
 
   function sessionResult() {
     const state = store.get()
-    const { authEnabled, sessionRevision } = currentControls()
+    const { authEnabled, sessionRevision, noReadRole, noWriteRole } = currentControls()
     const valid = !authEnabled || (state.session.signedIn && state.session.revision === sessionRevision)
     return {
       valid,
@@ -48,6 +48,12 @@ export function createAreas(store) {
       factoryId: valid ? state.factory.id : null,
       companyId: valid ? state.companyId : null,
       tokenExpiresInS: valid && authEnabled ? MOCK_TOKEN_LIFETIME_S : null,
+      // Whether the operator may read the factory's data (Factory-Admin or Factory-Reader on the platform's client).
+      mayReadData: valid ? !(authEnabled && noReadRole) : null,
+      readRole: 'Factory-Admin or Factory-Reader on client scorpio',
+      // Whether the operator may change it (Factory-Admin): the broker knows no writer role.
+      mayWriteData: valid ? !(authEnabled && (noReadRole || noWriteRole)) : null,
+      writeRole: 'Factory-Admin on client scorpio',
     }
   }
 

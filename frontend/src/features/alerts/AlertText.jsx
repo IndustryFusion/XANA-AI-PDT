@@ -14,7 +14,8 @@
 // limitations under the License.
 //
 
-import { entityLabel, entityMenuItems } from '../../app/EntityRef'
+import { entityLabel, entityMenuItems, explorerAccess } from '../../app/EntityRef'
+import { useDataAccess } from '../../app/session'
 import { paths, useRoute } from '../../app/router'
 import { useContextMenu } from '../../ui/ContextMenu'
 import { useCopy } from '../explorer/Iri'
@@ -67,6 +68,7 @@ export function iriParts(text) {
 /** One IRI of an alert, with its actions in a context menu (right click, Shift+F10, the menu key). */
 function AlertIri({ iri, levels, resource }) {
   const { navigate } = useRoute()
+  const access = useDataAccess()
   const copy = useCopy()
   const attribute = levels && resource
   const label = attribute ? `${levels.map(entityLabel).join(' > ')} of ${entityLabel(resource)}` : iri
@@ -75,14 +77,14 @@ function AlertIri({ iri, levels, resource }) {
     items: () => {
       if (attribute) {
         return [
-          { label: 'Go to the attribute in the data explorer', primary: true, onSelect: () => navigate(paths.entity(resource, levels)) },
+          { label: 'Go to the attribute in the data explorer', primary: true, onSelect: () => navigate(paths.entity(resource, levels)), ...explorerAccess(access) },
           { label: 'Copy IRI', onSelect: () => copy(iri, 'the IRI') },
           { label: 'Copy resource IRI', onSelect: () => copy(resource, 'the resource IRI') },
         ]
       }
       if (iri.startsWith('urn:')) {
         return [
-          ...entityMenuItems(iri, navigate).map((item, i) => (i === 0 ? { ...item, label: 'Go to the entity in the data explorer', primary: true } : item)),
+          ...entityMenuItems(iri, navigate, undefined, access).map((item, i) => (i === 0 ? { ...item, label: 'Go to the entity in the data explorer', primary: true } : item)),
           { separator: true },
           { label: 'Copy IRI', onSelect: () => copy(iri, 'the IRI') },
         ]
