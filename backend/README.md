@@ -215,6 +215,7 @@ Routes under `/api/ngsi` reach only `NGSI_URL` and `PGREST_URL`, with the sessio
   - **On the platform,** each operator needs `Factory-Admin` or `Factory-Reader` on client `scorpio`, or EMQX refuses the token and the state says so.
   - **What `ok` means:** connected and subscribed. Scorpio reports nothing about failed MQTT deliveries, so `delivery` says whether a change has arrived yet, and a change made here that doesn't arrive in 15 s gives `delivery_failed`.
   - **The token is in the subscription's address,** as the broker has no other way to take MQTT credentials. It isn't logged or returned here, but anyone who may read subscriptions from the broker can read it until it expires.
+- **Roles:** reading needs `Factory-Admin` or `Factory-Reader`, changing (edits, deletions, delete by type, import) `Factory-Admin`, on the platform's client (`KEYCLOAK_CLIENT_ID`) or as realm roles, as the broker checks. The session status says which the operator has, and the backend refuses a change without `Factory-Admin` with 403 before the broker. Without sign-in the broker decides. A role granted or taken in Keycloak takes effect with the next token, after a refresh or a new sign-in.
 - **While the session is shared:** anyone who can reach the backend can edit, delete and import, using the signed-in operator's token. See [Sign-in](#sign-in).
 
 ## Alerts
