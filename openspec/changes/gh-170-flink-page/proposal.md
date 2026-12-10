@@ -58,4 +58,5 @@ keeps up.
 - Frontend: new area, route, navigation entry, mock and backend source.
 - Chart: ServiceAccount, Role, RoleBinding, values; the backend Pod mounts its service-account token.
 - architecture.md: "Key Design Decisions" (graceful degradation) applies: each source fails on its own and the
-  page shows what it could read. No conflict with architecture.md.
+  page shows what it could read. The Frontend areas, the API table and the data layer list the new area and routes.
+  No conflict with architecture.md.

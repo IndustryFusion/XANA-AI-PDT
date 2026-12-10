@@ -16,7 +16,7 @@ It is not a chatbot. Every output is a typed, structured artifact: a hypothesis 
 ┌─────────────────────────────────────────────────────────────────────────┐
 │  Frontend (React + Vite)                                                │
 │  Dashboard │ Active incidents │ Incident history │ Data explorer        │
-│  Alerts │ Dataspace │ System          UI data interface → data source   │
+│  Alerts │ Dataspace │ Flink │ System  UI data interface → data source   │
 └───────────────────────────┬─────────────────────────────────────────────┘
                             │ REST + WebSocket
 ┌───────────────────────────▼─────────────────────────────────────────────┐
@@ -84,9 +84,10 @@ Built with React 18 + Vite in JavaScript. Structured views, no chat interface. E
 | Data explorer | NGSI-LD entities, relationships and what refers to an entity, attribute history, time-shift, edits, import, live updates; IRIs shown and typed as short names (`prefix:local`, full IRI only on hover, in the context menu and in the raw JSON), sub-attributes at any depth, icon row actions and one context menu, unnest and pinning, and the view kept when leaving the area; greyed out with the reason without a read role, and its change controls without the write role |
 | Alerts | Alert list, filters, actions, detail |
 | Dataspace | Gateway connection, peers and capabilities, capability requests, sharing tier |
+| Flink | Stream processing, read-only: Flink's cluster and jobs with an overall health (Core Services and the SHACL validation), backpressure per job and vertex, Kafka's health with the lag per topic and consumer on request; the KMS packages section when KMS deployment is on: upload (checked and built once), deploy to and undeploy from the validation, removal, and the record of every action |
 | System | Dependency health apart from the operator's access (read, change, live updates, machine events); a dependency that isn't set up is *not configured* and not part of the overall health; service settings; the latest bulk deletions; knowledge-base documents only when the knowledge base is turned on |
 
-**Data layer.** Screens obtain data only through the UI data interface (`src/data`), one module per area: session, runs, incidents, entities, alerts, dataspace, system health, and the optional knowledge base. A data source implements the interface and is selected with `VITE_DATA_SOURCE`:
+**Data layer.** Screens obtain data only through the UI data interface (`src/data`), one module per area: session, runs, incidents, entities, alerts, dataspace, system health, stream processing (`streaming`), KMS packages (`kms`), and the optional knowledge base. A data source implements the interface and is selected with `VITE_DATA_SOURCE`:
 - `mock` (default): runs in the browser with deterministic seeded data, a simulated run engine, and development controls for per-area latency and failure. No backend is needed.
 - `backend`: the operations the backend provides (session, runs and their stream, incident history, the Data Explorer's entities, alerts, system health) over REST and WebSocket, with key mapping (snake_case ↔ camelCase), error mapping and stream reconnection. Every other operation is delegated to the mock source (`{ ...mock[area], ...backend[area] }`), so the whole UI stays usable while later phases bring their backends. Attaching it changed no screen.
 
@@ -174,6 +175,9 @@ Fields are snake_case. A refused request answers `{"error": {"kind", "message"}}
 | `/api/agent/record-close/{run_id}` | POST | Record a close communicated elsewhere |
 | `/api/agent/message-files/{run_id}/{message_id}` | GET | The files of a received message, also after archiving, by the message alone |
 | `/api/ngsi/*` | — | Data Explorer: query (with `offset` and a total in `X-Total-Count`, `attrs`, `has_attr`, in ID order), the entities that refer to one (`/api/ngsi/referenced-by`), the count per type before a deletion by type (`/api/ngsi/count-by-types`) and the record of such deletions (`/api/ngsi/deletions`), edit, import (an existing entity is replaced), history (also of a sub-attribute, by `path`) and time-shift, edits of sub-attributes at any depth (`path`), the configured JSON-LD context's prefixes (`/api/ngsi/prefixes`, read from `NGSI_CONTEXT_URL` only and cached for ten minutes), on `NGSI_URL` and `PGREST_URL` only, and live updates (`/api/ngsi/ws`) through a broker subscription with an MQTT endpoint. For operators; the workflow has no path to it. A change needs `Factory-Admin`, refused with 403 before the broker |
+| `/api/streaming/*` | GET | The Flink area, read-only: `flink` (cluster, jobs, health), `flink/jobs/{id}/backpressure`, `kafka/lag`. Reads Flink's REST API, the Kubernetes API in `PLATFORM_NAMESPACE` with the backend's service account (get and list only) and Kafka's admin API; each answer cached for the health report's time, `?fresh=true` bypasses it |
+| `/api/kms/*` | — | KMS packages, when `KMS_DEPLOY_ENABLED`: the state, the packages and the latest 50 actions (`GET`), upload and removal (`packages`), starting an action and its progress (`actions`). An action is a Job from the platform deployer's template. Deploy and undeploy need `kms-admin`; upload, removal, verify and import need `Factory-Admin` or `kms-admin` |
+| `/internal/kms/packages/{digest}` | GET, PUT | For the platform's deployer only, inside the cluster (not behind the frontend's proxy or the Ingress): the package, and its prepared build (`/prepared`), for a token that a TokenReview accepts as the deployer's service account with the audience `kms-deployer-package` |
 | `/api/alerta/*` | — | Alerts screen: list, count, detail, actions, environments, services, on `ALERTA_URL` only. Actions are for operators; the workflow only reads |
 | `/api/gateway/*` | — | The dataspace connection: `config` (addresses masked, realm, client in use), `status`, `connect`, `disconnect`, `token-claims`, `peers` (with each peer's access level), `peers/{id}/capabilities`, `access-levels` (per peer, `elevated` with a capability approved, else `restricted` with one denied, else `standard`, and counts), `policies`, `capabilities/requests`, `capabilities/policy`. Answers never hold a token or secret |
 | `/api/ifric/*` | — | The IFRIC registry, with the dataspace token: `config`, `status`, `factory`, `resolve` (company details, then the company directory, kept 300 s, then a factory's owner), `resolve-builders`, `resolve-machines` (asset names, where the registry's asset record has one). A lookup of names ends within 3 s; a registry that doesn't answer a request in 2.5 s, can't be reached or fails 3 times in a row isn't asked for names for 30 s, while the kept directory still names companies. For the backend only, and not an agent tool |
@@ -401,6 +405,18 @@ gateway_credentials (
     encrypted_secret  TEXT,
     connect_wanted    BOOLEAN               -- false after the operator disconnected
 )
+
+-- 009_kms.sql: uploaded KMS packages and every action started with them
+kms_packages (digest TEXT PRIMARY KEY, name TEXT, version TEXT, format INTEGER, size BIGINT, content BYTEA,
+              uploaded_by TEXT, uploaded_at TIMESTAMPTZ)
+kms_actions (job TEXT PRIMARY KEY, target TEXT, action TEXT, dry_run BOOLEAN, package_name TEXT,
+             package_version TEXT, package_digest TEXT, requested_by TEXT, requested_at TIMESTAMPTZ,
+             outcome TEXT, exit_code INTEGER, result JSONB, finished_at TIMESTAMPTZ,
+             build TEXT)                -- 011: the deployer's build key when the action started
+
+-- 011_kms_prepared.sql: a package's build, prepared at upload, gone with the package
+kms_builds (digest TEXT PRIMARY KEY REFERENCES kms_packages ON DELETE CASCADE, build_key TEXT, content BYTEA,
+            size BIGINT, stored_at TIMESTAMPTZ)
 
 -- 010_bulk_deletions.sql: every Delete by type, also failed ones
 bulk_deletions (

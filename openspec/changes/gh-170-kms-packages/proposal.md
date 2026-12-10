@@ -76,4 +76,4 @@ XANA should drive it for the operators who are allowed to. It checks and builds 
 - **Frontend:** a new area `kms`, the section, a shared action dialog, and the `.kms.zip` path of the Data Explorer's import.
 - **Chart:** values, a ClusterRole and ClusterRoleBinding (TokenReview only), settings.
 - **Dependencies:** the platform's deployer (DigitalTwin gh-1328), and its `kmsDeployer.callers` listing XANA's backend.
-- **architecture.md:** none affected beyond the platform integration it already names. No conflict with architecture.md or existing specs.
+- **architecture.md:** the Flink area's row, the API table (`/api/kms/*`, the cluster-internal package server) and the schema (`009_kms.sql`, `011_kms_prepared.sql`). No conflict with architecture.md; the one conflict with an existing spec (*Import replaces*) is resolved by this change's delta.
