@@ -63,3 +63,10 @@ The dataspace tile SHALL count compatible peers per access level and name those 
 #### Scenario: Not connected
 - **WHEN** the dataspace is not connected or not configured
 - **THEN** the tile shows the connection state without levels, and the other tiles are unaffected
+
+### Requirement: Access beside the health
+The System health tile SHALL list, below the checks, each access the signed-in operator lacks or has a problem with, such as "No read access (role missing)", with its status, without changing the overall health shown.
+
+#### Scenario: No read role
+- **WHEN** the operator has no read role and every dependency is up
+- **THEN** the tile shows "Overall: ok" and "No read access (role missing)"
