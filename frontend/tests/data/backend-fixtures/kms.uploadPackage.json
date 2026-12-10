@@ -1,0 +1,27 @@
+{
+  "method": "POST",
+  "path": "/api/kms/packages",
+  "status": 200,
+  "body": {
+    "digest": "sha256:dde417dce9c0f95ee76f46cf6cb2d0fed1ab1805e84c44758970086ad5f80fae",
+    "name": "example",
+    "version": "1.0.0",
+    "format": 1,
+    "size": 22720,
+    "uploaded_by": "operator",
+    "uploaded_at": "2026-12-07T19:08:24.743229+00:00",
+    "file": "example-1.0.0.kms.zip",
+    "verification": {
+      "status": "verified",
+      "sdk": null,
+      "problems": [],
+      "truncated": false,
+      "message": null
+    },
+    "preparation": {
+      "status": "ready",
+      "build": "sha256:14315188d355b87d9e7c8f957be8fa700a4f503de20b650ec6671cc1ea04c833",
+      "message": null
+    }
+  }
+}

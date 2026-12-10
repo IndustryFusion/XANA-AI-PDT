@@ -198,3 +198,12 @@ and, with a cluster, for no credentials found.
 # The platform's Secrets weren't read: this render had no cluster (helm template, or a diff without
 # --dry-run=server). apply reads them, and XANA's own, each in the namespace its entry names.
 {{- end }}
+
+{{/* The backend's ServiceAccount: the chart's own, or the one named in serviceAccount.name. */}}
+{{- define "xana-pdt.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create -}}
+{{- .Values.serviceAccount.name | default (include "xana-pdt.backend" .) -}}
+{{- else -}}
+{{- required "serviceAccount.name is empty: name the ServiceAccount the backend runs as, or set serviceAccount.create" .Values.serviceAccount.name -}}
+{{- end -}}
+{{- end }}

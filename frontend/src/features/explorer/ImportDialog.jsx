@@ -15,8 +15,12 @@
 //
 
 import { useEffect, useId, useState } from 'react'
-import { entities } from '../../data'
+import { entities, kms } from '../../data'
+import { useData } from '../../data/useData'
 import { Button, Dialog, StatusBadge } from '../../ui/components'
+import { formatTime } from '../../ui/format'
+import { ACTION_POLL_MS, DryRun, Problems, Progress, VerificationStatus, blockedBy, label, short } from '../kms/KmsAction'
+import { readAsDataUrl } from '../system/documents'
 import { Iri, shortenText } from './Iri'
 
 const URI = /^[a-z][\w+.-]*:\S+$/i
@@ -59,24 +63,44 @@ function readText(file) {
   })
 }
 
+const KMS_FILE = /\.zip$/i
+const JSON_TYPES = '.json,.jsonld,application/json,application/ld+json'
+
+/** Whether this operator may import KMS packages, and the packages uploaded so far; null while unknown or off. */
+function useKmsImport(open) {
+  const state = useData('kms', 'getKmsState', [], { enabled: open })
+  const s = state.data
+  if (!s?.enabled) return { may: false, roles: null, packages: [], reload: state.retry }
+  return { may: Boolean(s.mayImport), roles: s.importRoles ?? [], packages: s.packages ?? [], reload: state.retry }
+}
+
 const attributeCount = (e) => Object.keys(e).filter((k) => !['id', 'type', '@context'].includes(k)).length
 
 /**
  * Import of entities from a JSON file or a URL: preview with validation,
- * then the result per entity.
+ * then the result per entity. A KMS package (.kms.zip, or one uploaded before)
+ * imports its main model through the platform's deployer: a dry run with the
+ * counts first, then the import with its progress.
  */
 export default function ImportDialog({ open, onClose, onImported }) {
+  const kmsImport = useKmsImport(open)
   const [mode, setMode] = useState('file')
+  const [pkg, setPkg] = useState(null)
+  const [importing, setImporting] = useState(false)
+  const [imported, setImported] = useState(false)
   const [url, setUrl] = useState('')
   const [preview, setPreview] = useState(null)
   const [results, setResults] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  const ids = { file: useId(), url: useId(), mode: useId() }
+  const ids = { file: useId(), url: useId(), mode: useId(), pkg: useId(), hint: useId() }
 
   useEffect(() => {
     if (!open) return
     setMode('file')
+    setPkg(null)
+    setImporting(false)
+    setImported(false)
     setUrl('')
     setPreview(null)
     setResults(null)
@@ -88,7 +112,25 @@ export default function ImportDialog({ open, onClose, onImported }) {
     if (!file) return
     setError(null)
     setResults(null)
+    setPkg(null)
+    if (KMS_FILE.test(file.name)) {
+      await uploadPackage(file)
+      return
+    }
     setPreview(previewText(await readText(file), file.name))
+  }
+
+  // The backend decides who may: the KMS state may not be read yet when the file is chosen.
+  async function uploadPackage(file) {
+    setPreview(null)
+    setBusy(true)
+    try {
+      setPkg(await kms.uploadPackage({ name: file.name, dataUrl: await readAsDataUrl(file) }))
+      kmsImport.reload?.()
+    } catch (err) {
+      setError(new Error(`${file.name} was refused: ${err.message}`))
+    }
+    setBusy(false)
   }
 
   async function fetchUrl(e) {
@@ -118,6 +160,17 @@ export default function ImportDialog({ open, onClose, onImported }) {
   }
 
   const canImport = preview && preview.problems.length === 0 && !results
+  const switchMode = (next) => { setMode(next); setPreview(null); setPkg(null); setError(null) }
+  const request = pkg && { target: 'model', action: 'import', digest: pkg.digest }
+  // The package's verification, read again while it is checked: the dry run starts once it is not rejected.
+  const verification = pkg && (kmsImport.packages.find((p) => p.digest === pkg.digest)?.verification ?? pkg.verification)
+  const checking = verification?.status === 'verifying'
+  const recheck = kmsImport.reload
+  useEffect(() => {
+    if (!checking) return undefined
+    const timer = setTimeout(() => recheck?.(), ACTION_POLL_MS)
+    return () => clearTimeout(timer)
+  }, [checking, recheck, kmsImport.packages])
   const counts = results && ['created', 'updated', 'failed'].map((r) => `${results.filter((x) => x.result === r).length} ${r}`).join(', ')
 
   return (
@@ -128,25 +181,41 @@ export default function ImportDialog({ open, onClose, onImported }) {
       onClose={onClose}
       footer={(
         <>
-          <Button onClick={onClose} disabled={busy}>{results ? 'Done' : 'Cancel'}</Button>
+          <Button onClick={onClose} disabled={busy}>{results || imported ? 'Done' : importing ? 'Close (the import goes on)' : 'Cancel'}</Button>
           {canImport && <Button variant="primary" onClick={runImport} disabled={busy}>{busy ? 'Importing…' : `Import ${preview.entities.length} entities`}</Button>}
         </>
       )}
     >
       <div className="stack">
-        {!results && (
+        {!results && !importing && (
           <>
             <fieldset className="plain-fieldset row" aria-labelledby={ids.mode}>
               <legend id={ids.mode} className="field__label">Source</legend>
-              <label className="row"><input type="radio" name="import-mode" checked={mode === 'file'} onChange={() => { setMode('file'); setPreview(null); setError(null) }} /> JSON file</label>
-              <label className="row"><input type="radio" name="import-mode" checked={mode === 'url'} onChange={() => { setMode('url'); setPreview(null); setError(null) }} /> URL</label>
+              <label className="row"><input type="radio" name="import-mode" checked={mode === 'file'} onChange={() => switchMode('file')} /> File</label>
+              <label className="row"><input type="radio" name="import-mode" checked={mode === 'url'} onChange={() => switchMode('url')} /> URL</label>
+              {kmsImport.may && kmsImport.packages.length > 0 && (
+                <label className="row"><input type="radio" name="import-mode" checked={mode === 'package'} onChange={() => switchMode('package')} /> Uploaded KMS package</label>
+              )}
             </fieldset>
-            {mode === 'file' ? (
+            {mode === 'file' && (
               <div className="field">
                 <label className="field__label" htmlFor={ids.file}>File with NGSI-LD entities (JSON)</label>
-                <input id={ids.file} type="file" accept=".json,.jsonld,application/json,application/ld+json" onChange={onFile} />
+                <input id={ids.file} type="file" accept={kmsImport.may ? `${JSON_TYPES},.zip,application/zip` : JSON_TYPES} onChange={onFile} disabled={busy} aria-describedby={kmsImport.may ? ids.hint : undefined} />
+                {kmsImport.may && <span id={ids.hint} className="muted">Or a KMS package (.kms.zip): its main model is imported.</span>}
               </div>
-            ) : (
+            )}
+            {mode === 'package' && (
+              <div className="field">
+                <label className="field__label" htmlFor={ids.pkg}>KMS package</label>
+                <select id={ids.pkg} value={pkg?.digest ?? ''} onChange={(e) => setPkg(kmsImport.packages.find((p) => p.digest === e.target.value) ?? null)}>
+                  <option value="">Choose a package…</option>
+                  {kmsImport.packages.map((p) => (
+                    <option key={p.digest} value={p.digest}>{`${label(p)} (${short(p.digest)}), uploaded ${formatTime(p.uploadedAt)}`}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {mode === 'url' && (
               <form className="form-row import__url" onSubmit={fetchUrl}>
                 <div className="field">
                   <label className="field__label" htmlFor={ids.url}>Document URL</label>
@@ -159,6 +228,21 @@ export default function ImportDialog({ open, onClose, onImported }) {
         )}
 
         {error && <p className="form-error" role="alert">{shortenText(error.message)}</p>}
+
+        {request && (
+          <section className="stack" aria-label="KMS package" data-testid="kms-import">
+            <p>
+              {`Imports the main model of ${label(pkg)} (${short(pkg.digest)}): its entities are created, or updated where they exist; `
+                + 'their other attributes stay, and nothing else is changed or removed. Importing the same package again changes nothing.'}
+            </p>
+            <p>Verification: <VerificationStatus verification={verification} /></p>
+            <Problems verification={verification} />
+            {importing && <Progress request={request} onFinished={() => { setImported(true); onImported() }} />}
+            {!importing && !blockedBy(verification) && (
+              <DryRun key={pkg.digest} request={request} confirmLabel="Import" onConfirm={() => setImporting(true)} />
+            )}
+          </section>
+        )}
 
         {preview && !results && (
           <section className="stack" aria-label="Preview">

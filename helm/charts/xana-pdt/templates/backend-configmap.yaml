@@ -21,6 +21,15 @@ metadata:
 data:
   BACKEND_HOST: "0.0.0.0"
   BACKEND_PORT: "8000"
+  PLATFORM_NAMESPACE: {{ .Values.platformNamespace | quote }}
+  KMS_DEPLOY_ENABLED: {{ ternary "true" "false" (.Values.kmsDeploy.enabled | default false) | quote }}
+  {{- if .Values.kmsDeploy.enabled }}
+  KMS_PACKAGE_BASE_URL: {{ printf "http://%s.%s.svc.cluster.local:8000" (include "xana-pdt.backend" .) .Release.Namespace | quote }}
+  KMS_ADMIN_ROLE: {{ .Values.kmsDeploy.adminRole | quote }}
+  KMS_IMPORT_ROLE: {{ .Values.kmsDeploy.importRole | quote }}
+  KMS_DEPLOYER_SERVICE_ACCOUNT: {{ .Values.kmsDeploy.deployerServiceAccount | quote }}
+  KMS_JOB_TEMPLATE: {{ .Values.kmsDeploy.jobTemplate | quote }}
+  {{- end }}
   {{- if .Values.backend.postgresCredential.caSecret }}
   POSTGRES_SSLROOTCERT: {{ include "xana-pdt.databaseCaPath" . | quote }}
   {{- end }}

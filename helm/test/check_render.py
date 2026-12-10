@@ -458,7 +458,81 @@ def check_restricted_pods(chart: str) -> None:
         assert security["capabilities"] == {"drop": ["ALL"]}
 
 
+READ_ONLY_RESOURCES = {
+    ("kafka.strimzi.io", "kafkatopics"),
+    ("industry-fusion.com", "beamsqlstatementsets"),
+    ("flink.apache.org", "flinkdeployments"),
+    ("", "pods"),
+}
+
+
+def check_platform_reader(chart: str) -> None:
+    """The backend's own ServiceAccount, and a Role in the platform's namespace that only reads."""
+    rendered = render(chart)
+    pod = rendered["Deployment/x-backend"]["spec"]["template"]["spec"]
+    assert pod["serviceAccountName"] == "x-backend"
+    assert rendered["ServiceAccount/x-backend"]["metadata"].get("namespace") is None
+    role = rendered["Role/x-backend-platform-reader"]
+    assert role["metadata"]["namespace"] == "iff"
+    granted = set()
+    for rule in role["rules"]:
+        assert sorted(rule["verbs"]) == ["get", "list"], rule
+        granted |= {(group, resource) for group in rule["apiGroups"] for resource in rule["resources"]}
+    assert granted == READ_ONLY_RESOURCES, granted
+    binding = rendered["RoleBinding/x-backend-platform-reader"]
+    assert binding["metadata"]["namespace"] == "iff"
+    assert binding["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role",
+                                  "name": "x-backend-platform-reader"}
+    assert binding["subjects"] == [{"kind": "ServiceAccount", "name": "x-backend", "namespace": "default"}]
+    assert not [d for d in rendered if d.startswith(("ClusterRole/", "ClusterRoleBinding/"))]
+    config = rendered["ConfigMap/x-backend"]["data"]
+    assert config["PLATFORM_NAMESPACE"] == "iff"
+    assert config["FLINK_REST_URL"] == "http://flink-deployment-rest.iff.svc.cluster.local:8081"
+    assert config["KAFKA_BOOTSTRAP_SERVERS"] == "my-cluster-kafka-bootstrap.iff.svc.cluster.local:9092"
+    other = render(chart, "platformNamespace=platform")
+    assert other["Role/x-backend-platform-reader"]["metadata"]["namespace"] == "platform"
+    assert other["ConfigMap/x-backend"]["data"]["PLATFORM_NAMESPACE"] == "platform"
+
+
+def check_platform_reader_off(chart: str) -> None:
+    rendered = render(chart, "platformReader.enabled=false")
+    assert not [d for d in rendered if d.startswith(("Role/", "RoleBinding/"))]
+    assert rendered["Deployment/x-backend"]["spec"]["template"]["spec"]["serviceAccountName"] == "x-backend"
+
+
+def check_existing_service_account(chart: str) -> None:
+    rendered = render(chart, "serviceAccount.create=false", "serviceAccount.name=given")
+    assert not [d for d in rendered if d.startswith("ServiceAccount/")]
+    assert rendered["Deployment/x-backend"]["spec"]["template"]["spec"]["serviceAccountName"] == "given"
+    assert rendered["RoleBinding/x-backend-platform-reader"]["subjects"][0]["name"] == "given"
+
+
+def check_kms_deploy_off(chart: str) -> None:
+    rendered = render(chart)
+    assert not [d for d in rendered if d.startswith(("ClusterRole/", "ClusterRoleBinding/"))]
+    config = rendered["ConfigMap/x-backend"]["data"]
+    assert config["KMS_DEPLOY_ENABLED"] == "false"
+    assert "KMS_PACKAGE_BASE_URL" not in config
+
+
+def check_kms_deploy_on(chart: str) -> None:
+    rendered = render(chart, "kmsDeploy.enabled=true")
+    config = rendered["ConfigMap/x-backend"]["data"]
+    assert config["KMS_DEPLOY_ENABLED"] == "true"
+    assert config["KMS_PACKAGE_BASE_URL"] == "http://x-backend.default.svc.cluster.local:8000"
+    assert config["KMS_ADMIN_ROLE"] == "kms-admin"
+    [role] = [d for d in rendered if d.startswith("ClusterRole/")]
+    assert rendered[role]["rules"] == [
+        {"apiGroups": ["authentication.k8s.io"], "resources": ["tokenreviews"], "verbs": ["create"]}
+    ]
+    [binding] = [d for d in rendered if d.startswith("ClusterRoleBinding/")]
+    assert rendered[binding]["roleRef"]["name"] == rendered[role]["metadata"]["name"]
+    assert rendered[binding]["subjects"] == [{"kind": "ServiceAccount", "name": "x-backend", "namespace": "default"}]
+
+
 CHECKS = (
+    check_kms_deploy_off,
+    check_kms_deploy_on,
     check_operator_secret,
     check_copied_secret,
     check_no_credentials,
@@ -481,6 +555,9 @@ CHECKS = (
     check_frontend_nginx_config,
     check_images,
     check_restricted_pods,
+    check_platform_reader,
+    check_platform_reader_off,
+    check_existing_service_account,
 )
 
 

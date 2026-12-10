@@ -108,6 +108,30 @@ class Settings(BaseSettings):
     postgres_sslmode: Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-full"] | None = None
     postgres_sslrootcert: str | None = None
 
+    # Stream processing (the Flink area): read-only. Without an address, that part says it is not configured.
+    flink_rest_url: str | None = None
+    kafka_bootstrap_servers: str | None = None
+    platform_namespace: str = Field("iff", min_length=1)
+    flink_core_job_name: str = Field("Core Services", min_length=1)
+    flink_validation_statementset: str = Field("shacl-validation", min_length=1)
+    # When a consumer counts as behind: its lag against the topic's end of `kafka_lag_staleness_s` ago (offsets are
+    # read late: Flink's metrics are cached ~10 s, groups commit every few seconds) is at least
+    # `kafka_lag_min_records`, in `kafka_lag_samples` readings in a row.
+    kafka_lag_min_records: int = Field(100, ge=1)
+    kafka_lag_samples: int = Field(3, ge=1)
+    kafka_lag_staleness_s: float = Field(30, ge=0)
+    # KMS packages: deploying them through the platform's deployer Job. Off unless the platform lists this
+    # backend's service account in its kmsDeployer.callers.
+    kms_deploy_enabled: bool = False
+    kms_admin_role: str = Field("kms-admin", min_length=1)
+    # Who may import a package's main model into the Data Explorer, besides kms_admin_role: whoever may change data.
+    kms_import_role: str = Field("Factory-Admin", min_length=1)
+    kms_package_base_url: str = ""
+    kms_deployer_service_account: str = Field("kms-deployer", min_length=1)
+    kms_job_template: str = Field("kms-deployer-job", min_length=1)
+    # How often XANA looks whether the deployer's build key changed, to prepare the packages again.
+    kms_prepare_interval_s: float = Field(60, gt=0)
+
     health_timeout_s: float = Field(3, gt=0)
     health_cache_s: float = Field(10, ge=0)
 

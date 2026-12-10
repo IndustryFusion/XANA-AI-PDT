@@ -25,6 +25,8 @@ import { entities as backendEntities } from './entities'
 import { incidents as backendIncidents } from './incidents'
 import { runs as backendRuns } from './runs'
 import { session as backendSession } from './session'
+import { streaming as backendStreaming } from './streaming'
+import { kms as backendKms } from './kms'
 import { system as backendSystem } from './system'
 
 export const session = backendSession
@@ -34,10 +36,12 @@ export const entities = backendEntities
 export const alerts = backendAlerts
 export const dataspace = backendDataspace
 export const system = backendSystem
+export const streaming = backendStreaming
+export const kms = backendKms
 
 /** The operations of each area that the backend serves. */
 export const SERVED = Object.fromEntries(
-  Object.entries({ session, runs, incidents, entities, alerts, dataspace, system }).map(([name, ops]) => [name, Object.keys(ops)]),
+  Object.entries({ session, runs, incidents, entities, alerts, dataspace, system, streaming, kms }).map(([name, ops]) => [name, Object.keys(ops)]),
 )
 
 export const info = { name: 'backend' }

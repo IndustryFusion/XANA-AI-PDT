@@ -1,0 +1,98 @@
+{
+  "method": "GET",
+  "path": "/api/kms/actions/kms-xana-model-import-20261210063024-7bf1",
+  "status": 200,
+  "body": {
+    "job": "kms-xana-model-import-20261210063024-7bf1",
+    "target": "model",
+    "action": "import",
+    "dry_run": true,
+    "requested_by": "operator",
+    "requested_at": "2026-12-10T06:30:24.878315+00:00",
+    "outcome": "succeeded",
+    "exit_code": 0,
+    "result": {
+      "step": "",
+      "lease": {
+        "holder": "kms-xana-model-import-20261210063024-7bf1/kms-xana-model-import-20261210063024-7bf1-f448q"
+      },
+      "model": {
+        "create": 8,
+        "update": 0,
+        "entities": 8
+      },
+      "action": "import",
+      "dryRun": true,
+      "target": "model",
+      "message": "",
+      "outcome": "succeeded",
+      "package": {
+        "name": "example",
+        "digest": "sha256:dde417dce9c0f95ee76f46cf6cb2d0fed1ab1805e84c44758970086ad5f80fae",
+        "version": "1.0.0"
+      },
+      "contract": 1,
+      "truncated": false,
+      "requestedBy": "operator"
+    },
+    "finished_at": "2026-12-10T06:30:29.180506+00:00",
+    "build": null,
+    "package": {
+      "name": "example",
+      "version": "1.0.0",
+      "digest": "sha256:dde417dce9c0f95ee76f46cf6cb2d0fed1ab1805e84c44758970086ad5f80fae"
+    },
+    "state": "finished",
+    "steps": [
+      {
+        "step": "lease",
+        "status": "completed",
+        "at": "2026-12-10T06:30:26Z",
+        "reason": null
+      },
+      {
+        "step": "fetch",
+        "status": "completed",
+        "at": "2026-12-10T06:30:26Z",
+        "reason": null
+      },
+      {
+        "step": "verify",
+        "status": "completed",
+        "at": "2026-12-10T06:30:26Z",
+        "reason": null
+      },
+      {
+        "step": "import",
+        "status": "completed",
+        "at": "2026-12-10T06:30:26Z",
+        "reason": null
+      }
+    ],
+    "log": [
+      "kms-deployer: model import requested by operator",
+      "2026-12-10T06:30:26Z kms-deployer: lease started",
+      "2026-12-10T06:30:26Z kms-deployer: lease completed",
+      "2026-12-10T06:30:26Z kms-deployer: fetch started",
+      "2026-12-10T06:30:26Z kms-deployer: fetch completed",
+      "2026-12-10T06:30:26Z kms-deployer: verify started",
+      "kms-deployer: package example 1.0.0 sha256:dde417dce9c0f95ee76f46cf6cb2d0fed1ab1805e84c44758970086ad5f80fae",
+      "2026-12-10T06:30:26Z kms-deployer: verify completed",
+      "2026-12-10T06:30:26Z kms-deployer: import started",
+      "create urn:cartridge:1",
+      "create urn:cartridge:2",
+      "create urn:cutter:1",
+      "create urn:filter:1",
+      "create urn:filter:2",
+      "create urn:plasmacutter:1",
+      "create urn:plasmacutter:2",
+      "create urn:workpiece:1",
+      "2026-12-10T06:30:26Z kms-deployer: import completed",
+      "kms-deployer result: {\"contract\": 1, \"target\": \"model\", \"action\": \"import\", \"dryRun\": true, \"outcome\": \"succeeded\", \"package\": {\"name\": \"example\", \"version\": \"1.0.0\", \"digest\": \"sha256:dde417dce9c0f95ee76f46cf6cb2d0fed1ab1805e84c44758970086ad5f80fae\"}, \"requestedBy\": \"operator\", \"step\": \"\", \"message\": \"\", \"model\": {\"entities\": 8, \"create\": 8, \"update\": 0}, \"lease\": {\"holder\": \"kms-xana-model-import-20261210063024-7bf1/kms-xana-model-import-20261210063024-7bf1-f448q\"}, \"truncated\": false}"
+    ],
+    "deployed": null,
+    "progress": null,
+    "resync": null,
+    "phase": "finished"
+  }
+}

@@ -24,7 +24,7 @@ import { MOCK_DATASPACE_SECRET } from '../../src/data/sources/mock/dataspaceArea
 import { writeControls } from '../../src/data/sources/mock/controls'
 import { renderApp, renderWithRouter } from '../helpers'
 
-const AREA_LABELS = ['Dashboard', 'Active incidents', 'Data explorer', 'Alerts', 'Incident history', 'Dataspace', 'System']
+const AREA_LABELS = ['Dashboard', 'Active incidents', 'Data explorer', 'Alerts', 'Incident history', 'Dataspace', 'Flink', 'System']
 
 describe('main navigation', () => {
   test('shows every area and marks the current one', async () => {
@@ -46,6 +46,7 @@ describe('main navigation', () => {
     ['/explorer', 'Data explorer'],
     ['/alerts', 'Alerts'],
     ['/dataspace', 'Dataspace'],
+    ['/flink', 'Flink'],
     ['/system', 'System'],
   ])('%s shows its delivered area, never a placeholder', async (path, label) => {
     renderApp({ path, controls: { authEnabled: false } })

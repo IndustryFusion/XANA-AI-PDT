@@ -37,10 +37,28 @@ mqttBrokerUrl: mqtt://emqx-listeners.iff.svc.cluster.local:1883         # the me
 mqttMgmtUrl: http://emqx-dashboard.iff.svc.cluster.local:18083          # its management API
 mqttBrokerNotifyUrl: ""                 # the broker as Scorpio reaches it, if different
 databaseHost: acid-cluster.iff.svc.cluster.local                        # PostgreSQL with tsdb and memory
+flinkRestUrl: http://flink-deployment-rest.iff.svc.cluster.local:8081  # Flink's REST API, for the Flink area
+kafkaBootstrapServers: my-cluster-kafka-bootstrap.iff.svc.cluster.local:9092  # Kafka, for consumer lag
 
 # Machine events: the backend as Scorpio reaches it. It needs EVENT_WEBHOOK_SECRET (Section 3); empty turns
 # machine events off.
 callbackBaseUrl: http://xana-pdt-backend.xana-pdt.svc.cluster.local:8000
+
+# The Flink area (read-only): the job that must run for stream processing to be healthy, the statement set of
+# the SHACL validation, and a Role in platformNamespace that only reads KafkaTopic, BeamSqlStatementSet,
+# FlinkDeployment and Pods. false: no Role; the area then shows Flink only.
+flinkCoreJobName: Core Services
+flinkValidationStatementset: shacl-validation
+platformReaderEnabled: true
+# Kafka is degraded while a consumer is behind: at least kafkaLagMinRecords behind the topic's end of
+# kafkaLagStalenessS seconds ago, in kafkaLagSamples readings in a row (offsets are read late, so a small lag is normal).
+kafkaLagMinRecords: 100
+kafkaLagSamples: 3
+kafkaLagStalenessS: 30
+# KMS packages in the Flink area (needs this XANA listed in the platform's kmsDeployer.callers).
+kmsDeployEnabled: false
+# How often the backend looks for uploaded packages to prepare again for the deployer's current build, in seconds.
+kmsPrepareIntervalS: 60
 
 # The databases.
 databasePort: 5432

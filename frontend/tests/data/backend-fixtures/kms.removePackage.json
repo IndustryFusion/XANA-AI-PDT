@@ -1,0 +1,12 @@
+{
+  "method": "DELETE",
+  "path": "/api/kms/packages/sha256:dde417dce9c0f95ee76f46cf6cb2d0fed1ab1805e84c44758970086ad5f80fae",
+  "status": 200,
+  "body": {
+    "removed": {
+      "name": "example",
+      "version": "1.0.0",
+      "digest": "sha256:dde417dce9c0f95ee76f46cf6cb2d0fed1ab1805e84c44758970086ad5f80fae"
+    }
+  }
+}

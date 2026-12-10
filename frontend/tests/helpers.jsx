@@ -18,6 +18,7 @@ import { render } from '@testing-library/react'
 import App from '../src/App'
 import { store } from '../src/data/sources/mock'
 import { writeControls } from '../src/data/sources/mock/controls'
+import { resetKms } from '../src/data/sources/mock/kmsArea'
 import { urn } from '../src/data/sources/mock/catalog'
 import { createRunRecord, simulate } from '../src/data/sources/mock/runCore'
 import { RouterProvider } from '../src/app/router'
@@ -25,6 +26,7 @@ import { RouterProvider } from '../src/app/router'
 /** Resets the mock store and puts the browser at `path`. */
 export function resetMock({ path = '/', controls } = {}) {
   store.reset()
+  resetKms()
   if (controls) writeControls(controls)
   window.history.replaceState(null, '', path)
 }

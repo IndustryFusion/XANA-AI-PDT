@@ -29,6 +29,16 @@ const CONNECTION_STATES = ['connected', 'expired', 'disconnected', 'not_configur
  * Floating panel for the mock source's development controls. Rendered only
  * in development builds (the data facade exports it as null otherwise).
  */
+/** The stream-processing switches of the mock, with their labels. */
+const STREAMING_TOGGLES = [
+  ['coreStopped', 'Core Services stopped'],
+  ['validationStopped', 'SHACL validation stopped'],
+  ['flinkDown', 'Flink unreachable'],
+  ['kafkaDown', 'Kafka unreachable'],
+  ['backpressure', 'Backpressure on Core Services'],
+  ['lag', 'Consumer lag'],
+]
+
 export default function DevControls() {
   const [open, setOpen] = useState(false)
   const [controls, setControls] = useState(readControls)
@@ -101,6 +111,54 @@ export default function DevControls() {
             <input type="checkbox" checked={controls.contextAdmin} onChange={(e) => update({ contextAdmin: e.target.checked })} />
             Signed-in operator has Factory-Admin (may change the allowed contexts)
           </label>
+          <fieldset className="stack" data-testid="dev-streaming">
+            <legend>Stream processing (Flink area)</legend>
+            {STREAMING_TOGGLES.map(([key, label]) => (
+              <label key={key} className="row">
+                <input
+                  type="checkbox"
+                  checked={Boolean(controls.streaming?.[key])}
+                  onChange={(e) => update({ streaming: { ...controls.streaming, [key]: e.target.checked } })}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="stack" data-testid="dev-kms">
+            <legend>KMS packages (Flink area, Data Explorer import)</legend>
+            <label className="row">
+              <input type="checkbox" checked={Boolean(controls.kms?.off)} onChange={(e) => update({ kms: { ...controls.kms, off: e.target.checked } })} />
+              KMS deployment off
+            </label>
+            <label className="row">
+              <input type="checkbox" checked={Boolean(controls.kms?.notAdmin)} onChange={(e) => update({ kms: { ...controls.kms, notAdmin: e.target.checked } })} />
+              Signed-in operator lacks kms-admin
+            </label>
+            <label className="row">
+              <input type="checkbox" checked={Boolean(controls.kms?.noImportRole)} onChange={(e) => update({ kms: { ...controls.kms, noImportRole: e.target.checked } })} />
+              Signed-in operator may not import packages (neither Factory-Admin nor kms-admin)
+            </label>
+            {[
+              ['rejectVerify', 'Verification rejects uploaded packages'], ['failVerify', 'Verification cannot run'],
+              ['failPrepare', 'The build of uploaded packages fails'], ['newBuild', 'The deployer has a new build (packages are prepared again)'],
+              ['failCatchUp', 'A deploy fails while catching up'],
+            ].map(([key, text]) => (
+              <label key={key} className="row">
+                <input type="checkbox" checked={Boolean(controls.kms?.[key])} onChange={(e) => update({ kms: { ...controls.kms, [key]: e.target.checked } })} />
+                {text}
+              </label>
+            ))}
+            {[['busy', 'Busy target'], ['fail', 'Failing target (real actions)'], ['failDryRun', 'Failing deploy dry run (make error)']].map(([key, label]) => (
+              <div key={key} className="field">
+                <label className="field__label" htmlFor={`dev-kms-${key}`}>{label}</label>
+                <select id={`dev-kms-${key}`} value={controls.kms?.[key] ?? ''} onChange={(e) => update({ kms: { ...controls.kms, [key]: e.target.value || null } })}>
+                  <option value="">None</option>
+                  <option value="validation">Validation (Flink)</option>
+                  <option value="model">Data Explorer import (model)</option>
+                </select>
+              </div>
+            ))}
+          </fieldset>
           <div className="field">
             <label className="field__label" htmlFor="dev-scenario">Scenario for the next started run</label>
             <select id="dev-scenario" value={scenario.id} onChange={(e) => update({ scenario: e.target.value })}>

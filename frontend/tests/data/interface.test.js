@@ -22,6 +22,8 @@ import { areas, bindArea, DataError } from '../../src/data'
 import { writeControls } from '../../src/data/sources/mock/controls'
 import { store } from '../../src/data/sources/mock'
 import { MOCK_DATASPACE_SECRET } from '../../src/data/sources/mock/dataspaceArea'
+import { CORE_ID } from '../../src/data/sources/mock/streamingArea'
+import { EARLIER_JOB, NEW_DIGEST } from '../../src/data/sources/mock/kmsArea'
 import { addRun, findRun, resetMock, signInMock } from '../helpers'
 
 const SENSOR = 'urn:ngsi-ld:Sensor:chiller-01-flow'
@@ -153,6 +155,15 @@ describe('mock source matches the documented shapes', () => {
       checkContext: signedIn('http://contexts.example.org/c.jsonld'),
       allowContext: signedIn('https://contexts.example.net/c.jsonld'),
       removeAllowedContext: signedIn('https://contexts.example.org/factory/'),
+    },
+    streaming: {
+      getJobBackpressure: () => [CORE_ID],
+    },
+    kms: {
+      uploadPackage: () => [{ name: 'example-1.1.0.kms.zip', dataUrl: 'data:application/zip;base64,UEsDBA==' }],
+      startAction: () => [{ target: 'model', action: 'import', digest: NEW_DIGEST, dryRun: true }],
+      getAction: () => [EARLIER_JOB],
+      removePackage: () => [NEW_DIGEST],
     },
   }
   const implemented = Object.entries(SHAPES).filter(([area]) => OPERATIONS[area]).flatMap(([area, ops]) => Object.keys(ops).map((op) => [area, op]))

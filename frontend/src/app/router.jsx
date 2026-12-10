@@ -31,6 +31,7 @@ export const ROUTES = [
   { area: 'alerts', pattern: '/alerts' },
   { area: 'alerts', pattern: '/alerts/:alertId' },
   { area: 'dataspace', pattern: '/dataspace' },
+  { area: 'flink', pattern: '/flink' },
   { area: 'system', pattern: '/system' },
   { area: 'signin', pattern: '/signin' },
 ]
@@ -43,6 +44,7 @@ export const NAV_ITEMS = [
   { area: 'alerts', label: 'Alerts', path: '/alerts' },
   { area: 'history', label: 'Incident history', path: '/history' },
   { area: 'dataspace', label: 'Dataspace', path: '/dataspace' },
+  { area: 'flink', label: 'Flink', path: '/flink' },
   { area: 'system', label: 'System', path: '/system' },
 ]
 
@@ -64,6 +66,7 @@ export const paths = {
   alerts: () => '/alerts',
   alert: (alertId) => `/alerts/${enc(alertId)}`,
   dataspace: () => '/dataspace',
+  flink: () => '/flink',
   system: () => '/system',
 }
 

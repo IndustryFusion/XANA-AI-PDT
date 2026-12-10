@@ -30,7 +30,7 @@ export const info = {
   dataspaceHint: `Mock data: the dataspace credential is ${MOCK_DATASPACE_SECRET}`,
 }
 
-export const { session, runs, incidents, alerts, entities, dataspace, knowledgeBase, system } = areas
+export const { session, runs, incidents, alerts, entities, dataspace, knowledgeBase, system, streaming, kms } = areas
 
 /** The mock's store, run engine and alert generator, for tests that need to arrange data. */
 export { store, engine, raiseAlert }

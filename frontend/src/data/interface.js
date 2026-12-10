@@ -55,6 +55,10 @@ export const OPERATIONS = {
   ],
   ...(KNOWLEDGE_BASE_ENABLED ? { knowledgeBase: ['listDocuments', 'uploadDocument', 'getIngestJob', 'updateDescription', 'deleteDocument', 'query'] } : {}),
   system: ['getHealth', 'getServiceSettings', 'saveServiceSettings', 'listAllowedContexts', 'checkContext', 'allowContext', 'removeAllowedContext'],
+  // Read-only: the Flink cluster and its jobs, a job's backpressure, Kafka consumer lag.
+  streaming: ['getFlinkOverview', 'getJobBackpressure', 'getKafkaLag'],
+  // KMS packages: what the validation and the model hold, upload, deploy/undeploy through the platform's deployer.
+  kms: ['getKmsState', 'uploadPackage', 'startAction', 'getAction', 'removePackage'],
 }
 
 export const AREAS = Object.keys(OPERATIONS)
@@ -92,6 +96,32 @@ export const HEALTH_STATES = ['ok', 'degraded', 'error', 'unknown', 'not_configu
 // What the signed-in operator may do, apart from the platform's health: allowed, the role is missing, a role the
 // broker refuses (likely a misconfiguration), nobody signed in, or not checked (the broker is down).
 export const ACCESS_STATES = ['ok', 'no_role', 'refused', 'not_signed_in', 'unknown']
+/** Health of stream processing: Core Services and the SHACL validation running, only Core Services, or not even that. */
+export const STREAM_HEALTH = ['healthy', 'degraded', 'unhealthy']
+/** Backpressure of a Flink vertex or job; `unknown` while Flink has no sample yet. */
+export const BACKPRESSURE_LEVELS = ['ok', 'low', 'high', 'unknown']
+/** Who reads a topic: a Kafka consumer group, or a Flink job's Kafka source. */
+export const CONSUMER_KINDS = ['group', 'flink']
+export const KAFKA_HEALTH = ['healthy', 'degraded']
+
+/** The deployer's targets: the SHACL validation in Flink (deployed, undeployed), and the main model imported into
+ * the Data Explorer (NGSI-LD; import only, nothing to undeploy). */
+// `package`/`remove`: an uploaded package taken off the list (recorded by XANA itself, no deployer Job).
+export const KMS_TARGETS = ['validation', 'model', 'package']
+export const KMS_ACTIONS = ['deploy', 'undeploy', 'import', 'remove', 'verify']
+// A package's verification against the deployer's SemForge SDK, checked once at upload.
+export const KMS_VERIFICATION = ['verifying', 'verified', 'rejected', 'unverified', 'failed']
+// A package's build for the deployer's current build key, made by the same Job (prepared at upload).
+export const KMS_PREPARATION = ['preparing', 'ready', 'not_prepared', 'failed']
+// An action's phase: a deploy is catching_up once the validation runs the new package, until its Job ends.
+// What a deploy of a ready package does, known before any Job: from its build's validation fingerprint.
+export const KMS_DECISIONS = ['unchanged', 'replace', 'first']
+export const KMS_PHASES = ['pending', 'running', 'catching_up', 'finished']
+/** pending: the Job's Pod has not started; running; finished: the result is read. */
+export const KMS_ACTION_STATES = ['pending', 'running', 'finished']
+/** The deployer's outcomes, by its exit code 0–5. */
+export const KMS_OUTCOMES = ['succeeded', 'failed', 'invalid', 'rejected', 'busy', 'precondition']
+export const KMS_STEP_STATES = ['started', 'completed', 'failed']
 
 /** Dataspace: data-sharing tiers, policy status of a capability, and capability request statuses. */
 export const SHARING_TIERS = ['minimal', 'adjacent', 'timeseries']
@@ -335,6 +365,34 @@ const ingestJob = { jobId: 'string', name: 'string', pipeline: { $enum: PIPELINE
 const serviceSetting = { key: 'string', label: 'string', value: 'string', deploymentValue: 'string', changed: 'boolean', editable: { $optional: 'boolean' } }
 
 /** Result shapes of implemented operations, checked by the data-interface tests. */
+const kmsPackageRef = { name: '?string', version: '?string', digest: '?string' }
+const kmsBusy = { holder: 'string', since: '?string' }
+const kmsVerification = {
+  status: { $enum: KMS_VERIFICATION }, sdk: '?string', truncated: 'boolean', message: '?string',
+  problems: [{ severity: '?string', message: 'string', file: '?string', focus: '?string' }],
+}
+const kmsPackage = {
+  name: 'string', version: 'string', format: 'number', digest: 'string', size: 'number', uploadedBy: '?string', uploadedAt: 'date',
+  verification: { $optional: kmsVerification },
+  preparation: { $optional: { status: { $enum: KMS_PREPARATION }, build: '?string', message: '?string' } },
+  decision: { $optional: { $enum: KMS_DECISIONS } },
+}
+const kmsProgress = { phase: 'string', validation: '?string', job: '?string', step: '?number', steps: '?number' }
+const kmsAction = {
+  job: 'string', target: { $enum: KMS_TARGETS }, action: { $enum: KMS_ACTIONS }, dryRun: 'boolean',
+  package: { $optional: kmsPackageRef }, requestedBy: '?string', requestedAt: 'date',
+  outcome: { $optional: { $enum: KMS_OUTCOMES } }, exitCode: '?number', finishedAt: '?date',
+  // The deployer's result (its contract 1), as it wrote it.
+  result: { $optional: { outcome: '?string' } },
+  state: { $optional: { $enum: KMS_ACTION_STATES } },
+  steps: { $optional: [{ step: 'string', status: { $enum: KMS_STEP_STATES }, at: '?string', reason: '?string' }] },
+  log: { $optional: ['string'] },
+  phase: { $optional: { $enum: KMS_PHASES } },
+  deployed: { $optional: kmsProgress },
+  progress: { $optional: kmsProgress },
+  resync: { $optional: { step: 'number', steps: 'number', name: 'string', status: 'string' } },
+}
+
 export const SHAPES = {
   session: {
     getAuthConfig: { enabled: 'boolean', provider: 'string' },
@@ -472,5 +530,70 @@ export const SHAPES = {
     checkContext: { risks: ['string'] },
     allowContext: allowedContexts,
     removeAllowedContext: allowedContexts,
+  },
+  streaming: {
+    getFlinkOverview: {
+      checkedAt: 'date',
+      flinkUrl: '?string',
+      version: '?string',
+      cluster: {
+        taskmanagers: 'number',
+        slotsTotal: 'number',
+        slotsFree: 'number',
+        taskmanagerList: [{
+          id: 'string', slots: '?number', freeSlots: '?number', cpuCores: '?number',
+          memory: { processBytes: '?number', flinkBytes: '?number', taskHeapBytes: '?number', managedBytes: '?number', networkBytes: '?number' },
+        }],
+        // null: the Kubernetes API could not be read (see problems).
+        deployments: { $optional: [{ name: 'string', lifecycle: '?string', jobManager: '?string' }] },
+        pods: { $optional: [{ name: 'string', component: '?string', phase: '?string', ready: 'boolean', restarts: 'number' }] },
+      },
+      health: { status: { $enum: STREAM_HEALTH }, reason: '?string', core: '?string', validation: '?string' },
+      jobs: [{
+        id: 'string', name: 'string', state: 'string', startTime: '?date', durationMs: '?number',
+        tasksTotal: '?number', tasksRunning: '?number', role: { $optional: { $enum: ['core', 'validation'] } },
+      }],
+      finishedJobs: 'number',
+      problems: ['string'],
+    },
+    getJobBackpressure: {
+      jobId: 'string',
+      level: { $enum: BACKPRESSURE_LEVELS },
+      checkedAt: 'date',
+      vertices: [{
+        id: 'string', name: 'string', parallelism: '?number', level: { $enum: BACKPRESSURE_LEVELS }, ratio: '?number', busyRatio: '?number',
+      }],
+    },
+    getKafkaLag: {
+      checkedAt: 'date',
+      bootstrap: 'string',
+      // degraded while a consumer is behind: its lag has lasted (see grace).
+      health: { status: { $enum: KAFKA_HEALTH }, behind: [{ topic: 'string', kind: { $enum: CONSUMER_KINDS }, name: 'string', lag: 'number' }] },
+      grace: { minRecords: 'number', samples: 'number', stalenessS: 'number' },
+      topics: [{
+        topic: 'string', partitions: 'number', endOffset: 'number',
+        consumers: [{ kind: { $enum: CONSUMER_KINDS }, name: 'string', lag: 'number', behind: 'boolean', ambiguous: { $optional: 'boolean' } }],
+      }],
+      problems: ['string'],
+    },
+  },
+  kms: {
+    // Without KMS deployment, only `enabled: false`.
+    getKmsState: {
+      enabled: 'boolean',
+      role: { $optional: 'string' },
+      mayDeploy: { $optional: 'boolean' },
+      // Importing a package's main model into the Data Explorer: the roles that may, and whether the operator may.
+      mayImport: { $optional: 'boolean' },
+      importRoles: { $optional: ['string'] },
+      targets: { $optional: [{ target: { $enum: KMS_TARGETS }, deployed: { $optional: kmsPackageRef }, busy: { $optional: kmsBusy } }] },
+      packages: { $optional: [kmsPackage] },
+      actions: { $optional: [kmsAction] },
+      problems: { $optional: ['string'] },
+    },
+    uploadPackage: { ...kmsPackage, file: '?string' },
+    removePackage: { removed: kmsPackageRef },
+    startAction: kmsAction,
+    getAction: kmsAction,
   },
 }

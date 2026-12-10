@@ -1,0 +1,30 @@
+{
+  "method": "POST",
+  "path": "/api/kms/actions",
+  "status": 200,
+  "body": {
+    "job": "kms-xana-model-import-20261210063024-7bf1",
+    "target": "model",
+    "action": "import",
+    "dry_run": true,
+    "package": {
+      "name": "example",
+      "version": "1.0.0",
+      "digest": "sha256:dde417dce9c0f95ee76f46cf6cb2d0fed1ab1805e84c44758970086ad5f80fae"
+    },
+    "requested_by": "operator",
+    "requested_at": "2026-12-10T06:30:24.878315+00:00",
+    "outcome": null,
+    "exit_code": null,
+    "result": null,
+    "finished_at": null,
+    "build": null,
+    "state": "pending",
+    "phase": "pending",
+    "steps": [],
+    "log": [],
+    "deployed": null,
+    "progress": null,
+    "resync": null
+  }
+}

@@ -56,6 +56,7 @@ export const AREAS = [
   ['/alerts', 'Alerts'],
   ['/history', 'Incident history'],
   ['/dataspace', 'Dataspace'],
+  ['/flink', 'Flink'],
   ['/system', 'System'],
 ]
 

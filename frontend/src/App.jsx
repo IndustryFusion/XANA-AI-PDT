@@ -23,6 +23,7 @@ import { ConfigError, NotFound } from './app/views'
 import Alerts from './features/alerts/Alerts'
 import Dashboard from './features/dashboard/Dashboard'
 import Dataspace from './features/dataspace/Dataspace'
+import Flink from './features/flink/Flink'
 import DataExplorer from './features/explorer/DataExplorer'
 import IncidentHistory from './features/history/IncidentHistory'
 import ActiveIncidents from './features/incidents/ActiveIncidents'
@@ -50,6 +51,7 @@ function AreaContent() {
   if (area === 'explorer') return <DataExplorer />
   if (area === 'alerts') return <Alerts />
   if (area === 'dataspace') return <Dataspace />
+  if (area === 'flink') return <Flink />
   if (area === 'system') return <System />
   return <NotFound />
 }

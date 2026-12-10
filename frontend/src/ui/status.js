@@ -185,11 +185,65 @@ export function confidenceTone(value) {
   return value == null ? 'neutral' : CONFIDENCE[confidenceLevel(value)].tone
 }
 
+/** Health of stream processing (the Flink area). */
+export const STREAM_HEALTH = {
+  healthy: { label: 'Healthy', tone: 'success' },
+  degraded: { label: 'Degraded', tone: 'warning' },
+  unhealthy: { label: 'Unhealthy', tone: 'danger' },
+}
+
+/** Flink's job states, as Flink names them. */
+export const JOB_STATE = {
+  RUNNING: { label: 'Running', tone: 'success' },
+  CREATED: { label: 'Created', tone: 'progress' },
+  INITIALIZING: { label: 'Initializing', tone: 'progress' },
+  RECONCILING: { label: 'Reconciling', tone: 'progress' },
+  RESTARTING: { label: 'Restarting', tone: 'warning' },
+  FAILING: { label: 'Failing', tone: 'danger' },
+  FAILED: { label: 'Failed', tone: 'danger' },
+  CANCELLING: { label: 'Cancelling', tone: 'warning' },
+  CANCELED: { label: 'Canceled', tone: 'neutral' },
+  FINISHED: { label: 'Finished', tone: 'neutral' },
+  SUSPENDED: { label: 'Suspended', tone: 'neutral' },
+  DEPLOYING: { label: 'Deploying', tone: 'progress' },
+}
+
+export const BACKPRESSURE = {
+  ok: { label: 'OK', tone: 'success' },
+  low: { label: 'Low', tone: 'attention' },
+  high: { label: 'High', tone: 'danger' },
+  unknown: { label: 'Unknown', tone: 'neutral' },
+}
+
+/** A consumer's lag on a topic. */
+export const LAG = {
+  current: { label: 'Up to date', tone: 'success' },
+  behind: { label: 'Behind', tone: 'warning' },
+}
+
+/** The KMS deployer's outcome of an action, and the state of one of its steps. */
+export const KMS_OUTCOME = {
+  succeeded: { label: 'Succeeded', tone: 'success' },
+  failed: { label: 'Failed', tone: 'danger' },
+  invalid: { label: 'Invalid', tone: 'danger' },
+  rejected: { label: 'Rejected', tone: 'danger' },
+  busy: { label: 'Busy', tone: 'warning' },
+  precondition: { label: 'Precondition not met', tone: 'warning' },
+  running: { label: 'Running', tone: 'progress' },
+}
+export const KMS_STEP = {
+  started: { label: 'Started', tone: 'progress' },
+  completed: { label: 'Completed', tone: 'success' },
+  failed: { label: 'Failed', tone: 'danger' },
+}
+
 export const STATUS_KINDS = {
   run: RUN_STATUS, severity: SEVERITY, health: HEALTH, access: ACCESS, connection: CONNECTION,
   delivery: DELIVERY, conversation: CONVERSATION, outcome: INCIDENT_OUTCOME,
   alert: ALERT_STATUS, live: LIVE_UPDATES, import: IMPORT_RESULT, confidence: CONFIDENCE,
   policy: POLICY, request: CAPABILITY_REQUEST, ingest: INGEST, session: SESSION, setting: SETTING,
+  streamHealth: STREAM_HEALTH, jobState: JOB_STATE, backpressure: BACKPRESSURE, lag: LAG,
+  kmsOutcome: KMS_OUTCOME, kmsStep: KMS_STEP,
 }
 
 export function describeStatus(kind, value) {

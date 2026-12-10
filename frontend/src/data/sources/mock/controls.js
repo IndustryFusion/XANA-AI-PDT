@@ -55,6 +55,10 @@ export const DEFAULT_CONTROLS = {
   // How many items a search looks through before it stops and says so (null: no limit), as the
   // backend does on a large installation.
   searchCap: null,
+  // Stream processing (the Flink area): { coreStopped, validationStopped, flinkDown, kafkaDown, backpressure, lag }.
+  streaming: {},
+  // KMS packages: { off, notAdmin, noImportRole, busy: target, fail: target, failDryRun: target, rejectVerify, failVerify, failPrepare, newBuild, failCatchUp }.
+  kms: {},
 }
 
 /** Playback speeds offered in the controls (multiples of real time). */

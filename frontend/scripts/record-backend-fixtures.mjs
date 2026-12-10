@@ -59,6 +59,11 @@ async function until(runId, status) {
 mkdirSync(OUT, { recursive: true })
 record('system.getHealth', await call('GET', '/api/diagnostics?fresh=true'))
 record('system.getServiceSettings', await call('GET', '/api/config'))
+// Stream processing: needs the platform's Flink and Kafka, and the chart's platformReader Role.
+const flink = record('streaming.getFlinkOverview', await call('GET', '/api/streaming/flink?fresh=true'))
+const running = flink.jobs.find((j) => j.state === 'RUNNING')
+record('streaming.getJobBackpressure', await call('GET', `/api/streaming/flink/jobs/${running.id}/backpressure?fresh=true`))
+record('streaming.getKafkaLag', await call('GET', '/api/streaming/kafka/lag?fresh=true'))
 
 const { run_id: runId } = record('runs.startRun', await call('POST', '/api/agent/run', { machine_id: MACHINE, issue: 'Cut edges show burrs since this morning' }))
 record('runs.getRun', await until(runId, 'awaiting_input'))

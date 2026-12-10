@@ -53,7 +53,10 @@ SETTINGS = {
     "mqttBrokerNotifyUrl": "MQTT_BROKER_NOTIFY_URL", "wsAllowedOrigins": "WS_ALLOWED_ORIGINS",
     "timescaleTable": "TIMESCALE_TABLE", "timescaleEntityTable": "TIMESCALE_ENTITY_TABLE",
     "postgresSslMode": "POSTGRES_SSLMODE", "healthTimeoutS": "HEALTH_TIMEOUT_S", "healthCacheS": "HEALTH_CACHE_S",
-    "logLevel": "LOG_LEVEL",
+    "logLevel": "LOG_LEVEL", "flinkRestUrl": "FLINK_REST_URL", "kafkaBootstrapServers": "KAFKA_BOOTSTRAP_SERVERS",
+    "flinkCoreJobName": "FLINK_CORE_JOB_NAME", "flinkValidationStatementset": "FLINK_VALIDATION_STATEMENTSET",
+    "kafkaLagMinRecords": "KAFKA_LAG_MIN_RECORDS", "kafkaLagSamples": "KAFKA_LAG_SAMPLES",
+    "kafkaLagStalenessS": "KAFKA_LAG_STALENESS_S", "kmsPrepareIntervalS": "KMS_PREPARE_INTERVAL_S",
 }
 # Secrets: environment key, backend variable, which is also the shell variable.
 SECRETS = {
@@ -71,7 +74,8 @@ TEST_CREDENTIALS = {"DATABASE_USERNAME": "check", "DATABASE_PASSWORD": "check"}
 PLATFORM = {
     "ngsiUrl": "NGSI_URL", "pgrestUrl": "PGREST_URL", "alertaUrl": "ALERTA_URL", "fusekiUrl": "FUSEKI_URL",
     "mqttBrokerUrl": "MQTT_BROKER_URL", "mqttMgmtUrl": "MQTT_MGMT_URL", "databaseHost": None,
-    "callbackBaseUrl": "CALLBACK_BASE_URL",
+    "callbackBaseUrl": "CALLBACK_BASE_URL", "flinkRestUrl": "FLINK_REST_URL",
+    "kafkaBootstrapServers": "KAFKA_BOOTSTRAP_SERVERS",
 }
 # The sections of default.yaml, as the design lists them.
 SECTION_HEADERS = ("# 1. FILLED IN FOR YOU", "# 2. FILL IN FOR YOUR CLUSTER", "# 3. SECRETS")
@@ -88,7 +92,7 @@ DATABASE = {
 }
 CHART = {
     "namespace", "platformNamespace", "imageRegistry", "imageTag", "imagePullPolicy", "secretLookups",
-    "ingressEnabled", "ingressHost", "ingressClassName", "ingressTlsSecret",
+    "ingressEnabled", "ingressHost", "ingressClassName", "ingressTlsSecret", "platformReaderEnabled", "kmsDeployEnabled",
 }
 OLD_VARIABLES = {
     **{f"XANA_{name}": name for name in (
@@ -268,6 +272,13 @@ NO_KEY = {
     "BACKEND_PORT": "set by the chart",
     "BACKEND_RELOAD": "development only",
     "POSTGRES_SSLROOTCERT": "set from databaseCaSecret",
+    "PLATFORM_NAMESPACE": "set by the chart from platformNamespace",
+    "KMS_DEPLOY_ENABLED": "set by the chart from kmsDeploy.enabled",
+    "KMS_PACKAGE_BASE_URL": "set by the chart: the backend's in-cluster address",
+    "KMS_ADMIN_ROLE": "set by the chart from kmsDeploy.adminRole",
+    "KMS_IMPORT_ROLE": "set by the chart from kmsDeploy.importRole",
+    "KMS_DEPLOYER_SERVICE_ACCOUNT": "set by the chart from kmsDeploy.deployerServiceAccount",
+    "KMS_JOB_TEMPLATE": "set by the chart from kmsDeploy.jobTemplate",
 }
 
 

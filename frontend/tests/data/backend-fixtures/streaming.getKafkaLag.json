@@ -1,0 +1,216 @@
+{
+  "method": "GET",
+  "path": "/api/streaming/kafka/lag?fresh=true",
+  "status": 200,
+  "body": {
+    "checked_at": "2026-12-07T21:53:33.882354Z",
+    "bootstrap": "my-cluster-kafka-bootstrap.iff.svc.cluster.local:9092",
+    "health": {
+      "status": "healthy",
+      "behind": []
+    },
+    "grace": {
+      "min_records": 100,
+      "samples": 3,
+      "staleness_s": 30.0
+    },
+    "topics": [
+      {
+        "topic": "iff.alerts",
+        "partitions": 1,
+        "end_offset": 56902,
+        "consumers": [
+          {
+            "kind": "group",
+            "name": "alertakafkabridge",
+            "lag": 0,
+            "behind": false
+          }
+        ]
+      },
+      {
+        "topic": "iff.alerts.bulk",
+        "partitions": 1,
+        "end_offset": 2897332,
+        "consumers": [
+          {
+            "kind": "flink",
+            "name": "Core Services",
+            "lag": 2,
+            "behind": false
+          }
+        ]
+      },
+      {
+        "topic": "iff.ngsild-updates",
+        "partitions": 1,
+        "end_offset": 14619284,
+        "consumers": [
+          {
+            "kind": "group",
+            "name": "statekafkabridge",
+            "lag": 0,
+            "behind": false
+          }
+        ]
+      },
+      {
+        "topic": "iff.ngsild.attributes",
+        "partitions": 1,
+        "end_offset": 10713892,
+        "consumers": [
+          {
+            "kind": "flink",
+            "name": "Core Services",
+            "lag": 0,
+            "behind": false
+          },
+          {
+            "kind": "flink",
+            "name": "iff/shacl-validation",
+            "lag": 0,
+            "behind": false
+          },
+          {
+            "kind": "group",
+            "name": "timescaledbkafkabridge",
+            "lag": 0,
+            "behind": false
+          }
+        ]
+      },
+      {
+        "topic": "iff.ngsild.attributes_insert",
+        "partitions": 1,
+        "end_offset": 0,
+        "consumers": []
+      },
+      {
+        "topic": "iff.ngsild.entities",
+        "partitions": 1,
+        "end_offset": 166318,
+        "consumers": [
+          {
+            "kind": "flink",
+            "name": "iff/shacl-validation",
+            "lag": 0,
+            "behind": false
+          },
+          {
+            "kind": "group",
+            "name": "timescaledbkafkabridge",
+            "lag": 0,
+            "behind": false
+          }
+        ]
+      },
+      {
+        "topic": "iff.ngsild.flink.constraint_combination_table",
+        "partitions": 1,
+        "end_offset": 0,
+        "consumers": []
+      },
+      {
+        "topic": "iff.ngsild.flink.constraint_table",
+        "partitions": 1,
+        "end_offset": 0,
+        "consumers": []
+      },
+      {
+        "topic": "iff.ngsild.flink.constraint_trigger_table",
+        "partitions": 1,
+        "end_offset": 0,
+        "consumers": []
+      },
+      {
+        "topic": "iff.ngsild.public.entity",
+        "partitions": 1,
+        "end_offset": 6936816,
+        "consumers": [
+          {
+            "kind": "group",
+            "name": "debeziumBridgeGroup",
+            "lag": 0,
+            "behind": false
+          }
+        ]
+      },
+      {
+        "topic": "scorpio.entity",
+        "partitions": 1,
+        "end_offset": 6802526,
+        "consumers": [
+          {
+            "kind": "group",
+            "name": "aio-runner",
+            "lag": 0,
+            "behind": false
+          }
+        ]
+      },
+      {
+        "topic": "scorpio.inotify",
+        "partitions": 1,
+        "end_offset": 0,
+        "consumers": []
+      },
+      {
+        "topic": "scorpio.registry",
+        "partitions": 1,
+        "end_offset": 0,
+        "consumers": []
+      },
+      {
+        "topic": "scorpio.regsub",
+        "partitions": 1,
+        "end_offset": 0,
+        "consumers": []
+      },
+      {
+        "topic": "scorpio.regsub.alive",
+        "partitions": 1,
+        "end_offset": 0,
+        "consumers": []
+      },
+      {
+        "topic": "scorpio.regsub.sync",
+        "partitions": 1,
+        "end_offset": 0,
+        "consumers": []
+      },
+      {
+        "topic": "scorpio.sub.alive",
+        "partitions": 1,
+        "end_offset": 98136,
+        "consumers": [
+          {
+            "kind": "group",
+            "name": "aio-runner",
+            "lag": 0,
+            "behind": false
+          }
+        ]
+      },
+      {
+        "topic": "scorpio.sub.sync",
+        "partitions": 1,
+        "end_offset": 3393,
+        "consumers": [
+          {
+            "kind": "group",
+            "name": "aio-runner",
+            "lag": 0,
+            "behind": false
+          }
+        ]
+      },
+      {
+        "topic": "scorpio.temporal",
+        "partitions": 1,
+        "end_offset": 0,
+        "consumers": []
+      }
+    ],
+    "problems": []
+  }
+}

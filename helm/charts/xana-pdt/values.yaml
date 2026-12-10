@@ -51,6 +51,9 @@ backend:
     MQTT_BROKER_URL: mqtt://emqx-listeners.iff.svc.cluster.local:1883
     MQTT_MGMT_URL: http://emqx-dashboard.iff.svc.cluster.local:18083
     POSTGRES_SSLMODE: require
+    # Stream processing, read-only (the Flink area).
+    FLINK_REST_URL: http://flink-deployment-rest.iff.svc.cluster.local:8081
+    KAFKA_BOOTSTRAP_SERVERS: my-cluster-kafka-bootstrap.iff.svc.cluster.local:9092
   # The backend's secrets, by variable name, in a Secret the chart creates. Never commit these.
   secret: {}
   # Without TIMESCALE_DB_URL and POSTGRES_MEMORY_URL in `secret`, both are built when the Pod starts from the
@@ -78,6 +81,30 @@ backend:
   #   - { variable: ALERTA_API_KEY, secret: alerta, key: alerta-admin-key, namespace: $platformNamespace }
   # A variable also in `secret` is taken from there.
   secretLookups: []
+
+# The backend's identity. With create: false, name an existing ServiceAccount in the release's namespace.
+serviceAccount:
+  create: true
+  name: ""   # empty: <release>-backend
+
+# A read-only Role in platformNamespace (get and list on KafkaTopic, BeamSqlStatementSet, FlinkDeployment and
+# Pods), bound to the backend's ServiceAccount, for the Flink area. false: that area shows Flink only.
+platformReader:
+  enabled: true
+
+# KMS packages: upload and deploy to / undeploy from the validation in the Flink area, and import a package's main
+# model in the Data Explorer, through the platform's deployer Job. Needs the
+# backend's service account (<release>-backend in this namespace) listed in the platform chart's
+# kmsDeployer.callers; adds a ClusterRole that only creates TokenReviews, to check the deployer's token.
+kmsDeploy:
+  enabled: false
+  # The Keycloak role, realm or client, that may upload, deploy and undeploy, and import.
+  adminRole: kms-admin
+  # The role that may also upload and import a package's main model into the Data Explorer: whoever may change data.
+  importRole: Factory-Admin
+  # The deployer's service account and Job template ConfigMap in platformNamespace.
+  deployerServiceAccount: kms-deployer
+  jobTemplate: kms-deployer-job
 
 frontend:
   image: xana-ai-pdt-frontend

@@ -39,10 +39,12 @@ from app.api import (
     gateway,
     ifric,
     incidents,
+    kms,
     ngsi,
     runs,
     shacl,
     stream,
+    streaming,
 )
 from app.auth import KeycloakSession
 from app.config import Settings, get_llm, load_settings
@@ -54,6 +56,7 @@ from app.events.subscription import MachineWatch
 from app.events.worker import EventWorker
 from app.health import HealthService
 from app.ifric import RegistryClient
+from app.kms import KmsService, PostgresKmsStore
 from app.memory.migrate import Migrator
 from app.memory.store import Database, IncidentStore, RunStore
 from app.ngsi.broker import ContextBroker
@@ -70,6 +73,7 @@ from app.runs.inbox import InboxPoller
 from app.runs.machines import MachineResolver
 from app.runs.manager import RunManager
 from app.runs.model import OPERATOR, RunState
+from app.streaming import StreamingService
 from app.tracing import tracing_callbacks
 from xana_agent import NgsiContextSource, TimescaleHistorySource, Workflow
 from xana_agent.conversation import ConversationAgent
@@ -256,7 +260,10 @@ def create_app(
             gateway_connection.start()
         if not session.enabled:
             live.start()
+        if settings.kms_deploy_enabled:
+            app.state.kms.watch_builds()  # prepares packages again when the deployer's build key changes
         yield
+        await app.state.kms.stop_watching()
         await machine_watch.stop()
         await event_worker.stop()
         await service_identity.close()
@@ -305,6 +312,8 @@ def create_app(
     app.state.events = event_worker
     app.state.machine_watch = machine_watch
     app.state.service_identity = service_identity
+    app.state.streaming = StreamingService(settings)
+    app.state.kms = KmsService(settings, PostgresKmsStore(db), session)
 
     async def wake_machine_watch() -> None:
         machine_watch.wake()
@@ -329,5 +338,8 @@ def create_app(
     app.include_router(gateway.router)
     app.include_router(ifric.router)
     app.include_router(stream.router)
+    app.include_router(streaming.router)
+    app.include_router(kms.router)
+    app.include_router(kms.internal)
     app.include_router(events.router)
     return app

@@ -38,6 +38,7 @@ spec:
         checksum/secret: {{ include (print $.Template.BasePath "/backend-secret.yaml") . | sha256sum }}
         checksum/database: {{ include (print $.Template.BasePath "/database-secret.yaml") . | sha256sum }}
     spec:
+      serviceAccountName: {{ include "xana-pdt.serviceAccountName" . }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}

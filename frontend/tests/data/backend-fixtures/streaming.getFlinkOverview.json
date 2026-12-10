@@ -1,0 +1,83 @@
+{
+  "method": "GET",
+  "path": "/api/streaming/flink?fresh=true",
+  "status": 200,
+  "body": {
+    "checked_at": "2026-12-07T21:53:33.779627Z",
+    "flink_url": "http://flink-deployment-rest.iff.svc.cluster.local:8081",
+    "version": "1.20.4",
+    "cluster": {
+      "taskmanagers": 1,
+      "slots_total": 3,
+      "slots_free": 1,
+      "taskmanager_list": [
+        {
+          "id": "flink-deployment-taskmanager-1-2",
+          "slots": 3,
+          "free_slots": 1,
+          "cpu_cores": 1,
+          "memory": {
+            "process_bytes": 2621440000,
+            "flink_bytes": 1723858944,
+            "task_heap_bytes": 593494005,
+            "managed_bytes": 689543587,
+            "network_bytes": 172385896
+          }
+        }
+      ],
+      "deployments": [
+        {
+          "name": "flink-deployment",
+          "lifecycle": "STABLE",
+          "job_manager": "READY"
+        }
+      ],
+      "pods": [
+        {
+          "name": "flink-deployment-9f4c7c4d9-tr9n6",
+          "component": "jobmanager",
+          "phase": "Running",
+          "ready": true,
+          "restarts": 0
+        },
+        {
+          "name": "flink-deployment-taskmanager-1-2",
+          "component": "taskmanager",
+          "phase": "Running",
+          "ready": true,
+          "restarts": 0
+        }
+      ]
+    },
+    "health": {
+      "status": "healthy",
+      "reason": null,
+      "core": "RUNNING",
+      "validation": "RUNNING"
+    },
+    "jobs": [
+      {
+        "id": "deddd93664b1b757a4bdf6450594520b",
+        "name": "iff/shacl-validation",
+        "state": "RUNNING",
+        "start_time": "2026-12-07T21:43:26.033000Z",
+        "duration_ms": 607368,
+        "tasks_total": 83,
+        "tasks_running": 83,
+        "role": "validation"
+      },
+      {
+        "id": "9ec39b39da64b5ca4a9d707891b3d0ca",
+        "name": "Core Services",
+        "state": "RUNNING",
+        "start_time": "2026-12-07T21:42:21.070000Z",
+        "duration_ms": 672331,
+        "tasks_total": 10,
+        "tasks_running": 10,
+        "role": "core"
+      }
+    ],
+    "finished_jobs": 3,
+    "problems": []
+  }
+}

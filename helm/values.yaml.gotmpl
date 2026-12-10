@@ -61,7 +61,11 @@
   (list "mqttBrokerUrl" "MQTT_BROKER_URL") (list "mqttMgmtUrl" "MQTT_MGMT_URL") (list "mqttBrokerNotifyUrl" "MQTT_BROKER_NOTIFY_URL")
   (list "wsAllowedOrigins" "WS_ALLOWED_ORIGINS") (list "timescaleTable" "TIMESCALE_TABLE")
   (list "timescaleEntityTable" "TIMESCALE_ENTITY_TABLE") (list "postgresSslMode" "POSTGRES_SSLMODE")
-  (list "healthTimeoutS" "HEALTH_TIMEOUT_S") (list "healthCacheS" "HEALTH_CACHE_S") (list "logLevel" "LOG_LEVEL") }}
+  (list "healthTimeoutS" "HEALTH_TIMEOUT_S") (list "healthCacheS" "HEALTH_CACHE_S") (list "logLevel" "LOG_LEVEL")
+  (list "flinkRestUrl" "FLINK_REST_URL") (list "kafkaBootstrapServers" "KAFKA_BOOTSTRAP_SERVERS")
+  (list "flinkCoreJobName" "FLINK_CORE_JOB_NAME") (list "flinkValidationStatementset" "FLINK_VALIDATION_STATEMENTSET")
+  (list "kafkaLagMinRecords" "KAFKA_LAG_MIN_RECORDS") (list "kafkaLagSamples" "KAFKA_LAG_SAMPLES")
+  (list "kafkaLagStalenessS" "KAFKA_LAG_STALENESS_S") (list "kmsPrepareIntervalS" "KMS_PREPARE_INTERVAL_S") }}
 {{- /* Secrets: environment key, backend variable, which is also the shell variable. */}}
 {{- $secrets := list
   (list "anthropicApiKey" "ANTHROPIC_API_KEY") (list "openaiApiKey" "OPENAI_API_KEY")
@@ -113,6 +117,10 @@ backend:
     namespace: {{ .Values.databaseCredentialsNamespace | default "$platformNamespace" | quote }}
     caSecret: {{ .Values.databaseCaSecret | quote }}
   secretLookups: {{ .Values.secretLookups | default list | toJson }}
+platformReader:
+  enabled: {{ .Values.platformReaderEnabled }}
+kmsDeploy:
+  enabled: {{ .Values.kmsDeployEnabled }}
 ingress:
   enabled: {{ .Values.ingressEnabled }}
   className: {{ .Values.ingressClassName | quote }}

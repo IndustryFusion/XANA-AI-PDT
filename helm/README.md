@@ -230,6 +230,7 @@ Every key is in `environment/default.yaml`, in its section. Each setting becomes
 | `healthTimeoutS` | `HEALTH_TIMEOUT_S` | `3` |
 | `healthCacheS` | `HEALTH_CACHE_S` | `10` |
 | `logLevel` | `LOG_LEVEL` | `INFO` |
+| `kmsPrepareIntervalS` | `KMS_PREPARE_INTERVAL_S` | `60` |
 
 The chart's own [`values.yaml`](charts/xana-pdt/values.yaml), for an install with plain `helm`, has the same full addresses.
 
@@ -258,6 +259,45 @@ With none found, `apply` stops, naming the Secret and namespace it read. It also
 **After a password change on the platform**, XANA's copy is stale: the System screen and `/api/diagnostics` show the databases failing. `apply` again: the operator's Secret is read again, the chart's Secret changes, and the backend restarts with it. If you give the credentials in the shell, give the new ones.
 
 Connections use TLS (`postgresSslMode: require`), which encrypts but doesn't check the server. To check it, set `postgresSslMode` to `verify-ca` or `verify-full`, and `databaseCaSecret`. The chart mounts it and sets `POSTGRES_SSLROOTCERT`.
+
+### Stream processing (the Flink area)
+
+The Flink area reads, and never changes, three things of the platform: Flink's REST API (`flinkRestUrl`), Kafka
+(`kafkaBootstrapServers`, the plain listener) and, in `platformNamespace`, the KafkaTopic, BeamSqlStatementSet and
+FlinkDeployment resources and the Pods. For the last, the chart gives the backend its own ServiceAccount
+(`<release>-backend`) and a Role `<release>-backend-platform-reader` in `platformNamespace` with only `get` and
+`list` on those four, bound to that ServiceAccount. Nothing is cluster-wide, no Secret is readable.
+
+- `platformReaderEnabled: false` leaves the Role out; the area then shows Flink, and says that statement sets and
+  topics can't be listed.
+- `flinkCoreJobName` (default `Core Services`): the job without which stream processing is unhealthy;
+  `flinkValidationStatementset` (default `shacl-validation`): without its job, stream processing is degraded.
+- To run the backend as a ServiceAccount of your own, set the chart values `serviceAccount.create: false` and
+  `serviceAccount.name`.
+
+### KMS packages (in the Flink area)
+
+Off by default. With `kmsDeployEnabled: true` (chart value `kmsDeploy.enabled`), an operator with the Keycloak role
+`kms-admin` (`kmsDeploy.adminRole`) uploads `.kms.zip` packages and deploys or undeploys them to the validation
+(Flink) and the model (Data Explorer). XANA does not deploy itself: it starts the platform's deployer Job from
+its template (ConfigMap `kms-deployer-job` in `platformNamespace`), always as a dry run first, and serves the package
+to that Job only, at `http://<release>-backend.<namespace>.svc.cluster.local:8000/internal/kms/packages/<digest>`
+(not reachable through the Ingress). Every action is recorded in the memory database.
+
+Two grants are needed:
+
+- The platform's chart must list XANA's backend as a caller, which gives it the deployer's `kms-deployer-caller`
+  Role:
+
+  ```yaml
+  kmsDeployer:
+    callers:
+      - name: <release>-backend
+        namespace: <XANA's namespace>
+  ```
+
+- This chart adds a ClusterRole that only creates TokenReviews, bound to the backend's ServiceAccount: the backend
+  checks with it that a package request carries the deployer's own token (audience `kms-deployer-package`).
 
 ### Ingress
 

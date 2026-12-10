@@ -34,6 +34,8 @@ dependencies = [
   "aiomqtt>=2.3",
   "google-re2>=1.1",
   "cryptography>=42",
+  "aiokafka>=0.11",
+  "pyyaml>=6",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,852 @@
+{
+  "method": "GET",
+  "path": "/api/streaming/flink/jobs/6f43af34fba38e655d1e60e0fa96f6eb/backpressure?fresh=true",
+  "status": 200,
+  "body": {
+    "job_id": "6f43af34fba38e655d1e60e0fa96f6eb",
+    "level": "ok",
+    "vertices": [
+      {
+        "id": "cbc357ccb763df2852fee8c4fc7d55f2",
+        "name": "Source: entities[1] -> MiniBatchAssigner[2] -> Calc[3]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "6cdc5bb954874d922eaee11a8e7b5dd5",
+        "name": "Source: constraint_table[8] -> MiniBatchAssigner[9] -> DropUpdateBefore[10]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": null
+      },
+      {
+        "id": "2963852293169ba90d9d1e7d6308db5c",
+        "name": "Source: attributes[17] -> MiniBatchAssigner[18] -> Calc[19]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0
+      },
+      {
+        "id": "1171dea6747ab509fdaefbe74f7195af",
+        "name": "Source: rdf[41] -> MiniBatchAssigner[42]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0
+      },
+      {
+        "id": "2fa5fc7df17f61cb0e1946288970d799",
+        "name": "Source: constraint_trigger_table[163] -> MiniBatchAssigner[164]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "5c4ca2fea30dcf09bf3ee40c495fe808",
+        "name": "Source: constraint_combination_table[169] -> MiniBatchAssigner[170] -> DropUpdateBefore[171]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": null
+      },
+      {
+        "id": "ec381fa761db0a8d9c7568b67098aba5",
+        "name": "Rank[5] -> Calc[6] -> (Calc[36], Calc[87], Calc[89], Calc[267], Calc[269], Calc[276], Calc[305], Calc[307])",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "004daaa7837a36558aab2f9a42ea3790",
+        "name": "ChangelogNormalize[12] -> (Calc[179], Calc[188], Calc[206], Calc[213], Calc[229], Calc[259])",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0
+      },
+      {
+        "id": "7edaa6d0fc8314fccf6ab0a22435992e",
+        "name": "Join[14] -> (Calc[15], Calc[55])",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "304d529cd25690c19137ea4d04690481",
+        "name": "Rank[21] -> Calc[22] -> (Calc[23], Calc[28], Calc[57], Calc[62], Calc[91], Calc[96], Calc[101], Calc[113], Calc[271], Calc[281], Calc[289], Calc[294], Calc[309], Calc[323], Calc[331], Calc[345], Calc[353], Calc[373], Calc[378])",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "7e0f51487fd75797e10e06c54b886551",
+        "name": "Join[25] -> Calc[26]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "03db64c1b21b079d3e1ed3c8ab7254aa",
+        "name": "Join[30] -> Calc[31]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "2ba4eca16e7d51727e76c3049929eb43",
+        "name": "Join[33] -> Calc[34]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "2d4dd0825b2f9d1fe65c9b9a01a37044",
+        "name": "Join[38] -> Calc[39]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "a455f04b04719ffeccec810decc8a339",
+        "name": "Join[59] -> Calc[60]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "99e047d4353bcff4419111fd03b54a34",
+        "name": "Join[64] -> Calc[65]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "6751a588f57bbfee9e273e94e9d49791",
+        "name": "Join[67] -> Calc[68]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "8e3a162f315806a6b6d4f4402d03e208",
+        "name": "Join[93] -> Calc[94]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "f033c501238fd7da67c96e2bda1627a5",
+        "name": "Join[98] -> Calc[99]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "e01be54560f101c644d5e1e3c932cdae",
+        "name": "Join[103] -> Calc[104]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "90214d34c9c142e6a8d075d005efa2fb",
+        "name": "Join[106] -> Calc[107]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "44c2239eecdf7dac06ab9076533659bd",
+        "name": "GroupAggregate[109] -> Calc[110] -> ConstraintEnforcer[111] -> alerts_bulk[111]: Writer -> alerts_bulk[111]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "36c9b2ab17e32bff9858b3965be929e0",
+        "name": "Join[115] -> (Calc[116], Calc[227])",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "5873e2249893e014fe888c6bceadaa12",
+        "name": "GroupAggregate[118] -> Calc[119]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0
+      },
+      {
+        "id": "6d20813878dea350e54c3d111f0620c7",
+        "name": "Join[121] -> (Calc[122], Calc[144])",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "27c5a3a788183c54db3fc2c339e9b8c9",
+        "name": "Join[124] -> Calc[125]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "9ed73e0f60850e3e5a8087559486a30e",
+        "name": "Join[127] -> Calc[128]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "0051695f8cd5bfd94ac90daa9557ffea",
+        "name": "Join[130] -> Calc[131]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "4654da39bf7495d58954608daeb1717c",
+        "name": "Join[133] -> Calc[134]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "3b2f752aeb12d0bdefac9d62102fab0a",
+        "name": "Join[146] -> Calc[147]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "2ce56077cec96e569e7d6b6230875c29",
+        "name": "Join[149] -> Calc[150]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "7324317a3b07a0d3505e5fe0a89754b6",
+        "name": "Join[152] -> Calc[153]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "a8da39f581b016bc36ff35b93a167baa",
+        "name": "Join[231] -> Calc[232]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "47cab4a95d8a84944e95e4090889b0c8",
+        "name": "Join[273] -> Calc[274]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "4ad1fd8704174821057e54827be9e440",
+        "name": "Join[278] -> Calc[279]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "4157802ec87d7df760629fe21b3a128c",
+        "name": "Join[283] -> Calc[284]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "88bd1fd1c27f58445ae2876f2da63e56",
+        "name": "Join[286] -> Calc[287]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "f57c3e234d853e1c22db0d6963e1c9c7",
+        "name": "Join[291] -> Calc[292]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "6dc8be9dcdfa7394f8e32e102f6681ac",
+        "name": "Join[296] -> Calc[297]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "0e2fd98a50cbcdfd43116eb329ebc9c8",
+        "name": "Join[299] -> Calc[300]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "70277e621216bc4528fb34458b97d2de",
+        "name": "GroupAggregate[302] -> Calc[303] -> ConstraintEnforcer[304] -> alerts_bulk[304]: Writer -> alerts_bulk[304]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "2763e3ead85a359154b8b959c5b44df5",
+        "name": "Join[311] -> Calc[312]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "7f259b505578e4316a033aa5ba2b5610",
+        "name": "Join[314] -> Calc[315]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "0ae5e028c100509e90a92297a3575d50",
+        "name": "Join[317] -> Calc[318]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "8196fb8dc330514c179ee1da4515ed6f",
+        "name": "Join[320] -> Calc[321]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0
+      },
+      {
+        "id": "42bffb1801d520870b2aee1e0e799771",
+        "name": "Join[325] -> Calc[326]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "674e0ba4026c0f02f03df7e884a698dd",
+        "name": "Join[328] -> Calc[329]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "b146b8548faf180c48c2f88814c53b88",
+        "name": "Join[333] -> Calc[334]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "e95920a9a8e76ff4a5baad42ed3de6ed",
+        "name": "Join[336] -> Calc[337]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "dd8102e193259daff426d2f1269a1704",
+        "name": "Join[339] -> Calc[340]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "9162eb22a691770e4749f522ada8201a",
+        "name": "Join[342] -> Calc[343]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "ea9ced4b57152c548337ce1bfb6b7888",
+        "name": "Join[347] -> Calc[348]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "f20c26f043df104b6fd554cafae5dbc3",
+        "name": "Join[350] -> Calc[351]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "1d08c1805999fbf657d6079543fbf3db",
+        "name": "Join[355] -> Calc[356]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "473328a9b041876050c1b1f4ff032173",
+        "name": "Join[358] -> Calc[359]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "9435a8d4c9643617c261f2778e094a81",
+        "name": "Join[361] -> Calc[362]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "3ec0b0e8a2b7c4d121c7ffac76ab19d6",
+        "name": "Join[364] -> Calc[365]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "fa9e88f60451157939cc6a81d001cdc8",
+        "name": "Join[367] -> Calc[368]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "55eade30fd61f26a04d9fe906ad818e4",
+        "name": "Join[370] -> Calc[371]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "c3f18e171e6f08d717a91d5c5ac9e5df",
+        "name": "Join[375] -> Calc[376]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "b56dc92f3b336a48e02cd0086f65855b",
+        "name": "Join[380] -> Calc[381]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "1d89b17fc6f79869fadf0c4ff6f9d992",
+        "name": "Join[383] -> Calc[384]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "17a3675d6f1e7230ce769aa1522f6592",
+        "name": "GroupAggregate[386] -> Calc[387] -> ConstraintEnforcer[388] -> alerts_bulk[388]: Writer -> alerts_bulk[388]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "f57d3d5776e3ec07d06a64577df5d759",
+        "name": "ChangelogNormalize[44] -> (Calc[45], Calc[70])",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "d86ce9d9ab6f7e9ad3520cd5b501483f",
+        "name": "Join[47] -> Calc[48] -> Correlate[49] -> Calc[50]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "fc7c88920433e95e3f746355fa35d94a",
+        "name": "GroupAggregate[52] -> Calc[53] -> ConstraintEnforcer[54]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "6d0038a916a5cc948320122b4512e0b9",
+        "name": "SinkMaterializer[54] -> constraint_trigger_table[54]: Writer -> constraint_trigger_table[54]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "944c6ae76fe640f9d6496ab2fb917e31",
+        "name": "Join[73] -> Calc[74]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "1d212d443182cafd4baa7fc6528328ce",
+        "name": "GroupAggregate[77]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "d9dcd95117c00357abb518bbacd1c91e",
+        "name": "Join[79] -> Calc[80] -> Correlate[81] -> Calc[82]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "ccb511db1bbca389c1499abda5de396f",
+        "name": "GroupAggregate[84] -> Calc[85] -> ConstraintEnforcer[86]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "960b7d1cc7385f598c2a52c1112ea1c7",
+        "name": "SinkMaterializer[86] -> constraint_trigger_table[86]: Writer -> constraint_trigger_table[86]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0
+      },
+      {
+        "id": "16c113651dd6b375a2f381d25e8e2c8b",
+        "name": "Join[155] -> Calc[156] -> Correlate[157] -> Calc[158]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "07459d816e3bbe1f6c586385ce321c82",
+        "name": "GroupAggregate[160] -> Calc[161] -> ConstraintEnforcer[162]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0
+      },
+      {
+        "id": "9c301615fdd36312a94aa9853d7c20b9",
+        "name": "SinkMaterializer[162] -> constraint_trigger_table[162]: Writer -> constraint_trigger_table[162]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "4a51ad6c879ec60467535d3628869ef8",
+        "name": "Join[136] -> Calc[137] -> Correlate[138] -> Calc[139]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "f56aeb8edecb6c280cd315d4cc6cbdb8",
+        "name": "GroupAggregate[141] -> Calc[142] -> ConstraintEnforcer[143]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "fa73bbadfcb9b357ea17b05fcaea0995",
+        "name": "SinkMaterializer[143] -> constraint_trigger_table[143]: Writer -> constraint_trigger_table[143]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "3a863d4b53d671e194dd8a88b6d537a1",
+        "name": "ChangelogNormalize[166] -> Calc[167] -> (Calc[244], Calc[252])",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "19742ca2a45a2a37b306182f7d975295",
+        "name": "ChangelogNormalize[173] -> (Calc[174], Calc[196], Calc[234], Calc[254])",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "f367b51322bac3ec7319a388b4793aed",
+        "name": "Join[176] -> (Calc[177], Calc[186])",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "61230b6440dbfb39be56c31319ddb1a2",
+        "name": "Join[181] -> Calc[182]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "e0295ba21a493ec8ee99ce66c1dbf99d",
+        "name": "GroupAggregate[184]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0
+      },
+      {
+        "id": "f49a063d54f24f666a40035743c8adfb",
+        "name": "Join[208] -> Calc[209]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "785c5545a30068b9a6dbbe5407ef0f32",
+        "name": "GroupAggregate[211]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "d59f0d751e1e9c29d719ea536462a0ef",
+        "name": "Join[190] -> Calc[191]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "7edc0d820a273928ef760b6769a51bb5",
+        "name": "Join[193] -> Calc[194]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "5a6d1470caaf7cefd2115b9b8f61b4a0",
+        "name": "Join[215] -> Calc[216]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "48980af2813f1ce1d7c7a0187a96b344",
+        "name": "Join[218] -> Calc[219]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "e52a9ff46ccc59f35bbb1547bca936c8",
+        "name": "GroupAggregate[198]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0
+      },
+      {
+        "id": "f08c0dd02335800f9738d3beda47f5a4",
+        "name": "Join[200] -> Calc[201]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "78b481ca37793e64f8dafbfb10fd5225",
+        "name": "GroupAggregate[203] -> Calc[204] -> ConstraintEnforcer[205]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "a43a64806ce0feeed4c67d43111a1fcb",
+        "name": "SinkMaterializer[205] -> constraint_trigger_table[205]: Writer -> constraint_trigger_table[205]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "7156d2e59213ce6e3f49b7f3ec30d5a5",
+        "name": "Join[221] -> Calc[222]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "4d54bc1ae19ff170cc3fad76d0a08177",
+        "name": "GroupAggregate[224] -> Calc[225] -> ConstraintEnforcer[226]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "73d95da0c4b345d278095d40e9b0cf70",
+        "name": "SinkMaterializer[226] -> constraint_trigger_table[226]: Writer -> constraint_trigger_table[226]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "ccc74b72cab2cfcaa7e06dbce97dfeee",
+        "name": "Join[236] -> Calc[237]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "049312289f0408d2904b83d5caec19c7",
+        "name": "GroupAggregate[239]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "30178902fdf3f2114b2ef8501eb4117e",
+        "name": "Join[241] -> Calc[242]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "9a8e4f303c1269300fb8eb3af7505164",
+        "name": "Join[246] -> Calc[247]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "1e772f5d82723e733357f6f6b12633fd",
+        "name": "GroupAggregate[249] -> Calc[250] -> ConstraintEnforcer[251]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "7e170f894e1729319155be5294a4ab67",
+        "name": "SinkMaterializer[251] -> constraint_trigger_table[251]: Writer -> constraint_trigger_table[251]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "c49a048577c48953701c857b8557ee92",
+        "name": "Join[256] -> Calc[257]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "6240a24f7af33145acfb10e358d65aa6",
+        "name": "Join[261] -> Calc[262]",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      },
+      {
+        "id": "913e9a12524863b2f5cf1337b226bf79",
+        "name": "GroupAggregate[264] -> Calc[265] -> ConstraintEnforcer[266] -> alerts_bulk[266]: Writer -> alerts_bulk[266]: Committer",
+        "parallelism": 1,
+        "level": "ok",
+        "ratio": 0,
+        "busy_ratio": 0.001
+      }
+    ],
+    "checked_at": "2026-12-07T17:29:50.864607Z"
+  }
+}

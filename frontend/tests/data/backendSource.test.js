@@ -234,6 +234,8 @@ describe('without the mock', () => {
       alerts: ['listAlerts', 'countAlerts', 'getAlert', 'applyAlertAction', 'listEnvironments', 'listServices', 'getAlertSettings'],
       dataspace: ['getConnection', 'getConnectionConfig', 'getAccessLevels', 'connect', 'disconnect', 'listPeers', 'getPeerCapabilities', 'listCapabilityRequests', 'decideCapabilityRequest', 'setCapabilityPolicy', 'resolveNames', 'resolveBuilders', 'resolveMachines'],
       system: ['getHealth', 'getServiceSettings', 'saveServiceSettings', 'listAllowedContexts', 'checkContext', 'allowContext', 'removeAllowedContext'],
+      streaming: ['getFlinkOverview', 'getJobBackpressure', 'getKafkaLag'],
+      kms: ['getKmsState', 'uploadPackage', 'removePackage', 'startAction', 'getAction'],
     })
     expect(backend.info.signInHint).toBeUndefined()
     expect(backend.session.signIn).not.toBe(mock.session.signIn)
