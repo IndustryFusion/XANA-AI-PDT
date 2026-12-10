@@ -164,7 +164,7 @@ The operator SHALL be able to view entity types and entities as they were at a c
 - **THEN** types and entities are shown as of that moment, editing is disabled, and a banner names the moment with a way back to the present
 
 ### Requirement: Import and bulk delete
-The operator SHALL be able to import entities from a file or a URL after a preview, see the result per entity, and delete all entities of selected types after confirmation, where one control selects all listed types at once.
+The operator SHALL be able to import entities from a file or a URL after a preview, see the result per entity, and delete all entities of selected types after a confirmation that names how many entities each type has and in total, where one control selects all listed types at once.
 
 #### Scenario: Import from file
 - **WHEN** the operator chooses a JSON file of entities, reviews the preview and confirms
@@ -185,6 +185,18 @@ The operator SHALL be able to import entities from a file or a URL after a previ
 #### Scenario: A single type
 - **WHEN** the delete-by-type dialog lists one type
 - **THEN** *Select all types* is not offered
+
+#### Scenario: The count in the confirmation
+- **WHEN** the operator has selected types and goes on to the confirmation
+- **THEN** it names each type's number of entities and the total, and its button says "Delete <n> entities"; while counting, and when the count fails, nothing can be deleted
+
+#### Scenario: Nothing to delete
+- **WHEN** the selected types have no entities
+- **THEN** the confirmation says so and offers no deletion
+
+#### Scenario: A count that changed
+- **WHEN** a type's deleted count differs from the one confirmed
+- **THEN** the result names both, and says the count changed before the delete
 
 ### Requirement: Live updates
 The Data explorer SHALL show attribute changes as they happen when live updates are on, highlight changed values briefly, and indicate whether live updates are working, connecting or unavailable, with the reason the backend gives. When they stop working, it SHALL recover by itself once they work again.
