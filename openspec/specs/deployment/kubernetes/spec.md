@@ -321,3 +321,33 @@ The render SHALL stop, with the backend's own message from `backend/app/config.p
 #### Scenario: In step with the backend
 - **WHEN** the check compares the chart's messages with `backend/app/config.py`
 - **THEN** each is there word for word
+
+### Requirement: Read access to stream processing
+The chart SHALL give the backend its own ServiceAccount and, unless turned off, a Role in the platform's namespace
+that only gets and lists KafkaTopic, BeamSqlStatementSet and FlinkDeployment resources and Pods, bound to that
+ServiceAccount, and SHALL pass the Flink and Kafka addresses and the platform namespace as configuration.
+
+#### Scenario: Rendered
+- **WHEN** the chart is rendered with default values
+- **THEN** it has a ServiceAccount used by the backend, a Role in namespace `iff` with only `get` and `list` on those resources, a RoleBinding to the ServiceAccount, and `FLINK_REST_URL`, `KAFKA_BOOTSTRAP_SERVERS` and `PLATFORM_NAMESPACE` in the configuration
+
+#### Scenario: Turned off
+- **WHEN** the chart is rendered with `platformReader.enabled: false`
+- **THEN** it has no Role and no RoleBinding, and the backend still starts
+
+#### Scenario: An existing ServiceAccount
+- **WHEN** the chart is rendered with `serviceAccount.create: false` and a name
+- **THEN** it creates no ServiceAccount, and the backend and the RoleBinding use that name
+
+### Requirement: KMS deployment in the chart
+The chart SHALL leave KMS deployment off by default; with `kmsDeploy.enabled: true` it SHALL pass the KMS settings,
+with the package server's in-cluster address of the backend, and bind the backend's ServiceAccount to a ClusterRole
+that only creates TokenReviews.
+
+#### Scenario: Default
+- **WHEN** the chart is rendered with default values
+- **THEN** there is no ClusterRole, and `KMS_DEPLOY_ENABLED` is not on
+
+#### Scenario: Enabled
+- **WHEN** the chart is rendered with `kmsDeploy.enabled: true`
+- **THEN** `KMS_DEPLOY_ENABLED` is `true`, `KMS_PACKAGE_BASE_URL` is `http://<release>-backend.<namespace>.svc.cluster.local:8000`, and a ClusterRole with only `create` on `tokenreviews` is bound to the backend's ServiceAccount

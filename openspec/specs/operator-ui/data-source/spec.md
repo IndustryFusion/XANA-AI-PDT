@@ -281,3 +281,36 @@ In development mode, the mock data source SHALL offer a control for an operator 
 #### Scenario: An operator without the role
 - **WHEN** the control is set, or sign-in is off, and a screen lists, checks, adds or removes a context
 - **THEN** the list says that it may not be changed and which role may, and the other operations are refused as `unauthorized`
+
+### Requirement: Stream processing from the backend
+The backend data source SHALL serve the `streaming` area (the Flink overview, a job's backpressure, Kafka lag) from
+the backend's `/api/streaming` routes, with the shapes the interface documents.
+
+#### Scenario: Shapes checked
+- **WHEN** the data-interface tests run the `streaming` area against a recorded backend
+- **THEN** every operation returns the documented shape
+
+#### Scenario: Backend refuses
+- **WHEN** the backend answers `unavailable` for Kafka lag
+- **THEN** the operation rejects with an `unavailable` error of area `streaming` with the backend's message
+
+### Requirement: Stream processing on the mock source
+The mock source SHALL serve the `streaming` area with a healthy cluster, and its development controls SHALL stop
+the Core Services job or the SHACL validation, add backpressure and add lag.
+
+#### Scenario: Stop the validation
+- **WHEN** the SHACL validation is stopped with the development controls
+- **THEN** the Flink area shows the health as degraded
+
+### Requirement: KMS packages from the backend and the mock
+The data interface SHALL have a `kms` area (state, upload, remove a package, start an action, an action's progress), served by the
+backend's `/api/kms` routes and by the mock, whose development controls turn the role on and off and make a target
+busy or an action fail.
+
+#### Scenario: Shapes
+- **WHEN** the data-interface tests run the `kms` area on the mock and on a recorded backend
+- **THEN** every operation returns the documented shape
+
+#### Scenario: Mock without the role
+- **WHEN** the role is turned off in the development controls
+- **THEN** the mock refuses upload and actions as `unauthorized`

@@ -39,11 +39,15 @@ The UI SHALL let the operator sign out from the user menu.
 - **THEN** the session is ended and the sign-in screen is shown
 
 ### Requirement: Main navigation
-The header SHALL show the product name and a navigation entry for each area: Dashboard, Active incidents, Data explorer, Alerts, Incident history, Dataspace and System, with the current area marked.
+The header SHALL show the product name and a navigation entry for each area: Dashboard, Active incidents, Data explorer, Alerts, Incident history, Dataspace, Flink and System, with the current area marked.
 
 #### Scenario: Navigate between areas
 - **WHEN** the operator selects a navigation entry
 - **THEN** that area is shown and its entry is marked as current, both visually and for assistive technology
+
+#### Scenario: Flink entry
+- **WHEN** the operator selects Flink
+- **THEN** the Flink area is shown at `/flink`
 
 ### Requirement: Addressable screens
 Every area and every selected item (run, incident, entity, alert) SHALL have its own URL, so the view can be bookmarked, shared and reloaded.
