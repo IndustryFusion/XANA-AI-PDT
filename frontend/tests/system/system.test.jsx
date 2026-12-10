@@ -315,6 +315,43 @@ describe('allowed contexts', () => {
   })
 })
 
+describe('bulk deletions', () => {
+  const card = () => screen.findByRole('region', { name: 'Bulk deletions' })
+
+  test('says when there were none', async () => {
+    open()
+    expect(await within(await card()).findByText('No entities were deleted by type.')).toBeVisible()
+  })
+
+  test('lists who deleted which types, how many per type and in total, and the outcome, newest first', async () => {
+    const user = userEvent.setup()
+    const { entities } = areas
+    open()
+    await within(await card()).findByText('No entities were deleted by type.')
+    await entities.deleteByTypes(['Sensor'], { Sensor: 12 })
+    await entities.deleteByTypes(['Component'], { Component: 18 })
+    await user.click(within(await card()).getByRole('button', { name: 'Refresh' }))
+    const rows = await within(await card()).findAllByRole('row')
+    const [first, second] = rows.slice(1)
+    expect(first).toHaveTextContent('operator')
+    expect(first).toHaveTextContent('Component: 18 of 18')
+    expect(first).toHaveTextContent('18')
+    expect(first).toHaveTextContent('Succeeded')
+    expect(second).toHaveTextContent('Sensor: 13 of 12 (changed)')
+  })
+
+  test('shows why the record has no entries', async () => {
+    const { entities } = areas
+    const listing = vi.spyOn(entities, 'listDeletions').mockResolvedValue({ deletions: [], detail: 'There is no memory database: bulk deletions are only written to the backend\'s log.' })
+    try {
+      open()
+      expect(await within(await card()).findByRole('status')).toHaveTextContent('only written to the backend')
+    } finally {
+      listing.mockRestore()
+    }
+  })
+})
+
 describe('a dataspace that is not configured', () => {
   test('shows Not configured, neutral, and leaves the overall health OK', async () => {
     open({ connection: 'not_configured' })

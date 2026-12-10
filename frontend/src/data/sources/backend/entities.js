@@ -225,7 +225,11 @@ export const entities = {
   deleteEntity: (id) => request(AREA, 'DELETE', `/api/ngsi/entities/${seg(id)}`),
   importEntities: (list) => request(AREA, 'POST', '/api/ngsi/import', { ...raw, body: list }),
   fetchImportDocument: (url) => request(AREA, 'POST', '/api/ngsi/import/fetch', { ...raw, body: { url } }),
-  deleteByTypes: (types) => request(AREA, 'POST', '/api/ngsi/delete-by-types', { ...raw, body: { types: [].concat(types) } }),
+  // Raw both ways: type names, also as the keys of `expected`, are sent and read as they are.
+  deleteByTypes: (types, expected) =>
+    request(AREA, 'POST', '/api/ngsi/delete-by-types', { ...raw, body: { types: [].concat(types), ...(expected ? { expected } : {}) } }),
+  countByTypes: (types) => request(AREA, 'POST', '/api/ngsi/count-by-types', { ...raw, body: { types: [].concat(types) } }),
+  listDeletions: () => request(AREA, 'GET', '/api/ngsi/deletions', raw),
   getAttributeHistory: (id, name, { from, to, path } = {}) =>
     request(AREA, 'GET', '/api/ngsi/history', { ...raw, params: { entity_id: id, attribute: name, from, to, path } }),
   getAttributeStatus: (id) => readStatus(id),

@@ -109,3 +109,7 @@
 .allowed-contexts__add input { width: 100%; }
 .allowed-contexts__risks { border-left: 4px solid var(--tone-warning); padding-left: var(--space-2); }
 .allowed-contexts__risks ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+
+.bulk-deletions__table td { vertical-align: top; }
+.bulk-deletions__table .plain-list { overflow-wrap: anywhere; }
+.bulk-deletions__message { font-size: var(--text-xs); overflow-wrap: anywhere; }

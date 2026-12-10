@@ -295,6 +295,9 @@ class AdminSession:
     def write_role(self) -> str:
         return "Factory-Admin on client scorpio"
 
+    def status(self) -> dict:
+        return {"user": {"username": "operator"}}
+
 
 def app_with(broker=None, rows=None, token=lambda: TOKEN, contexts=None, resolver=None, **settings) -> FastAPI:
     app = FastAPI()

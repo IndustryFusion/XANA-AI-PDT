@@ -59,6 +59,9 @@ def app_for(*, enabled=True, writes=False):
         def write_role(self):
             return "Factory-Admin on client scorpio"
 
+        def status(self):
+            return {"user": {"username": "operator"}}
+
     app.state.session = Session()
     app.state.broker = Broker()
     errors.install(app)

@@ -58,6 +58,7 @@ from app.memory.migrate import Migrator
 from app.memory.store import Database, IncidentStore, RunStore
 from app.ngsi.broker import ContextBroker
 from app.ngsi.contexts import ContextAllowList, deployment_contexts
+from app.ngsi.deletions import DeletionLog
 from app.ngsi.history import AttributeHistory
 from app.ngsi.live import LiveUpdates
 from app.ngsi.prefixes import ContextPrefixes
@@ -74,6 +75,9 @@ from xana_agent import NgsiContextSource, TimescaleHistorySource, Workflow
 from xana_agent.conversation import ConversationAgent
 from xana_agent.sources import AlertaAlertSource, FusekiOntologySource
 from xana_agent.sources.base import AlertSource, ContextSource, HistorySource, IncidentMemory
+
+# How long the shutdown waits for bulk deletions that are still being recorded.
+DELETIONS_SETTLE_S = 5
 
 log = logging.getLogger(__name__)
 
@@ -266,6 +270,9 @@ def create_app(
             await gateway_connection.close()
             await session.close()
         finally:
+            # A bulk deletion cut short by the shutdown is still being recorded: give that a moment.
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(app.state.deletions.settled(), DELETIONS_SETTLE_S)
             await db.close()
 
     app = FastAPI(title="XANA AI PDT backend", version="0.1.0", lifespan=lifespan)
@@ -279,6 +286,7 @@ def create_app(
     app.state.runs = manager
     app.state.incidents = incident_store
     app.state.contexts = ContextAllowList(db, deployment_contexts(settings), schema_ready)
+    app.state.deletions = DeletionLog(db, schema_ready)
     app.state.broker = ContextBroker(settings, session.token, contexts=app.state.contexts)
     live = LiveUpdates(settings, session.token, session.enabled, app.state.broker)
     app.state.live = live

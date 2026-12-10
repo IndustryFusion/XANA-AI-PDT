@@ -5,7 +5,8 @@
   "body": [
     {
       "type": "Recordingmw5p0nha",
-      "count": 1
+      "count": 1,
+      "expected": 1
     }
   ]
 }

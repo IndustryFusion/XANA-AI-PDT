@@ -1291,7 +1291,7 @@ describe('import and bulk delete', () => {
     expect(await within(dialog).findByText('3 entities are ready to import.', { exact: false })).toBeVisible()
   })
 
-  test('delete by type: confirmation, then the number deleted per type and a refreshed list', async () => {
+  test('delete by type: the confirmation counts the entities per type and in total, then the number deleted', async () => {
     const user = userEvent.setup()
     open(`${paths.explorer()}?type=Sensor`)
     await waitFor(async () => expect(await nodeHeadings()).toHaveLength(13))
@@ -1300,12 +1300,60 @@ describe('import and bulk delete', () => {
     await user.click(within(dialog).getByLabelText('Sensor'))
     await user.click(within(dialog).getByLabelText('Component'))
     await user.click(within(dialog).getByRole('button', { name: 'Delete entities…' }))
-    expect(dialog).toHaveTextContent('All entities of the types Sensor, Component are deleted. This cannot be undone.')
-    await user.click(within(dialog).getByRole('button', { name: 'Delete all' }))
+    const counted = await within(dialog).findByRole('list', { name: 'Entities to delete' })
+    expect(counted).toHaveTextContent('Sensor: 13 entities')
+    expect(counted).toHaveTextContent('Component: 18 entities')
+    expect(dialog).toHaveTextContent('31 entities are deleted. This cannot be undone.')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete 31 entities' }))
     const done = await within(dialog).findByRole('region', { name: 'Deleted entities' })
     expect(done).toHaveTextContent('Sensor: 13 entities deleted')
     expect(done).toHaveTextContent('Component: 18 entities deleted')
+    expect(done).not.toHaveTextContent('changed')
+    expect(done).toHaveTextContent('The deletion is recorded on the System page.')
     expect(await within(await listRegion()).findByText('No entities matched the query.')).toBeVisible()
+  })
+
+  test('delete by type: a count that changed before the delete is named in the result', async () => {
+    const user = userEvent.setup()
+    open(`${paths.explorer()}?type=Sensor`)
+    await waitFor(async () => expect(await nodeHeadings()).toHaveLength(13))
+    await user.click(screen.getByRole('button', { name: 'Delete by type…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Delete entities by type' })
+    await user.click(within(dialog).getByLabelText('Sensor'))
+    await user.click(within(dialog).getByRole('button', { name: 'Delete entities…' }))
+    await within(dialog).findByRole('button', { name: 'Delete 13 entities' })
+    await entities.importEntities([{ id: 'urn:ngsi-ld:Sensor:late-arrival', type: 'Sensor' }])
+    await user.click(within(dialog).getByRole('button', { name: 'Delete 13 entities' }))
+    const done = await within(dialog).findByRole('region', { name: 'Deleted entities' })
+    expect(done).toHaveTextContent('Sensor: 14 entities deleted (13 were counted: the count changed before the delete)')
+  })
+
+  test('delete by type: nothing is deleted when the count cannot be read', async () => {
+    const user = userEvent.setup()
+    const counting = vi.spyOn(entities, 'countByTypes').mockRejectedValue(new Error('The broker is unavailable.'))
+    const deleting = vi.spyOn(entities, 'deleteByTypes')
+    try {
+      render(<DeleteByTypeDialog open types={['https://example.org/Only']} onClose={() => {}} onDeleted={() => {}} />)
+      const dialog = screen.getByRole('dialog', { name: 'Delete entities by type' })
+      await user.click(within(dialog).getAllByRole('checkbox')[0])
+      await user.click(within(dialog).getByRole('button', { name: 'Delete entities…' }))
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('The broker is unavailable.')
+      expect(within(dialog).queryByRole('button', { name: /^Delete \d/ })).toBeNull()
+      expect(deleting).not.toHaveBeenCalled()
+    } finally {
+      counting.mockRestore()
+      deleting.mockRestore()
+    }
+  })
+
+  test('delete by type: types without entities leave nothing to delete', async () => {
+    const user = userEvent.setup()
+    render(<DeleteByTypeDialog open types={['https://example.org/Nothing']} onClose={() => {}} onDeleted={() => {}} />)
+    const dialog = screen.getByRole('dialog', { name: 'Delete entities by type' })
+    await user.click(within(dialog).getAllByRole('checkbox')[0])
+    await user.click(within(dialog).getByRole('button', { name: 'Delete entities…' }))
+    expect(await within(dialog).findByText('These types have no entities: there is nothing to delete.')).toBeVisible()
+    expect(within(dialog).queryByRole('button', { name: /^Delete \d/ })).toBeNull()
   })
 
   test('delete by type: "Select all types" selects every type, half-ticked when some are', async () => {
@@ -1337,7 +1385,7 @@ describe('import and bulk delete', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Delete entities…' }))
     expect(dialog).toHaveTextContent('Sensor')
     expect(dialog).toHaveTextContent('Component')
-    await user.click(within(dialog).getByRole('button', { name: 'Delete all' }))
+    await user.click(await within(dialog).findByRole('button', { name: /^Delete \d+ entities$/ }))
     const done = await within(dialog).findByRole('region', { name: 'Deleted entities' })
     expect(within(done).getAllByRole('listitem')).toHaveLength(types.length)
     expect(done).toHaveTextContent('Sensor: 13 entities deleted')

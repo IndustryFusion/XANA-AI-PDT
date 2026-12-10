@@ -211,12 +211,22 @@ test('delete by type: "Select all types" selects every type, is mixed when some 
   expect(await all.evaluate((el) => el.indeterminate)).toBe(true)
   await all.check()
   await dialog.getByRole('button', { name: 'Delete entities…' }).click()
-  await dialog.getByRole('button', { name: 'Delete all' }).click()
+  const counted = dialog.getByRole('list', { name: 'Entities to delete' })
+  await expect(counted.getByRole('listitem')).toHaveCount(count - 1)
+  await expect(counted).toContainText('Sensor: 13 entities')
+  await dialog.getByRole('button', { name: /^Delete \d+ entities$/ }).click()
   const done = dialog.getByRole('region', { name: 'Deleted entities' })
   await expect(done.getByRole('listitem')).toHaveCount(count - 1)
   await expect(done).toContainText('Sensor: 13 entities deleted')
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(entities(page)).toContainText('No entities matched the query.')
+
+  // The deletion is recorded: who, the types with their counts, and the outcome.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'System' }).click()
+  const record = page.getByRole('region', { name: 'Bulk deletions' })
+  const latest = record.getByRole('row').nth(1)
+  await expect(latest).toContainText('Sensor: 13 of 13')
+  await expect(latest).toContainText('Succeeded')
 })
 
 test('each instance of a multi-relationship expands its own target in place, and only under itself', async ({ page }) => {

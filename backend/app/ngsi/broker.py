@@ -932,17 +932,37 @@ class ContextBroker:
             else:
                 results[i].update(result="updated" if entity_id in known else "created", reason=None)
 
-    async def delete_by_types(self, types: list[str]) -> list[dict[str, Any]]:
+    async def count_types(self, types: list[str]) -> dict[str, Any]:
+        """How many entities each type has, and the total: what a deletion of these types would delete.
+        As for the deletion, only a listed type is asked for; any other counts 0."""
+        listed = set(await self.types())
+        slots = asyncio.Semaphore(CONCURRENT_COUNTS)
+
+        async def counted(name: str) -> dict[str, Any]:
+            if name not in listed:
+                return {"type": name, "count": 0}
+            async with slots:
+                return {"type": name, "count": await self._count(name)}
+
+        by_type = list(await asyncio.gather(*(counted(name) for name in dict.fromkeys(types))))
+        return {"types": by_type, "total": sum(item["count"] for item in by_type)}
+
+    async def delete_by_types(self, types: list[str], done: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+        """Deletes every entity of the types; `done` gets each type's count as it is finished, so that a
+        caller still knows them when a later type fails."""
         # The broker reads `*`, `,`, `;` and `|` in a type as a query. Only a listed type may be
         # used, so that a request for "*" can't delete everything.
         listed = set(await self.types())
-        counts: list[dict[str, Any]] = []
+        counts: list[dict[str, Any]] = done if done is not None else []
         for name in dict.fromkeys(types):
-            count = await self._delete_type(name, sum(c["count"] for c in counts)) if name in listed else 0
-            counts.append({"type": name, "count": count})
+            before = sum(c["count"] for c in counts)
+            entry = {"type": name, "count": 0}
+            counts.append(entry)  # counted page by page, so that a failure part way keeps what went
+            if name in listed:
+                await self._delete_type(name, before, entry)
         return counts
 
-    async def _delete_type(self, name: str, before: int) -> int:
+    async def _delete_type(self, name: str, before: int, entry: dict[str, Any]) -> int:
         deleted = 0
         while True:
             try:
@@ -959,6 +979,7 @@ class ContextBroker:
                     status=refused.http_status,
                 ) from None
             deleted += gone
+            entry["count"] = deleted
             if not gone:
                 raise bad_gateway(f"{SERVICE} deleted none of the {len(ids)} entities of type {name}.")
 

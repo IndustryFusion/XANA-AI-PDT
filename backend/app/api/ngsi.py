@@ -28,13 +28,16 @@ import asyncio
 import contextlib
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
+from starlette.background import BackgroundTask
 
+from app.api.errors import refused_response
 from app.errors import Refused, invalid
 from app.ngsi.broker import check_document
 from app.ngsi.contexts import ADMIN_ROLE, change_role
+from app.ngsi.deletions import DeletionLog
 from app.ngsi.fetch import fetch_document
 from app.ngsi.live import Watcher
 from app.ngsi.stream import drop_connection, origin_allowed
@@ -56,6 +59,11 @@ class ImportUrl(BaseModel):
 
 class TypeNames(BaseModel):
     types: list[str]
+
+
+class TypeDeletion(TypeNames):
+    # The count per type the operator confirmed; the result names it beside the count deleted.
+    expected: dict[str, int] | None = None
 
 
 # Many entities at once, for a tree of entities: more than this is refused rather than read.
@@ -314,9 +322,60 @@ async def delete_entity(entity_id: str, request: Request) -> Response:
     return Response(status_code=204)
 
 
+@router.post("/count-by-types")
+async def count_by_types(body: TypeNames, request: Request) -> dict:
+    """What a deletion of these types would delete, read before the operator confirms it."""
+    return await request.app.state.broker.count_types(body.types)
+
+
+def _operator(request: Request) -> str | None:
+    session = getattr(request.app.state, "session", None)
+    if session is None:
+        return None
+    return (session.status().get("user") or {}).get("username") or None
+
+
+def _deletions(request: Request) -> DeletionLog:
+    return getattr(request.app.state, "deletions", None) or DeletionLog(None)
+
+
 @router.post("/delete-by-types", dependencies=WRITES)
-async def delete_by_types(body: TypeNames, request: Request) -> list[dict]:
-    return await request.app.state.broker.delete_by_types(body.types)
+async def delete_by_types(body: TypeDeletion, request: Request, later: BackgroundTasks) -> Any:
+    """Deletes every entity of the types, and records who did it and how many went. The answer never waits for
+    the record's row: the log line is written at once, the row after the answer."""
+    done: list[dict] = []
+    expected = body.expected or {}
+
+    def entries() -> list[dict]:
+        deleted = {item["type"]: item["count"] for item in done}
+        return [
+            {"type": name, "expected": expected.get(name), "count": deleted.get(name)}
+            for name in dict.fromkeys(body.types)
+        ]
+
+    record, who = _deletions(request), _operator(request)
+    try:
+        counts = await request.app.state.broker.delete_by_types(body.types, done)
+    except asyncio.CancelledError:
+        record.store_later(record.note(who, entries(), "failed", "The deletion was cancelled, e.g. by a shutdown."))
+        raise
+    except Refused as refused:
+        response = refused_response(refused)
+        response.background = BackgroundTask(record.store, record.note(who, entries(), "failed", refused.message))
+        return response
+    except Exception as error:
+        record.store_later(record.note(who, entries(), "failed", type(error).__name__))
+        raise
+    later.add_task(record.store, record.note(who, entries(), "succeeded"))
+    if body.expected is None:
+        return counts
+    return [{**item, "expected": expected.get(item["type"])} for item in counts]
+
+
+@router.get("/deletions")
+async def deletions(request: Request) -> dict:
+    """The latest bulk deletions, newest first."""
+    return await _deletions(request).recent()
 
 
 @router.post("/import", dependencies=WRITES)

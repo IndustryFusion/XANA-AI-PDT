@@ -228,7 +228,7 @@ describe('without the mock', () => {
       incidents: ['listIncidents', 'getIncident', 'reopenIncident'],
       entities: [
         'getStats', 'listTypes', 'listAttributes', 'queryEntities', 'getEntity', 'listReferrers', 'updateAttributes', 'appendAttributes',
-        'deleteAttribute', 'deleteEntity', 'importEntities', 'fetchImportDocument', 'deleteByTypes',
+        'deleteAttribute', 'deleteEntity', 'importEntities', 'fetchImportDocument', 'deleteByTypes', 'countByTypes', 'listDeletions',
         'getAttributeHistory', 'getAttributeStatus', 'listTypesAt', 'queryEntitiesAt', 'subscribeEntities', 'getLiveUpdateHealth', 'getPrefixes', 'getValueHints', 'getUnits',
       ],
       alerts: ['listAlerts', 'countAlerts', 'getAlert', 'applyAlertAction', 'listEnvironments', 'listServices', 'getAlertSettings'],
@@ -616,6 +616,22 @@ describe('entities', () => {
   test('the configured context\'s prefixes', async () => {
     fakeFetch({ 'GET /api/ngsi/prefixes': { body: { prefixes: [{ prefix: 'pumps', namespace: 'http://opcfoundation.org/UA/Pumps/' }], detail: null } } })
     expect(await entities.getPrefixes()).toEqual({ prefixes: [{ prefix: 'pumps', namespace: 'http://opcfoundation.org/UA/Pumps/' }], detail: null })
+  })
+
+  test('delete by type: the count first, then the delete with the confirmed counts, type names untouched', async () => {
+    const type = 'https://example.org/types/Snake_case_Type'
+    const { calls } = fakeFetch({
+      'POST /api/ngsi/count-by-types': { body: { types: [{ type, count: 2 }], total: 2 } },
+      'POST /api/ngsi/delete-by-types': { body: [{ type, count: 2, expected: 2 }] },
+      'GET /api/ngsi/deletions': { body: { deletions: [{ at: '2026-12-07T23:00:00+00:00', requestedBy: 'op', types: [{ type, expected: 2, count: 2 }], total: 2, outcome: 'succeeded', message: null }], detail: null } },
+    })
+    expect(await entities.countByTypes(type)).toEqual({ types: [{ type, count: 2 }], total: 2 })
+    expect(calls.at(-1).body).toEqual({ types: [type] })
+    expect(await entities.deleteByTypes([type], { [type]: 2 })).toEqual([{ type, count: 2, expected: 2 }])
+    expect(calls.at(-1).body).toEqual({ types: [type], expected: { [type]: 2 } })
+    await entities.deleteByTypes([type])
+    expect(calls.at(-1).body).toEqual({ types: [type] })
+    expect((await entities.listDeletions()).deletions[0].requestedBy).toBe('op')
   })
 
   test('a partial import (207) is a result, not an error', async () => {

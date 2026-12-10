@@ -1,0 +1,14 @@
+{
+  "method": "POST",
+  "path": "/api/ngsi/count-by-types",
+  "status": 200,
+  "body": {
+    "types": [
+      {
+        "type": "Recordingmw5p0nha",
+        "count": 1
+      }
+    ],
+    "total": 1
+  }
+}

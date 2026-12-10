@@ -19,14 +19,19 @@ import { entities } from '../../data'
 import { Button, Dialog } from '../../ui/components'
 import { Iri, shortenText } from './Iri'
 
+const entityCount = (n) => `${n} ${n === 1 ? 'entity' : 'entities'}`
+
 /**
- * Deletes all entities of the selected types: choose types, confirm, then
- * see the number of deleted entities per type.
+ * Deletes all entities of the selected types: choose types, see how many
+ * entities each has and in total, confirm that number, then see the number
+ * deleted per type, and whether it differs from the one confirmed. The
+ * backend records every such deletion (System page, "Bulk deletions").
  */
 export default function DeleteByTypeDialog({ open, types, onClose, onDeleted }) {
   const [selected, setSelected] = useState([])
   const [step, setStep] = useState('select')
   const [results, setResults] = useState(null)
+  const [counted, setCounted] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const legendId = useId()
@@ -36,6 +41,7 @@ export default function DeleteByTypeDialog({ open, types, onClose, onDeleted }) 
     setSelected([])
     setStep('select')
     setResults(null)
+    setCounted(null)
     setError(null)
   }, [open])
 
@@ -52,11 +58,26 @@ export default function DeleteByTypeDialog({ open, types, onClose, onDeleted }) 
   }, [someSelected, step])
   const toggleAll = () => setSelected(allSelected ? [] : [...types])
 
+  // The count is read before the confirmation; nothing can be deleted without it.
+  async function count() {
+    setStep('confirm')
+    setCounted(null)
+    setBusy(true)
+    setError(null)
+    try {
+      setCounted(await entities.countByTypes(selected))
+    } catch (err) {
+      setError(err)
+    }
+    setBusy(false)
+  }
+
   async function remove() {
     setBusy(true)
     setError(null)
     try {
-      setResults(await entities.deleteByTypes(selected))
+      const expected = Object.fromEntries(counted.types.map((t) => [t.type, t.count]))
+      setResults(await entities.deleteByTypes(counted.types.map((t) => t.type), expected))
       setStep('done')
       onDeleted()
     } catch (err) {
@@ -67,9 +88,15 @@ export default function DeleteByTypeDialog({ open, types, onClose, onDeleted }) 
 
   let footer
   if (step === 'select') {
-    footer = <><Button onClick={onClose}>Cancel</Button><Button variant="danger" disabled={selected.length === 0} onClick={() => setStep('confirm')}>Delete entities…</Button></>
+    footer = <><Button onClick={onClose}>Cancel</Button><Button variant="danger" disabled={selected.length === 0} onClick={count}>Delete entities…</Button></>
   } else if (step === 'confirm') {
-    footer = <><Button onClick={() => setStep('select')} disabled={busy}>Back</Button><Button variant="danger" onClick={remove} disabled={busy}>{busy ? 'Deleting…' : 'Delete all'}</Button></>
+    const deletable = counted && counted.total > 0
+    footer = (
+      <>
+        <Button onClick={() => { setStep('select'); setError(null) }} disabled={busy}>Back</Button>
+        {deletable && <Button variant="danger" onClick={remove} disabled={busy}>{busy ? 'Deleting…' : `Delete ${entityCount(counted.total)}`}</Button>}
+      </>
+    )
   } else {
     footer = <Button variant="primary" onClick={onClose}>Done</Button>
   }
@@ -89,15 +116,29 @@ export default function DeleteByTypeDialog({ open, types, onClose, onDeleted }) 
             ))}
           </fieldset>
         )}
-        {step === 'confirm' && (
-          <p>All entities of the types <strong>{selected.map((t, i) => <span key={t}>{i > 0 && ', '}<Iri value={t} /></span>)}</strong> are deleted. This cannot be undone.</p>
+        {step === 'confirm' && !counted && !error && <p className="muted" role="status">Counting the entities…</p>}
+        {step === 'confirm' && counted && (
+          <>
+            <ul className="plain-list" aria-label="Entities to delete">
+              {counted.types.map((t) => <li key={t.type}><strong><Iri value={t.type} /></strong>: {entityCount(t.count)}</li>)}
+            </ul>
+            {counted.total > 0
+              ? <p><strong>{entityCount(counted.total)}</strong> {counted.total === 1 ? 'is' : 'are'} deleted. This cannot be undone.</p>
+              : <p className="muted">These types have no entities: there is nothing to delete.</p>}
+          </>
         )}
         {step === 'done' && results && (
           <section className="stack" aria-label="Deleted entities">
             <p role="status">Deletion finished.</p>
             <ul className="plain-list">
-              {results.map((r) => <li key={r.type}><strong><Iri value={r.type} /></strong>: {r.count} {r.count === 1 ? 'entity' : 'entities'} deleted</li>)}
+              {results.map((r) => (
+                <li key={r.type}>
+                  <strong><Iri value={r.type} /></strong>: {entityCount(r.count)} deleted
+                  {r.expected != null && r.expected !== r.count && ` (${r.expected} ${r.expected === 1 ? 'was' : 'were'} counted: the count changed before the delete)`}
+                </li>
+              ))}
             </ul>
+            <p className="muted">The deletion is recorded on the System page.</p>
           </section>
         )}
         {error && <p className="form-error" role="alert">{shortenText(error.message)}</p>}

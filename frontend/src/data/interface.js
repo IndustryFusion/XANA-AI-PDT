@@ -45,7 +45,7 @@ export const OPERATIONS = {
   entities: [
     'getStats', 'listTypes', 'listAttributes', 'queryEntities', 'getEntity', 'listReferrers', 'updateAttributes',
     'appendAttributes', 'deleteAttribute', 'deleteEntity', 'importEntities', 'fetchImportDocument',
-    'deleteByTypes', 'getAttributeHistory', 'getAttributeStatus', 'listTypesAt', 'queryEntitiesAt', 'subscribeEntities',
+    'deleteByTypes', 'countByTypes', 'listDeletions', 'getAttributeHistory', 'getAttributeStatus', 'listTypesAt', 'queryEntitiesAt', 'subscribeEntities',
     'getLiveUpdateHealth', 'getValueHints', 'getUnits', 'getPrefixes',
   ],
   alerts: ['listAlerts', 'countAlerts', 'getAlert', 'applyAlertAction', 'listEnvironments', 'listServices', 'getAlertSettings'],
@@ -399,7 +399,17 @@ export const SHAPES = {
     deleteEntity: nothing,
     importEntities: [{ id: '?string', result: { $enum: IMPORT_RESULTS }, reason: '?string' }],
     fetchImportDocument: { url: 'string' },
-    deleteByTypes: [{ type: 'string', count: 'number' }],
+    // `expected`: the count the operator confirmed, when one was sent with the delete.
+    deleteByTypes: [{ type: 'string', count: 'number', expected: '?number' }],
+    countByTypes: { types: [{ type: 'string', count: 'number' }], total: 'number' },
+    // The record of bulk deletions, newest first. A type's `count` is null when a failure came first.
+    listDeletions: {
+      deletions: [{
+        at: 'date', requestedBy: '?string', types: [{ type: 'string', expected: '?number', count: '?number' }],
+        total: 'number', outcome: { $enum: ['succeeded', 'failed'] }, message: '?string',
+      }],
+      detail: '?string',
+    },
     getAttributeHistory: [{ at: 'date' }],
     getAttributeStatus: { $record: { deleted: 'boolean', observedAt: '?date', datasets: { $optional: { $record: { deleted: 'boolean', observedAt: '?date' } } } } },
     listTypesAt: ['string'],

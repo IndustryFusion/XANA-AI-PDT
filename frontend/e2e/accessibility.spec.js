@@ -161,6 +161,13 @@ const EXPLORER_ALERT_STATES = [
     await page.getByRole('button', { name: 'Delete by type…' }).click()
     await expect(page.getByRole('dialog').getByLabel('Sensor')).toBeVisible()
   }],
+  ['explorer delete-by-type confirmation with counts', async (page) => {
+    await page.goto('/explorer')
+    await page.getByRole('button', { name: 'Delete by type…' }).click()
+    await page.getByRole('dialog').getByLabel('Sensor').check()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete entities…' }).click()
+    await expect(page.getByRole('dialog').getByRole('list', { name: 'Entities to delete' })).toBeVisible()
+  }],
   ['explorer delete confirmation', async (page) => {
     await page.goto(SENSOR)
     await page.getByRole('button', { name: '2 sub-attributes of value' }).click()

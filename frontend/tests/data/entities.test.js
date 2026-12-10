@@ -255,6 +255,31 @@ describe('import and bulk delete', () => {
     expect(await entities.deleteByTypes(['Sensor', 'Component'])).toEqual([{ type: 'Sensor', count: 13 }, { type: 'Component', count: 18 }])
     expect(await entities.listTypes()).toEqual(['Factory', 'Machine', 'ProductionLine'])
   })
+
+  test('counts the entities of the types before deleting them, each type once', async () => {
+    expect(await entities.countByTypes(['Sensor', 'Component', 'Sensor', 'Unknown'])).toEqual({
+      types: [{ type: 'Sensor', count: 13 }, { type: 'Component', count: 18 }, { type: 'Unknown', count: 0 }],
+      total: 31,
+    })
+    expect(await entities.listTypes()).toContain('Sensor')
+  })
+
+  test('names the confirmed count beside the count deleted, and records the deletion', async () => {
+    expect(await entities.deleteByTypes(['Sensor'], { Sensor: 12 })).toEqual([{ type: 'Sensor', count: 13, expected: 12 }])
+    const { deletions, detail } = await entities.listDeletions()
+    expect(detail).toBeNull()
+    expect(deletions[0]).toMatchObject({
+      requestedBy: 'operator', types: [{ type: 'Sensor', expected: 12, count: 13 }], total: 13, outcome: 'succeeded', message: null,
+    })
+  })
+
+  test('lists the bulk deletions newest first', async () => {
+    await entities.deleteByTypes(['Sensor'])
+    await entities.deleteByTypes(['Component'])
+    const { deletions } = await entities.listDeletions()
+    expect(deletions.map((d) => d.types[0].type)).toEqual(['Component', 'Sensor'])
+    expect(deletions[1].types).toEqual([{ type: 'Sensor', expected: null, count: 13 }])
+  })
 })
 
 describe('history', () => {

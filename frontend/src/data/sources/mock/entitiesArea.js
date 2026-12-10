@@ -463,8 +463,8 @@ export function createEntitiesArea(store) {
       return { url: parsed.href, document: structuredClone(document) }
     }),
 
-    deleteByTypes: withControls((types = []) => {
-      const wanted = [].concat(types)
+    deleteByTypes: withControls((types = [], expected) => {
+      const wanted = [...new Set([].concat(types))]
       const counts = Object.fromEntries(wanted.map((t) => [t, 0]))
       store.update((state) => {
         state.entities = state.entities.filter((e) => {
@@ -473,10 +473,27 @@ export function createEntitiesArea(store) {
           recordDeletion(state, e)
           return false
         })
+        // The record of bulk deletions, as the backend keeps it.
+        state.bulkDeletions = [{
+          at: now(),
+          requestedBy: state.user?.username ?? null,
+          types: wanted.map((type) => ({ type, expected: expected?.[type] ?? null, count: counts[type] })),
+          total: wanted.reduce((sum, type) => sum + counts[type], 0),
+          outcome: 'succeeded',
+          message: null,
+        }, ...(state.bulkDeletions ?? [])]
         return state
       })
-      return wanted.map((type) => ({ type, count: counts[type] }))
+      return wanted.map((type) => ({ type, count: counts[type], ...(expected ? { expected: expected[type] ?? null } : {}) }))
     }),
+
+    countByTypes: withControls((types = []) => {
+      const { entities: all } = store.get()
+      const counted = [...new Set([].concat(types))].map((type) => ({ type, count: all.filter((e) => e.type === type).length }))
+      return { types: counted, total: counted.reduce((sum, item) => sum + item.count, 0) }
+    }),
+
+    listDeletions: withControls(() => ({ deletions: structuredClone(store.get().bulkDeletions ?? []), detail: null })),
 
     getAttributeHistory: withControls((id, name, { from, to, path } = {}) => {
       const entity = requireEntity(id)

@@ -96,8 +96,22 @@ test('import from a file, with a result per entity, then delete by type', async 
   await expect(page.getByRole('status').filter({ hasText: 'Import finished' })).toContainText('created')
   await page.getByRole('button', { name: 'Done' }).click()
 
-  const answer = await page.request.post('/api/ngsi/delete-by-types', { data: { types: [kind] } })
-  expect((await answer.json())[0].count).toBeGreaterThan(0)
+  // Delete by type: the count first, then the deletion of exactly that many, then its record.
+  await page.reload()
+  await page.getByRole('button', { name: 'Delete by type…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Delete entities by type' })
+  await dialog.getByRole('checkbox', { name: kind, exact: true }).check()
+  await dialog.getByRole('button', { name: 'Delete entities…' }).click()
+  const counted = await dialog.getByRole('list', { name: 'Entities to delete' }).textContent()
+  const n = Number(counted.match(/: (\d+) entit/)[1])
+  expect(n).toBeGreaterThan(0)
+  await dialog.getByRole('button', { name: `Delete ${n} ${n === 1 ? 'entity' : 'entities'}` }).click()
+  await expect(dialog.getByRole('region', { name: 'Deleted entities' })).toContainText(`${kind}: ${n} ${n === 1 ? 'entity' : 'entities'} deleted`)
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'System' }).click()
+  const latest = page.getByRole('region', { name: 'Bulk deletions' }).getByRole('row').filter({ hasText: kind })
+  await expect(latest).toContainText(`${kind}: ${n} of ${n}`)
+  await expect(latest).toContainText('Succeeded')
 })
 
 test('import from an internal address is refused with the reason', async ({ page }) => {

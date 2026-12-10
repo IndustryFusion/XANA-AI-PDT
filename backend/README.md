@@ -151,7 +151,9 @@ Fields are snake_case. A refused request answers `{"error": {"kind", "message"}}
 | `/api/ngsi/entities/{id}/attrs` | PATCH, POST, DELETE `?name&sub_attribute` | Merge into attributes, add attributes, delete an attribute or sub-attribute; 204 |
 | `/api/ngsi/import` | POST `[entity]` | Create or merge; one `{id, result, reason}` per entry. 207 if any failed |
 | `/api/ngsi/import/fetch` | POST `{url}` | A document from a public address; `{url, document}` |
-| `/api/ngsi/delete-by-types` | POST `{types}` | `[{type, count}]` |
+| `/api/ngsi/count-by-types` | POST `{types}` | `{types: [{type, count}], total}`: what a deletion of the types would delete; read before the operator confirms one |
+| `/api/ngsi/delete-by-types` | POST `{types, expected?}` | `[{type, count, expected?}]`; `expected` is the count per type the operator confirmed. Every call is recorded: a `bulk_deletion {json}` log line and a row of `bulk_deletions` in the memory database |
+| `/api/ngsi/deletions` | GET | `{deletions: [{at, requestedBy, types: [{type, expected, count}], total, outcome, message}], detail}`, the latest 50, newest first |
 | `/api/ngsi/history` | GET `?entity_id&attribute&from&to&dataset_id` | `[{at, value}]`, oldest first, the newest 5000 |
 | `/api/ngsi/attr-status` | GET `?entity_id` | The latest recorded state per attribute: `{name: {deleted, observedAt}}` |
 | `/api/ngsi/timeshift/types` | GET `?at` | Types at a past moment |
