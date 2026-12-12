@@ -60,6 +60,12 @@ jobs:
       - name: Unit and component tests with the knowledge base on
         run: npm run test:knowledge-base
 
+      # The runner is in UTC; one more run at UTC+14 shows code and tests that assume a time zone.
+      - name: Unit and component tests outside UTC
+        run: npm test
+        env:
+          TZ: Pacific/Kiritimati
+
       - name: Build
         run: npm run build
 
