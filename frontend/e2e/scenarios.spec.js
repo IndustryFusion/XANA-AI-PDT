@@ -15,7 +15,7 @@
 //
 
 import { test, expect } from '@playwright/test'
-import { escalate, expectStatus, panel, sendAct, startScenario, thread } from './helpers'
+import { escalate, expectStatus, panel, sendAct, sendEscalation, startScenario, thread } from './helpers'
 
 // One test per mock scenario: the UI drives the run from start to the
 // scenario's documented end state at high playback speed.
@@ -71,7 +71,7 @@ test('escalation within tier: data is shared automatically and the machine build
 
 test('request beyond tier: nothing beyond the tier is sent until the operator approves', async ({ page }) => {
   await startScenario(page, 'request_beyond_tier', { machine: 'laser-cutter-01' })
-  await escalate(page)
+  await sendEscalation(page) // the run moves on past awaiting_machine_builder quickly
   await expectStatus(page, 'awaiting_operator_approval')
   const approval = panel(page, 'Data request needs your approval')
   await expect(approval.getByRole('region', { name: 'Needs approval' })).toContainText('Laser source service log')
@@ -86,7 +86,7 @@ test('request beyond tier: nothing beyond the tier is sent until the operator ap
 
 test('machine-builder recommendation: answered as resolved', async ({ page }) => {
   await startScenario(page, 'mb_recommendation', { machine: 'deburring-01' })
-  await escalate(page)
+  await sendEscalation(page) // the run moves on past awaiting_machine_builder quickly
   await expectStatus(page, 'awaiting_recommendation_review')
   const review = panel(page, 'Recommendation from SurfaceTec Finishing')
   await expect(review.getByRole('listitem')).toHaveCount(4)

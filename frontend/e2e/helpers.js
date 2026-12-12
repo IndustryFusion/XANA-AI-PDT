@@ -77,13 +77,33 @@ export async function expectStatus(page, status) {
   await expect(page.locator('.run-header [data-status]')).toHaveAttribute('data-status', status, { timeout: 30_000 })
 }
 
-/** Escalates the shown run through the pre-flight dialog. */
-export async function escalate(page) {
+/**
+ * Sends the escalation of the shown run through the pre-flight dialog, without waiting for a status:
+ * for scenarios whose machine builder answers at once, so that the run may already have moved past
+ * `awaiting_machine_builder` when the test looks.
+ */
+export async function sendEscalation(page) {
   await page.getByRole('button', { name: 'Escalate to machine builder…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Escalate to the machine builder' })
   await dialog.getByRole('button', { name: 'Escalate' }).click()
   await expect(dialog).toHaveCount(0)
+}
+
+/** Escalates the shown run through the pre-flight dialog and waits until it awaits the machine builder. */
+export async function escalate(page) {
+  await sendEscalation(page)
   await expectStatus(page, 'awaiting_machine_builder')
+}
+
+/**
+ * Clicks "Check status" until the run shows `status`. Each check waits only briefly, so a check that
+ * comes before the simulated machine builder has closed is repeated soon instead of using up the test.
+ */
+export async function checkStatusUntil(page, status) {
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Check status' }).click()
+    await expect(page.locator('.run-header [data-status]')).toHaveAttribute('data-status', status, { timeout: 1000 })
+  }).toPass({ intervals: [250, 500, 1000], timeout: 20_000 })
 }
 
 /** Sends a structured act from the conversation composer. */
