@@ -250,6 +250,25 @@ describe('incidents', () => {
     expect(sameDay.length).toBeLessThan(all.length)
   })
 
+  test('the closing date range is read in UTC, as the backend reads it, in any time zone', async () => {
+    // Two incidents five minutes either side of midnight UTC: in UTC+14 both close on the 4th,
+    // in UTC-8 both on the 3rd. The filter must still split them by their UTC date.
+    store.update((s) => {
+      const [template] = s.incidents
+      s.incidents.push(
+        { ...template, id: 'late', number: 901, closedAt: '2026-11-03T23:55:00.000Z' },
+        { ...template, id: 'early', number: 902, closedAt: '2026-11-04T00:05:00.000Z' },
+      )
+      return s
+    })
+    const ids = async (from, to) => (await areas.incidents.listIncidents({ from, to })).map((i) => i.id).filter((id) => ['late', 'early'].includes(id))
+    expect(await ids('2026-11-03', '2026-11-03')).toEqual(['late'])
+    expect(await ids('2026-11-04', '2026-11-04')).toEqual(['early'])
+    expect(await ids('2026-11-04', undefined)).toEqual(['early'])
+    expect(await ids(undefined, '2026-11-03')).toEqual(['late'])
+    expect(await ids('2026-11-03', '2026-11-04')).toEqual(['early', 'late'])
+  })
+
   test('an archived run becomes an incident and leaves the active list', async () => {
     const runId = addRun({ scenario: 'happy_path', machine: 'deburring-01', issue: 'Archive me', actions: [['confirmResolution', { confirmed: true }]] })
     await areas.runs.archiveRun(runId)

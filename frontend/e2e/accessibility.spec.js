@@ -16,7 +16,7 @@
 
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { AREAS, E2E_SPEED, escalate, expectStatus, presetControls } from './helpers'
+import { AREAS, E2E_SPEED, checkStatusUntil, escalate, expectStatus, presetControls, sendEscalation } from './helpers'
 
 const violations = async (page) => {
   const results = await new AxeBuilder({ page }).exclude('.dev-controls__toggle').analyze()
@@ -56,22 +56,19 @@ const RUN_STATES = [
   }],
   ['operator approval', 'request_beyond_tier', async (page) => {
     await startRun(page, 'chiller-01')
-    await escalate(page).catch(() => {}) // the run moves on past awaiting_machine_builder quickly
+    await sendEscalation(page) // the run moves on past awaiting_machine_builder quickly
     await expectStatus(page, 'awaiting_operator_approval')
   }],
   ['recommendation review', 'mb_recommendation', async (page) => {
     await startRun(page, 'chiller-01')
-    await escalate(page).catch(() => {}) // the run moves on past awaiting_machine_builder quickly
+    await sendEscalation(page) // the run moves on past awaiting_machine_builder quickly
     await expectStatus(page, 'awaiting_recommendation_review')
   }],
   ['closed by the machine builder', 'mb_closes', async (page) => {
     await startRun(page, 'extractor-01')
     await escalate(page)
     await expect(page.getByRole('region', { name: 'Message thread' })).toContainText('on site')
-    await expect(async () => {
-      await page.getByRole('button', { name: 'Check status' }).click()
-      await expectStatus(page, 'mb_closed')
-    }).toPass()
+    await checkStatusUntil(page, 'mb_closed')
   }],
   ['completed', 'happy_path', async (page) => {
     await startRun(page)
