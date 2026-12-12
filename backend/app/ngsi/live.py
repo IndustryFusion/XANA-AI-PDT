@@ -63,6 +63,17 @@ NOT_AUTHORISED = {4, 5, 134, 135}
 DELIVERY_TIMEOUT_S = 15.0
 
 
+def live_topic(realm: str, instance: str) -> str:
+    """The MQTT topic of one process's subscription.
+
+    The MQTT bridge lets a token use only `notifications/<its realm>/...` (DigitalTwin #1369), so the realm must
+    be one topic level: a wildcard or a `/` in it would build a topic the bridge refuses, or one beyond the realm.
+    """
+    if not realm or any(c in realm for c in "/+#\0"):
+        raise ValueError(f"The Keycloak realm {realm!r} can't name an MQTT topic level for live updates.")
+    return f"notifications/{realm}/xana-explorer/{instance}"
+
+
 class Refusal(Exception):
     """The MQTT broker refused the credentials or the topic."""
 
@@ -178,7 +189,7 @@ class LiveUpdates:
         self._transport = transport
         instance = uuid.uuid4().hex
         self._id = f"urn:ngsi-ld:Subscription:xana-explorer:{instance}"
-        self._topic = f"xana/explorer/{instance}"
+        self._topic = live_topic(settings.keycloak_realm, instance)
         self._client_id = f"xana-explorer-{instance[:16]}"
         self._watchers: set[Watcher] = set()
         self._task: asyncio.Task[None] | None = None

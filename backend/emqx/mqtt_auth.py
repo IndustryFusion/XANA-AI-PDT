@@ -16,8 +16,10 @@
 """For tests: a small service with the rules of the platform's MQTT bridge. Not for use.
 
 EMQX asks it about every connection (`/auth`) and topic (`/acl`). A token signed by the realm with
-`Factory-Admin` or `Factory-Reader` on client `scorpio` may connect under any name, and such a client
-may use any topic outside `spBv1.0/`. Standard library only, as it runs on a plain Python image.
+`Factory-Admin` or `Factory-Reader` on client `scorpio` may connect under any name. Such a client may use
+`notifications/<its realm>/...`, the realm being the last segment of the token's issuer, with wildcards only
+below the realm, and, during the transition, exact topics below `xana/explorer/` (DigitalTwin #1369).
+Everything else is refused. Standard library only, as it runs on a plain Python image.
 """
 
 import base64
@@ -31,7 +33,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 KEYCLOAK = sys.argv[1]
 FACTORY_ROLES = {"Factory-Admin", "Factory-Reader"}
-factory_clients: set[str] = set()
+LEGACY_PREFIX = "xana/explorer/"
+factory_clients: dict[str, str] = {}  # client ID: the token's realm
 
 
 def decoded(part: str) -> bytes:
@@ -75,7 +78,7 @@ class Handler(BaseHTTPRequestHandler):
         claims = verified_claims(request.get("password") or "")
         roles = set(((claims or {}).get("resource_access", {}).get("scorpio") or {}).get("roles", []))
         if roles & FACTORY_ROLES:
-            factory_clients.add(request.get("clientid"))
+            factory_clients[request.get("clientid")] = str(claims.get("iss", "")).rsplit("/", 1)[-1]
             self.answer(True)
         else:
             self.answer(False)
@@ -85,10 +88,18 @@ class Handler(BaseHTTPRequestHandler):
         topic = query.get("topic", "")
         if topic.startswith("$SYS/"):
             self.answer(True)
-        elif topic.startswith("spBv1.0/"):
-            self.answer(False)
         else:
-            self.answer(query.get("clientid") in factory_clients)
+            self.answer(allowed_topic(factory_clients.get(query.get("clientid")), topic))
+
+
+def allowed_topic(realm: str | None, topic: str) -> bool:
+    if not realm:
+        return False
+    levels = topic.split("/")
+    if levels[:2] == ["notifications", realm] and len(levels) > 2 and all(levels[2:]):
+        return True
+    wildcard = "+" in topic or "#" in topic
+    return topic.startswith(LEGACY_PREFIX) and len(topic) > len(LEGACY_PREFIX) and not wildcard
 
 
 ThreadingHTTPServer(("0.0.0.0", 3025), Handler).serve_forever()  # noqa: S104 - inside the test's network

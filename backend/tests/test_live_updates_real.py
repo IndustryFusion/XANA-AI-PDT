@@ -219,7 +219,7 @@ async def test_a_leftover_goes_even_if_the_first_listing_fails(clean):
         "entities": [{"type": "*"}],
         "notification": {
             "endpoint": {
-                "uri": f"{NOTIFY}/xana/explorer/old",
+                "uri": f"{NOTIFY}/xana/explorer/old",  # the topic before DigitalTwin #1369
                 "accept": "application/json",
                 "receiverInfo": [{"key": "a", "value": "b"}],
             }
@@ -365,7 +365,8 @@ async def _flood(port):
             await asyncio.sleep(0.2)
         assert health["state"] == "active", health
         [subscription] = await ours()
-    topic = "xana/explorer/" + subscription["id"].rsplit(":", 1)[-1]
+    realm = make_settings().keycloak_realm
+    topic = f"notifications/{realm}/xana-explorer/" + subscription["id"].rsplit(":", 1)[-1]
     body = {
         "body": {"data": [{"id": "urn:test:slow", "type": "T", "blob": {"type": "Property", "value": "x" * 50000}}]}
     }
@@ -443,7 +444,7 @@ def _token(username):
 
 @needs_platform
 async def test_a_token_with_the_role_may_subscribe_and_one_without_is_refused():
-    topic = f"xana/test/{uuid.uuid4().hex}"
+    topic = f"notifications/iff/xana-test/{uuid.uuid4().hex}"
     ready = asyncio.Event()
 
     async def listen(token):
@@ -460,7 +461,17 @@ async def test_a_token_with_the_role_may_subscribe_and_one_without_is_refused():
 
 
 @needs_platform
-async def test_a_refused_topic_is_refused_and_not_taken_for_a_subscription():
+@pytest.mark.parametrize(
+    "topic",
+    [
+        "spBv1.0/other/DDATA/g/d",
+        f"xana/test/{uuid.uuid4().hex}",
+        f"notifications/other-realm/xana-explorer/{uuid.uuid4().hex}",
+        "notifications/+/xana-explorer/x",
+        "xana/explorer/#",
+    ],
+)
+async def test_a_refused_topic_is_refused_and_not_taken_for_a_subscription(topic):
     ready = []
 
     async def listen():
@@ -468,7 +479,7 @@ async def test_a_refused_topic_is_refused_and_not_taken_for_a_subscription():
             PLATFORM,
             _token("operator"),
             f"t-{uuid.uuid4().hex[:8]}",
-            "spBv1.0/other/DDATA/g/d",
+            topic,
             lambda: ready.append(1),
         ):
             pass

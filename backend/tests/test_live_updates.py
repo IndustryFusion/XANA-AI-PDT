@@ -16,6 +16,7 @@
 import asyncio
 import json
 import logging
+import re
 import time
 
 import httpx
@@ -159,13 +160,64 @@ async def test_subscription_is_made_with_a_24_hour_life_and_an_mqtt_endpoint(wor
     await world.settled()
     [subscription] = world.broker.subscriptions.values()
     uri = subscription["notification"]["endpoint"]["uri"]
-    assert uri.startswith(f"mqtt://xana-explorer:{TOKEN_A}@emqx-listeners:1883/xana/explorer/")
+    assert uri.startswith(f"mqtt://xana-explorer:{TOKEN_A}@emqx-listeners:1883/notifications/iff/xana-explorer/")
     assert subscription["subscriptionName"] == SUBSCRIPTION_NAME
     assert subscription["entities"] == [{"type": "*"}]
     assert subscription["notification"]["endpoint"]["receiverInfo"]
     assert world.mqtt.passwords[0] == TOKEN_A
     assert world.live.health()["status"] == "ok"
     assert world.live.health()["expires_at"]
+
+
+async def test_the_topic_is_below_the_realm_and_the_endpoint_and_the_subscribe_use_it(world):
+    topics = []
+    connect = world.mqtt
+
+    async def recording(url, password, client_id, topic, on_ready):
+        topics.append(topic)
+        async for payload in connect(url, password, client_id, topic, on_ready):
+            yield payload
+
+    world.live._connect = recording
+    world.live.start()
+    await world.settled()
+    [subscription] = world.broker.subscriptions.values()
+    instance = subscription["id"].rsplit(":", 1)[-1]
+    assert re.fullmatch(r"[0-9a-f]{32}", instance)
+    assert topics == [f"notifications/iff/xana-explorer/{instance}"]
+    assert subscription["notification"]["endpoint"]["uri"].endswith("@emqx-listeners:1883/" + topics[0])
+    assert subscription["id"] == f"urn:ngsi-ld:Subscription:xana-explorer:{instance}"
+
+
+async def test_the_topic_follows_the_configured_realm():
+    made = World(keycloak_realm="plant-7")
+    made.live.start()
+    await made.settled()
+    [subscription] = made.broker.subscriptions.values()
+    instance = subscription["id"].rsplit(":", 1)[-1]
+    assert made.broker.uris()[0].endswith(f"/notifications/plant-7/xana-explorer/{instance}")
+    await made.live.stop()
+
+
+@pytest.mark.parametrize("realm", ["", "a/b", "+", "#", "iff/#", "pl+nt"])
+def test_a_realm_that_is_not_one_topic_level_is_refused(realm):
+    with pytest.raises(ValueError, match="realm"):
+        World(keycloak_realm=realm)
+
+
+async def test_a_subscription_with_the_old_topic_is_replaced_at_start(world):
+    old = f"urn:ngsi-ld:Subscription:xana-explorer:{'0' * 32}"
+    world.broker.subscriptions[old] = {
+        "id": old,
+        "subscriptionName": SUBSCRIPTION_NAME,
+        "notification": {"endpoint": {"uri": f"mqtt://emqx-listeners:1883/xana/explorer/{'0' * 32}"}},
+    }
+    world.live.start()
+    await world.settled()
+    assert old not in world.broker.subscriptions
+    [uri] = world.broker.uris()
+    assert "/notifications/iff/xana-explorer/" in uri
+    assert "xana/explorer" not in uri
 
 
 async def test_notify_address_is_the_one_scorpio_gets(world):
