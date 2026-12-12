@@ -72,7 +72,7 @@ test('start → steps → clarify → confirm → archive → history with the f
   await expect(page.getByRole('region', { name: 'Open runs' })).not.toContainText(issue)
 
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Incident history' }).click()
-  await page.getByRole('region', { name: 'Past incidents' }).getByRole('link', { name: new RegExp(issue.replace(/[()]/g, '\\$&')) }).click()
+  await page.getByRole('region', { name: 'Past incidents' }).getByRole('link', { name: issue }).click()
   const trace = page.getByRole('region', { name: 'Agent trace' })
   await expect.poll(() => stepNodes(trace)).toEqual([
     'observe', 'hypothesize', 'validate', 'decide', 'clarification',
