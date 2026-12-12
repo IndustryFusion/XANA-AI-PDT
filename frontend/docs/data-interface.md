@@ -131,7 +131,7 @@ On the backend source, the output of an `observe` step holds `alerts`: `[{ id, r
 
 | Operation | Input | Result | Errors |
 |---|---|---|---|
-| `listIncidents({ machineId, status, from, to })` | optional filters: machine entity ID, outcome(s), closing date range (`YYYY-MM-DD`, inclusive) | `IncidentSummary[]`: `{ id, number, machineId, issue, outcome, rootCause, escalated, escalationRef, startedAt, closedAt, reopenedRunId, source }`, newest first | `unavailable` |
+| `listIncidents({ machineId, status, from, to })` | optional filters: machine entity ID, outcome(s), closing date range (`YYYY-MM-DD`, inclusive, UTC days) | `IncidentSummary[]`: `{ id, number, machineId, issue, outcome, rootCause, escalated, escalationRef, startedAt, closedAt, reopenedRunId, source }`, newest first | `unavailable` |
 | `getIncident(id)` | incident ID | `IncidentSummary` plus `decision`, `resolution`, `builder`, `escalation`, `conversation` (messages as above, with `at`) and `trace` (all steps with input and output) | `not_found` |
 | `reopenIncident(id)` | incident ID | `{ runId }` of the new run; an escalated incident continues its conversation (`awaiting_machine_builder`), otherwise a new analysis starts | `conflict` (already reopened and still active) |
 

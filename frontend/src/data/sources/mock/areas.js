@@ -178,8 +178,9 @@ export function createAreas(store) {
   const incidentSummary = ({ id, number, machineId, issue, outcome, rootCause, escalated, escalationRef, startedAt, closedAt, reopenedRunId, source }) =>
     ({ id, number, machineId, issue, outcome, rootCause, escalated, escalationRef, startedAt, closedAt, reopenedRunId, source })
 
-  const dayStart = (d) => (d ? new Date(`${d.slice(0, 10)}T00:00:00`).getTime() : -Infinity)
-  const dayEnd = (d) => (d ? new Date(`${d.slice(0, 10)}T23:59:59.999`).getTime() : Infinity)
+  // The closing dates are UTC days, as the backend reads them (`/api/incidents`), whatever the browser's time zone.
+  const dayStart = (d) => (d ? Date.parse(`${d.slice(0, 10)}T00:00:00Z`) : -Infinity)
+  const dayEnd = (d) => (d ? Date.parse(`${d.slice(0, 10)}T23:59:59.999Z`) : Infinity)
 
   const incidents = {
     listIncidents: withControls('incidents', ({ machineId, status, from, to } = {}) => {

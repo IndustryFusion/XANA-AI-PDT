@@ -64,9 +64,8 @@ describe('incident list', () => {
     const user = userEvent.setup()
     open('/history')
     const first = (await rows())[0].querySelector('time').getAttribute('datetime')
-    const day = new Date(first)
-    const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
-    await user.type(screen.getByLabelText('Closed from'), iso)
+    // The closing dates are UTC days (as the backend reads them), not the browser's local day.
+    await user.type(screen.getByLabelText('Closed from'), new Date(first).toISOString().slice(0, 10))
     await waitFor(async () => expect(await rows()).toHaveLength(1))
   })
 
