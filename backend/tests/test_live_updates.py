@@ -14,6 +14,7 @@
 # limitations under the License.
 #
 import asyncio
+import base64
 import json
 import logging
 import re
@@ -1062,3 +1063,41 @@ async def test_everything_refused_says_why_without_endpoint_or_token_and_comes_b
     world.broker.renew_answer = None
     await minutes(world, 1)
     await world.settled()
+
+
+def _issued_for(realm: str) -> str:
+    """A token whose issuer names `realm`, as Keycloak issues them (the signature is never checked here)."""
+    claims = {"iss": f"http://keycloak.test/auth/realms/{realm}", "azp": "xana"}
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).rstrip(b"=").decode()
+    return f"eyJhbGciOiJSUzI1NiJ9.{payload}.signature"
+
+
+async def test_a_token_of_another_realm_is_reported_and_nothing_is_subscribed():
+    made = World(token=_issued_for("plant-7"))  # live updates are configured for realm iff
+    made.live.start()
+    await made.settled("realm_mismatch")
+    health = made.live.health()
+    assert health["status"] == "unavailable"
+    assert health["detail"] == (
+        "Degraded: the token is issued for realm plant-7, but live updates are configured for realm iff."
+    )
+    assert made.broker.subscriptions == {}
+    await made.live.stop()
+
+
+async def test_a_token_of_the_configured_realm_subscribes():
+    made = World(token=_issued_for("iff"))
+    made.live.start()
+    await made.settled()
+    assert len(made.broker.subscriptions) == 1
+    await made.live.stop()
+
+
+async def test_when_the_realms_agree_again_live_updates_start():
+    made = World(token=_issued_for("plant-7"))
+    made.live.start()
+    await made.settled("realm_mismatch")
+    made.token = _issued_for("iff")
+    await made.settled()
+    assert len(made.broker.subscriptions) == 1
+    await made.live.stop()
