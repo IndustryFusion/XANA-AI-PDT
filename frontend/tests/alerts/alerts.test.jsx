@@ -779,3 +779,94 @@ describe('IRIs in the detail', () => {
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Copy IRI'])
   })
 })
+
+describe('an action dialog whose alert ends (#151)', () => {
+  const closeInStore = (id) => store.update((s) => ({ ...s, alerts: s.alerts.map((a) => (a.id === id ? { ...a, status: 'closed' } : a)) }))
+
+  async function dialogOfShownAlert(user, alert) {
+    open(paths.alert(alert.id))
+    const detail = await screen.findByRole('article', { name: `Alert ${alert.id}` })
+    await user.click(within(detail).getByRole('button', { name: 'Acknowledge…' }))
+    const dialog = screen.getByRole('dialog', { name: `Acknowledge alert ${alert.id}` })
+    await user.type(within(dialog).getByLabelText('Note (optional)'), 'Half a no')
+    return dialog
+  }
+
+  test('the dialog says the alert has ended, keeps the note and offers only Close; nothing is sent', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      localStorage.setItem(REFRESH_KEY, '10000')
+      const [alert] = withStatus('open')
+      const dialog = await dialogOfShownAlert(user, alert)
+      const history = stored(alert.id).history.length
+      closeInStore(alert.id)
+      await act(() => vi.advanceTimersByTimeAsync(10_500))
+      await waitFor(() => expect(within(dialog).getByRole('status')).toHaveTextContent(`Alert ${alert.id} has ended (closed).`))
+      // nothing to send any more: only closing is offered (the header's ✕ closes too)
+      expect(within(dialog).queryByRole('button', { name: 'Acknowledge' })).toBeNull()
+      expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull()
+      expect(within(dialog).getByRole('button', { name: 'Close' })).toBeEnabled()
+      expect(within(dialog).getByLabelText('Note (optional)')).toHaveValue('Half a no')
+      expect(within(dialog).getByLabelText('Note (optional)')).toHaveAttribute('readonly')
+      // the detail stays under the dialog until it is closed
+      expect(screen.getByRole('article', { name: `Alert ${alert.id}` })).toBeInTheDocument()
+      expect(stored(alert.id).history).toHaveLength(history)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('closing that dialog closes the detail and puts focus on the alert list', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      localStorage.setItem(REFRESH_KEY, '10000')
+      const [alert] = withStatus('open')
+      const dialog = await dialogOfShownAlert(user, alert)
+      closeInStore(alert.id)
+      await act(() => vi.advanceTimersByTimeAsync(10_500))
+      await waitFor(() => expect(within(dialog).getByRole('status')).toBeInTheDocument())
+      await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+      await waitFor(() => expect(screen.queryByRole('article', { name: `Alert ${alert.id}` })).not.toBeInTheDocument())
+      expect(window.location.pathname).toBe(paths.alerts())
+      await waitFor(() => expect(screen.getByRole('region', { name: 'Alert list' })).toHaveFocus())
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('a bulk dialog from the selection bar stays usable when the alert shown ends', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      localStorage.setItem(REFRESH_KEY, '10000')
+      const [shown, a, b] = withStatus('open')
+      open(paths.alert(shown.id))
+      await screen.findByRole('article', { name: `Alert ${shown.id}` })
+      await user.click(within(row(a.id)).getByRole('checkbox'))
+      await user.click(within(row(b.id)).getByRole('checkbox'))
+      await user.click(within(screen.getByRole('region', { name: 'Selected alerts' })).getByRole('button', { name: 'Acknowledge…' }))
+      const dialog = screen.getByRole('dialog', { name: 'Acknowledge 2 alerts' })
+      closeInStore(shown.id)
+      await act(() => vi.advanceTimersByTimeAsync(10_500))
+      await waitFor(() => expect(screen.queryByRole('article', { name: `Alert ${shown.id}` })).not.toBeInTheDocument())
+      expect(within(dialog).queryByRole('status')).toBeNull()
+      expect(within(dialog).getByRole('button', { name: 'Acknowledge' })).toBeEnabled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('an action sent at the moment its alert ended fails saying that the alert had ended', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(REFRESH_KEY, '0')
+    const [alert] = withStatus('open')
+    const dialog = await dialogOfShownAlert(user, alert)
+    // ended elsewhere after the dialog opened, not yet read by the detail
+    closeInStore(alert.id)
+    await user.click(within(dialog).getByRole('button', { name: 'Acknowledge' }))
+    const results = await screen.findByRole('region', { name: 'Acknowledge: 0 succeeded, 1 failed' })
+    expect(within(results).getByRole('listitem')).toHaveTextContent(`failed: Alert ${alert.id} had ended (closed): `)
+  })
+})
