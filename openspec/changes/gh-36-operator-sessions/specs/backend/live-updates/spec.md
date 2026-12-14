@@ -79,8 +79,12 @@ The backend SHALL delete its subscription on shutdown, and SHALL remove subscrip
 - **THEN** it stops within 30 seconds, and the subscription is deleted
 
 #### Scenario: Page from another origin
-- **WHEN** a web page from another origin than the backend's, and not configured as allowed, opens the stream
+- **WHEN** sign-in is off, and a web page from another origin than the backend's, and not configured as allowed, opens the stream
 - **THEN** it is refused
+
+#### Scenario: Page from another origin under sign-in
+- **WHEN** sign-in is on, and a page whose origin is neither `PUBLIC_URL`'s nor listed in `WS_ALLOWED_ORIGINS` opens the stream, with or without a session cookie
+- **THEN** it is refused before the handshake is accepted, as *Origin of the streams* says
 
 #### Scenario: The UI's own page
 - **WHEN** the UI opens the stream through the development server, or through its own proxy
