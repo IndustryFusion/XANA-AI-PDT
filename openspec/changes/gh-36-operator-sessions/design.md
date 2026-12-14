@@ -104,7 +104,7 @@ there is no "the" operator, and a run must not act as whoever happened to sign i
 machine watch and live updates report `not_configured` with the reason; webhook events are still accepted and their
 runs carry no token, so a broker that requires one shows the source as unavailable in the run.
 
-The platform gets the client by default: the DigitalTwin change `keycloak-xana-user-management` creates a confidential
+The platform gets the client by default: the DigitalTwin change `gh-1414-keycloak-xana-user-management` (IndustryFusion/DigitalTwin#1415) creates a confidential
 client `xana` with a service account that holds the `scorpio` client roles `Factory-Reader` and `Subscriber`
 directly. `Factory-Reader` lets it read and passes the MQTT broker's check; `Subscriber` is needed because the context
 broker allows creating, renewing and deleting a subscription only to `Subscriber` or `Factory-Admin` (measured on k3d:
@@ -153,7 +153,7 @@ what activity is, with Keycloak's maximum as a second line:
 
 - `SESSION_IDLE_TIMEOUT_S`, default 28800 (8 hours), and `SESSION_MAX_LIFESPAN_S`, default 86400 (24 hours): the
   values the platform realm gets for `ssoSessionIdleTimeout` and `ssoSessionMaxLifespan` (DigitalTwin change
-  `keycloak-xana-user-management`), so an operator meets the same limits in XANA as in the platform's other UIs.
+  `gh-1414-keycloak-xana-user-management`), so an operator meets the same limits in XANA as in the platform's other UIs.
   Both must be positive and idle must not exceed the maximum; otherwise the backend doesn't start. There is no "0 =
   off": an unlimited session is exactly what this decision removes.
 - Idle is the time since the last request carrying the session that needs one (every route behind the session

@@ -41,7 +41,7 @@ person. gh-21 named both gaps as open decisions; this change settles them with o
 - The chart reads the operator client's secret from the platform's Secret `keycloak-client-secret-xana-operator` and
   derives `PUBLIC_URL` from the Ingress host.
 - The chart takes the platform's service client `xana` by default when its Secret `keycloak-client-secret-xana` exists
-  in the platform namespace (created by the DigitalTwin change `keycloak-xana-user-management`).
+  in the platform namespace (created by the DigitalTwin change `gh-1414-keycloak-xana-user-management` (IndustryFusion/DigitalTwin#1415)).
 - The UI sends the cookie and header, and returns to the sign-in screen on any 401.
 - A signed-in operator without the role a request needs is refused with 403, not 401 (the KMS area's roles), so
   that a 401 always means a missing or ended session and the UI signs in again only then.
@@ -78,7 +78,7 @@ None.
 - More than one backend process (sessions live in one process's memory; horizontal scaling needs a shared store).
 - Per-operator ownership or visibility of runs, incidents or conversations: all operators keep seeing all runs.
 - Creating users and assigning roles: the follow-up change `tenant-user-management`.
-- Creating the `xana` and `xana-operator` clients in Keycloak: the DigitalTwin change `keycloak-xana-user-management`.
+- Creating the `xana` and `xana-operator` clients in Keycloak: the DigitalTwin change `gh-1414-keycloak-xana-user-management` (IndustryFusion/DigitalTwin#1415).
 - A bearer-token API for scripts.
 
 ## Impact
@@ -87,7 +87,7 @@ None.
   (service client "or else the signed-in operator") are replaced; the API table gains the session requirement; the
   live updates description names the service identity; sign-in happens on the identity provider's page. The gh-21
   open decisions 1 and 2 are settled (see design).
-- **Depends on** the DigitalTwin change `keycloak-xana-user-management` for the clients `xana` and `xana-operator`.
+- **Depends on** the DigitalTwin change `gh-1414-keycloak-xana-user-management` (IndustryFusion/DigitalTwin#1415) for the clients `xana` and `xana-operator`.
 - **Backend**: sign-in and sign-out routes, a session store, a per-request operator used by the broker, history,
   ontology, health, KMS, explorer and run routes; the machine watch, live updates and triggered runs take only the
   service identity.

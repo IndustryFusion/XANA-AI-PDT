@@ -75,7 +75,7 @@ Coverage of the changed backend and frontend code stays above 80 %; each group l
 
 ## Workflow follow-up
 
-- Order: DigitalTwin `keycloak-xana-user-management` first (it creates the clients and roles), then `operator-sessions`, then `tenant-user-management`, on k3d and upstream alike; this change is the second.
+- Order: DigitalTwin `gh-1414-keycloak-xana-user-management` first (it creates the clients and roles), then `operator-sessions`, then `tenant-user-management`, on k3d and upstream alike; this change is the second.
 - Rename the change to `gh-<issue>-operator-sessions` once the upstream issue exists, and set the `Issue:` line.
-- Upstream after `keycloak-xana-user-management` (DigitalTwin) or together with it; `tenant-user-management` builds on this change.
+- Upstream after `gh-1414-keycloak-xana-user-management` (DigitalTwin) or together with it; `tenant-user-management` builds on this change.
 - Archive after merge with `/opsx:archive`.
