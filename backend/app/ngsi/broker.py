@@ -26,8 +26,9 @@ adding one that exists with `noOverwrite` answers 204 as well.
 from __future__ import annotations
 
 import asyncio
+import copy
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -65,6 +66,9 @@ REFERENCE_SCANS = 2
 # Scorpio: 12 of 57 when paging by 7). It orders by ID when asked; a broker that doesn't know the
 # parameter ignores it.
 STABLE_ORDER = {"orderBy": "id"}
+# How often an edit that writes an attribute back whole is planned again when the attribute changed between its
+# read and its write, before it is refused (#103).
+WRITE_BACK_ATTEMPTS = 3
 CONCURRENT_COUNTS = 8
 RESERVED = {"id", "type", "@context", "scope", "createdAt", "modifiedAt", "deletedAt"}
 VALUE_MEMBERS = ("value", "object", "objectList", "json", "languageMap", "valueList", "vocab")
@@ -597,6 +601,34 @@ class ContextBroker:
 
     # Editing -----------------------------------------------------------------
 
+    async def _write_back(
+        self,
+        entity_id: str,
+        plan: Callable[[dict[str, Any]], tuple[Callable[[], Awaitable[None]], set[str]]],
+    ) -> None:
+        """Writes what `plan` makes of the entity as read, unless an attribute it writes back whole changed in the
+        meantime (#103). `plan` gets a copy of the entity and returns the write and the names of the attributes
+        that write replaces whole. The broker can't write on a condition, so the attributes are read again just
+        before the write: when one changed, a device update would be overwritten, and the edit is planned again on
+        what was read the second time. After WRITE_BACK_ATTEMPTS the edit is refused, and nothing is written.
+        `_editing` keeps this process's own edits apart; this keeps the others' updates."""
+        current = await self._existing(entity_id)
+        for _ in range(WRITE_BACK_ATTEMPTS):
+            write, whole = plan(copy.deepcopy(current))
+            if not whole:
+                await write()
+                return
+            again = await self._existing(entity_id)
+            if all(again.get(name) == current.get(name) for name in whole):
+                await write()
+                return
+            current = again
+        names = ", ".join(sorted(whole))
+        raise conflict(
+            f"{names} of {entity_id} changed while it was being edited, {WRITE_BACK_ATTEMPTS} times in a row, "
+            "as a device sending values does. Nothing was written: reload it and edit it again."
+        )
+
     async def update_attributes(
         self, entity_id: str, attributes: dict[str, Any], force: bool = False, exact: bool = False
     ) -> None:
@@ -610,7 +642,13 @@ class ContextBroker:
     async def _update_attributes(
         self, entity_id: str, attributes: dict[str, Any], force: bool = False, exact: bool = False
     ) -> None:
-        current = await self._existing(entity_id)
+        await self._write_back(
+            entity_id, lambda current: self._update_plan(entity_id, current, attributes, force, exact)
+        )
+
+    def _update_plan(
+        self, entity_id: str, current: dict[str, Any], attributes: dict[str, Any], force: bool, exact: bool
+    ) -> tuple[Callable[[], Awaitable[None]], set[str]]:
         merge: dict[str, Any] = {}
         overwrite: dict[str, Any] = {}
         rewrite: dict[str, Any] = {}
@@ -641,12 +679,18 @@ class ContextBroker:
                 rewrite[name] = {**existing, **_stamped(existing, _keep_datatype(existing, fragment))}
             else:
                 merge[name] = _merge_fragment(name, existing, fragment, force)
-        if merge:
-            await self.send("PATCH", f"/entities/{_segment(entity_id)}", body=merge)
-        if overwrite:
-            await self.send("POST", f"/entities/{_segment(entity_id)}/attrs", body=overwrite)
-        for name, instance in rewrite.items():
-            await self._write_attribute(entity_id, name, instance)
+
+        async def write() -> None:
+            if merge:
+                await self.send("PATCH", f"/entities/{_segment(entity_id)}", body=merge)
+            if overwrite:
+                await self.send("POST", f"/entities/{_segment(entity_id)}/attrs", body=overwrite)
+            for name, instance in rewrite.items():
+                await self._write_attribute(entity_id, name, instance)
+
+        # A merge sends only the members given, so it keeps what a device changed meanwhile; an attribute
+        # written whole would not.
+        return write, set(overwrite) | set(rewrite)
 
     def _refuse_contexts(self, attributes: dict[str, Any]) -> None:
         if _inner_context(attributes):
@@ -751,17 +795,25 @@ class ContextBroker:
         """Deletes one instance of the attribute, `@none` its default one. The others are written back
         as the whole attribute, as the broker's own ways lose or mix up instances; the last one goes
         with the attribute."""
-        async with self._editing(entity_id):
-            every = await self._instances(entity_id, name, None)
+
+        def plan(current: dict[str, Any]) -> tuple[Callable[[], Awaitable[None]], set[str]]:
+            every = _instances_of(current, entity_id, name, None)
             gone = _of_dataset(every, dataset_id)
             rest = [i for i in every if all(i is not g for g in gone)]
             if not gone:
                 raise not_found(f"{name} has no instance with that dataset.")
             path = f"/entities/{_segment(entity_id)}/attrs"
-            if rest:
-                await self.send("POST", path, body={name: rest})
-            else:
-                await self.send("DELETE", f"{path}/{_attribute_segment(name)}", params={"deleteAll": "true"})
+
+            async def write() -> None:
+                if rest:
+                    await self.send("POST", path, body={name: rest})
+                else:
+                    await self.send("DELETE", f"{path}/{_attribute_segment(name)}", params={"deleteAll": "true"})
+
+            return write, {name}
+
+        async with self._editing(entity_id):
+            await self._write_back(entity_id, plan)
 
     async def delete_at_path(self, entity_id: str, name: str, path: list[str], dataset_id: str | None = None) -> None:
         """Removes the sub-attribute at the path from each dataset that has it, or from the one named,
@@ -769,8 +821,9 @@ class ContextBroker:
         if len(path) == 1 and dataset_id is None:
             await self.delete_attribute(entity_id, name, path[0])
             return
-        async with self._editing(entity_id):
-            every = await self._instances(entity_id, name, None)
+
+        def plan(current: dict[str, Any]) -> tuple[Callable[[], Awaitable[None]], set[str]]:
+            every = _instances_of(current, entity_id, name, None)
             instances = _of_dataset(every, dataset_id)
             if not instances:
                 raise not_found(f"{name} has no instance with that dataset.")
@@ -788,15 +841,22 @@ class ContextBroker:
             # the others are kept.
             for _, level in holders:
                 del level[path[-1]]
-            if len(path) == 1:
-                # The broker's attribute-level PATCH can't take a top-level member away.
-                await self.send(
-                    "POST",
-                    f"/entities/{_segment(entity_id)}/attrs",
-                    body={name: every[0] if len(every) == 1 else every},
-                )
-                return
-            await self._write_attribute(entity_id, name, every)
+
+            async def write() -> None:
+                if len(path) == 1:
+                    # The broker's attribute-level PATCH can't take a top-level member away.
+                    await self.send(
+                        "POST",
+                        f"/entities/{_segment(entity_id)}/attrs",
+                        body={name: every[0] if len(every) == 1 else every},
+                    )
+                    return
+                await self._write_attribute(entity_id, name, every)
+
+            return write, {name}
+
+        async with self._editing(entity_id):
+            await self._write_back(entity_id, plan)
 
     async def _edit_at_path(
         self,
@@ -806,8 +866,8 @@ class ContextBroker:
         dataset_id: str | None,
         apply: Callable[[dict[str, Any]], None],
     ) -> None:
-        async with self._editing(entity_id):
-            every = await self._instances(entity_id, name, None)
+        def plan(current: dict[str, Any]) -> tuple[Callable[[], Awaitable[None]], set[str]]:
+            every = _instances_of(current, entity_id, name, None)
             instances = _of_dataset(every, dataset_id)
             if dataset_id is not None and not instances:
                 raise not_found(f"{name} has no instance with that dataset.")
@@ -820,21 +880,19 @@ class ContextBroker:
             if level is None:
                 raise not_found(f"{_level_name(name, path[:depth])} has no sub-attribute {path[depth]}.")
             apply(level)
+
             # `instance` is one of `every`, changed in place, so `every` carries the change.
-            await self._write_attribute(entity_id, name, every)
+            async def write() -> None:
+                await self._write_attribute(entity_id, name, every)
+
+            return write, {name}
+
+        async with self._editing(entity_id):
+            await self._write_back(entity_id, plan)
 
     async def _instances(self, entity_id: str, name: str, dataset_id: str | None) -> list[dict[str, Any]]:
         """The attribute's instances, every dataset, or the one named."""
-        current = await self._existing(entity_id)
-        if name in RESERVED or name not in current:
-            raise not_found(f"{entity_id} has no attribute {name}.")
-        existing = current[name]
-        instances = [i for i in (existing if isinstance(existing, list) else [existing]) if isinstance(i, dict)]
-        if dataset_id is not None:
-            instances = [i for i in instances if i.get("datasetId") == dataset_id]
-            if not instances:
-                raise not_found(f"{name} has no instance with that dataset.")
-        return instances
+        return _instances_of(await self._existing(entity_id), entity_id, name, dataset_id)
 
     async def _write_attribute(
         self, entity_id: str, name: str, instances: dict[str, Any] | list[dict[str, Any]]
@@ -1149,6 +1207,19 @@ def _clears(fragment: dict[str, Any]) -> bool:
 def _cleared(attribute: dict[str, Any]) -> dict[str, Any]:
     """The attribute without the members given as `null` to clear them."""
     return {k: v for k, v in attribute.items() if not (k in CLEARABLE and v is None)}
+
+
+def _instances_of(current: dict[str, Any], entity_id: str, name: str, dataset_id: str | None) -> list[dict[str, Any]]:
+    """The attribute's instances in the entity as read, every dataset, or the one named."""
+    if name in RESERVED or name not in current:
+        raise not_found(f"{entity_id} has no attribute {name}.")
+    existing = current[name]
+    instances = [i for i in (existing if isinstance(existing, list) else [existing]) if isinstance(i, dict)]
+    if dataset_id is not None:
+        instances = [i for i in instances if i.get("datasetId") == dataset_id]
+        if not instances:
+            raise not_found(f"{name} has no instance with that dataset.")
+    return instances
 
 
 def _of_dataset(instances: list[dict[str, Any]], dataset_id: str | None) -> list[dict[str, Any]]:
