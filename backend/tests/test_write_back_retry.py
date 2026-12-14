@@ -13,11 +13,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-"""An edit that writes an attribute back whole keeps a device update made between its read and its write (#103).
+"""An edit that writes an attribute back whole keeps a device update made before its re-check (#103).
 
 The broker can't write on a condition, so XANA reads the attribute again just before it writes. When it changed,
 the edit is applied again to what was read the second time, a bounded number of times; then the edit is refused,
-and the operator is told, instead of overwriting the device's update.
+and the operator is told, instead of overwriting the device's update. An update between the re-check and the
+write can still be lost: the broker has no conditional write.
 """
 
 import httpx
