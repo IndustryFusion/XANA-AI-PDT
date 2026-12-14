@@ -11,7 +11,7 @@ Some edits read an attribute, change it and write it back whole: a change or an 
 - Before such a write, the backend reads the attribute again. When it changed since the edit read it, the edit is applied again to what was read the second time, and checked again, a bounded number of times.
 - When the attribute changes on every attempt, as with a device that sends values faster than the edit can be written, the edit is refused as `conflict` with nothing written. The message names the attribute and tells the operator to reload it and edit it again.
 - An edit that only merges members (a plain value change) is not affected: it keeps what a device changed meanwhile already.
-- Known limitation: an update that reaches the broker between the re-check and the write can still be overwritten. The window shrinks from the whole edit to the moment between two requests; only a conditional write in the broker (NGSI-LD has none) closes it. #103 closes as mitigated; the remainder is a follow-up of its own.
+- Known limitation: an update that reaches the broker between the re-check and the write can still be overwritten. The window shrinks from the whole edit to the moment between two requests; only a conditional write in the broker (NGSI-LD has none) closes it. #103 closes as mitigated; the remainder is #190.
 
 ## Capabilities
 
