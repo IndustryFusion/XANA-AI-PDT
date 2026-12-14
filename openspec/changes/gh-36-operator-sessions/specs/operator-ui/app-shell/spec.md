@@ -18,8 +18,8 @@ When the data source reports that authentication is enabled and this browser has
 - **THEN** the application opens on the screen that was requested
 
 #### Scenario: Failed sign-in
-- **WHEN** the browser lands on XANA with `signin_error` `denied`, `state`, `unavailable` or `failed`
-- **THEN** the sign-in screen says, respectively, "The identity provider did not sign you in. Sign in again, or ask your administrator for access.", "The sign-in took too long or was started in another window. Sign in again.", "The identity provider could not be reached. Try again in a moment." or "The sign-in could not be completed. Sign in again; if it keeps failing, ask your administrator.", and the `signin_error` is removed from the address
+- **WHEN** the browser lands on XANA with `signin_error` `denied`, `state`, `unavailable`, `busy` or `failed`
+- **THEN** the sign-in screen says, respectively, "The identity provider did not sign you in. Sign in again, or ask your administrator for access.", "The sign-in took too long or was started in another window. Sign in again.", "The identity provider could not be reached. Try again in a moment.", "XANA is at its limit of signed-in sessions. Try again later, or ask your administrator." or "The sign-in could not be completed. Sign in again; if it keeps failing, ask your administrator.", and the `signin_error` is removed from the address
 
 #### Scenario: Authentication disabled
 - **WHEN** the data source reports that authentication is disabled
@@ -49,11 +49,15 @@ The UI SHALL re-check the session periodically and return to the sign-in screen 
 - **THEN** the sign-in screen says so, naming the time, for example "Your session ended after 8 hours without activity. Sign in again." or "Your session ended 24 hours after you signed in. Sign in again."
 
 ### Requirement: Sign-out
-The UI SHALL let the operator sign out from the user menu, which ends the session of this browser only, and then SHALL take the browser to the identity provider's end-session address the backend gave, so that the provider's own session ends too. Back on XANA, the sign-in screen SHALL say "You signed out.".
+The UI SHALL let the operator sign out from the user menu, which ends the session of this browser only, and then SHALL take the browser to the identity provider's end-session address the backend gave, replacing the current history entry, so that the provider's own session ends too. The UI SHALL keep that address nowhere. Back on XANA, the sign-in screen SHALL say "You signed out.".
 
 #### Scenario: Sign out
 - **WHEN** the operator chooses sign-out
 - **THEN** the session is ended, the browser goes to the identity provider's end-session address, and back on XANA the sign-in screen says "You signed out."
+
+#### Scenario: The address is not kept
+- **WHEN** the operator has signed out and returned to XANA
+- **THEN** neither the browser's storage, the UI's state nor its log holds the end-session address or the ID token, and going back in the history doesn't reopen it
 
 #### Scenario: Without an end-session address
 - **WHEN** the backend gives no end-session address, as on the mock data source
@@ -66,8 +70,20 @@ The UI SHALL let the operator sign out from the user menu, which ends the sessio
 ## ADDED Requirements
 
 ### Requirement: Why the sign-in screen is shown
-The sign-in screen SHALL say why the operator sees it when there is a reason: the identity provider did not sign them in, the sign-in ran out or was started elsewhere, the provider could not be reached, the sign-in failed otherwise, the session ended by a limit, or the operator signed out. An unknown reason SHALL be shown as a failed sign-in, never as the text the address carries.
+The sign-in screen SHALL say why the operator sees it when there is a reason: the identity provider did not sign them in, the sign-in ran out or was started elsewhere, the provider could not be reached, XANA is at its limit of sessions, the sign-in failed otherwise, the session ended by a limit, or the operator signed out. An unknown reason SHALL be shown as a failed sign-in, never as the text the address carries.
 
 #### Scenario: An unknown reason
 - **WHEN** the browser lands on XANA with `signin_error=<script>alert(1)</script>`
 - **THEN** the sign-in screen says "The sign-in could not be completed. Sign in again; if it keeps failing, ask your administrator.", and nothing of the given text
+
+### Requirement: A missing role is not a missing session
+When a request of a signed-in operator is refused with 403 for a role they lack, the UI SHALL show the refusal where the request was made, naming the roles that may, and SHALL keep the operator signed in, without the sign-in screen.
+
+#### Scenario: A reader confirms a resolution
+- **WHEN** an operator with Factory-Reader only confirms the resolution of a run
+- **THEN** the run view says that only Factory-Admin may do this, and the operator stays on the run, signed in
+
+#### Scenario: No role at all
+- **WHEN** an operator without a Factory role opens the active runs
+- **THEN** the screen says which roles may read them, and does not show the sign-in screen
+

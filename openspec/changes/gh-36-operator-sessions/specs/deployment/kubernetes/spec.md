@@ -40,7 +40,7 @@ The default environment SHALL set `SESSION_IDLE_TIMEOUT_S` (`sessionIdleTimeoutS
 The chart SHALL pass `KEYCLOAK_OPERATOR_CLIENT_ID` (`keycloakOperatorClientId`, default `xana-operator`) and `KEYCLOAK_OPERATOR_CLIENT_SECRET`, read when not given from the Secret `keycloak-client-secret-xana-operator` (key `CLIENT_SECRET`) in the platform namespace. With sign-in on, a render without the secret SHALL stop with the backend's message; with sign-in off, neither SHALL be passed.
 
 #### Scenario: Platform with the client
-- **WHEN** the chart is applied with `keycloakUrl` set, `ingressHost` `xana.local` without a TLS Secret, and `keycloak-client-secret-xana-operator` in the platform namespace
+- **WHEN** the chart is applied with `keycloakUrl` set, `allowHttp` `true`, `ingressHost` `xana.local` without a TLS Secret, and `keycloak-client-secret-xana-operator` in the platform namespace
 - **THEN** the backend's Secret holds `KEYCLOAK_OPERATOR_CLIENT_SECRET`, its ConfigMap sets `KEYCLOAK_OPERATOR_CLIENT_ID=xana-operator` and `PUBLIC_URL=http://xana.local`, and the secret is in no ConfigMap
 
 #### Scenario: Platform without the client
@@ -52,7 +52,7 @@ The chart SHALL pass `KEYCLOAK_OPERATOR_CLIENT_ID` (`keycloakOperatorClientId`, 
 - **THEN** the apply succeeds, and neither the client's ID, its secret nor `PUBLIC_URL` is set
 
 #### Scenario: Without a cluster
-- **WHEN** `helmfile -e default template` runs with `KUBECONFIG=/dev/null` and sign-in on
+- **WHEN** `helmfile -e default template` runs with `KUBECONFIG=/dev/null`, sign-in on, and an `https` `keycloakUrl` and `publicUrl`
 - **THEN** it renders, noting that the client's secret is read when deploying
 
 ### Requirement: XANA's address in the chart
@@ -69,3 +69,33 @@ The chart SHALL pass `KEYCLOAK_OPERATOR_CLIENT_ID` (`keycloakOperatorClientId`, 
 #### Scenario: No address for XANA
 - **WHEN** the chart is applied with `keycloakUrl` set, no `publicUrl` and no `ingressHost`
 - **THEN** the render stops with "PUBLIC_URL is required when KEYCLOAK_URL is set"
+
+### Requirement: Plain HTTP only when allowed
+With sign-in on, the render SHALL stop when `PUBLIC_URL` (given, or derived without a TLS Secret), `keycloakUrl` or `keycloakPublicUrl` is an `http` address, naming it and `allowHttp`, unless `allowHttp` is `true`. With `allowHttp`, the backend SHALL receive `KEYCLOAK_ALLOW_HTTP=true` when `keycloakUrl` or `keycloakPublicUrl` is `http`. `allowHttp` SHALL default to `false`.
+
+#### Scenario: No TLS Secret
+- **WHEN** the chart is applied with `keycloakUrl` `https://keycloak.example.org/auth`, `ingressHost` `xana.example.org`, no TLS Secret, no `publicUrl`, and `allowHttp` not set
+- **THEN** the render stops, saying that `PUBLIC_URL` would be `http://xana.example.org` and naming `ingressTlsSecret`, `publicUrl` and `allowHttp`
+
+#### Scenario: Keycloak over plain HTTP
+- **WHEN** the chart is applied with `keycloakUrl` `http://keycloak-service.iff.svc.cluster.local:8080/auth`, an `https` `publicUrl`, and `allowHttp` not set
+- **THEN** the render stops, naming `keycloakUrl` and `allowHttp`
+
+#### Scenario: A local cluster
+- **WHEN** the chart is applied with `allowHttp` `true`, `keycloakUrl` `http://keycloak.local/auth` and `ingressHost` `xana.local` without a TLS Secret
+- **THEN** it renders, with `PUBLIC_URL=http://xana.local` and `KEYCLOAK_ALLOW_HTTP=true` in the backend's ConfigMap
+
+#### Scenario: HTTPS everywhere
+- **WHEN** the chart is applied with an `https` `keycloakUrl` and a TLS Secret for the Ingress
+- **THEN** it renders without `KEYCLOAK_ALLOW_HTTP`, whatever `allowHttp` says
+
+#### Scenario: Sign-in off
+- **WHEN** the chart is applied with `keycloakUrl` empty and no TLS Secret
+- **THEN** it renders, as before
+
+### Requirement: The UI's proxy keeps sign-in codes out of its log
+The UI's proxy SHALL log requests under `/api/auth/` with their path and without their query.
+
+#### Scenario: The return from the identity provider
+- **WHEN** a browser returns to `/api/auth/callback?code=…&state=…` through the UI's proxy
+- **THEN** the proxy's access-log line names `/api/auth/callback` and the status, and holds neither the code nor the `state`
