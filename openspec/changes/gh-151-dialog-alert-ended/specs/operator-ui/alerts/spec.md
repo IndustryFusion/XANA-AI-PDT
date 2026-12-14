@@ -15,3 +15,7 @@ While an action dialog opened for the alert shown is open, a read that finds tha
 #### Scenario: A bulk dialog
 - **WHEN** the alert shown ends while a bulk action dialog opened from the selection bar is open
 - **THEN** that dialog stays usable as before, and the detail closes as when no dialog is open
+
+#### Scenario: An action sent as the alert ends
+- **WHEN** the operator sends the action from that dialog at the moment the alert ends, before a read showed it
+- **THEN** the action fails, and its failure says that the alert had ended, with its new status, or had been deleted
