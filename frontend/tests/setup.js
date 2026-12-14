@@ -15,7 +15,7 @@
 //
 
 import '@testing-library/jest-dom/vitest'
-import { afterEach } from 'vitest'
+import { afterEach, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { forgetPaths } from '../src/app/lastPath'
 import { registry } from '../src/features/explorer/prefixes'
@@ -27,6 +27,9 @@ window.scrollTo = () => {}
 
 afterEach(() => {
   cleanup()
+  // Every test starts with fresh spies: since vitest 4, vi.spyOn on a method that
+  // is a spy already returns that spy, with the calls of the tests before.
+  vi.restoreAllMocks()
   localStorage.clear()
   sessionStorage.clear()
   forgetPaths()
