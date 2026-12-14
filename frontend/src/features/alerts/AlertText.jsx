@@ -30,10 +30,15 @@ const IRI = /(?<![\w.+-])(?:https?:\/\/|urn:)[^\s"'<>]+/g
 // What can follow an IRI in a sentence or a constraint, and is not part of it.
 const TRAILING = /(?:\[\d*\])?(?:==)?[.,;:!?)}\]]*$/
 const CHAIN = /^\s*(?:\[\d*\])?\s*==>\s*$/
-// Vocabularies an alert quotes (datatypes, shapes), never attributes of the resource.
-const VOCABULARIES = ['http://www.w3.org/2001/XMLSchema#', 'http://www.w3.org/1999/02/22-rdf-syntax-ns#', 'http://www.w3.org/2000/01/rdf-schema#', 'http://www.w3.org/ns/shacl#']
+// Vocabularies an alert quotes (datatypes, shapes, NGSI-LD's attribute types and members such as
+// ListProperty or hasValue), never attributes of the resource (#105).
+const NGSILD_CORE = 'https://uri.etsi.org/ngsi-ld/'
+const VOCABULARIES = ['http://www.w3.org/2001/XMLSchema#', 'http://www.w3.org/1999/02/22-rdf-syntax-ns#', 'http://www.w3.org/2000/01/rdf-schema#', 'http://www.w3.org/ns/shacl#', NGSILD_CORE]
+// The attributes NGSI-LD's core defines for an entity: attributes all the same.
+const CORE_ATTRIBUTES = ['location', 'observationSpace', 'operationSpace'].map((name) => NGSILD_CORE + name)
 
-const isAttributeIri = (iri) => /^https?:\/\//.test(iri) && !VOCABULARIES.some((v) => iri.startsWith(v))
+const isAttributeIri = (iri) => /^https?:\/\//.test(iri) &&
+  (CORE_ATTRIBUTES.includes(iri) || !VOCABULARIES.some((v) => iri.startsWith(v)))
 
 /**
  * The text as plain parts and IRIs: `{ text }` or `{ iri, levels }`, where

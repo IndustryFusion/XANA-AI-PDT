@@ -766,6 +766,37 @@ describe('IRIs in the detail', () => {
     expect(within(screen.getByRole('menu')).getByRole('menuitem', { name: 'Go to the entity in the data explorer' })).toHaveFocus()
   })
 
+  test.each([
+    'https://uri.etsi.org/ngsi-ld/ListProperty',
+    'https://uri.etsi.org/ngsi-ld/hasValue',
+    'https://uri.etsi.org/ngsi-ld/Relationship',
+  ])('an NGSI-LD core term %s is no attribute (#105)', (term) => {
+    const text = `ListProperty expected for ${PUMPS}hasPorts, got ${term}.`
+    expect(iriParts(text).filter((p) => p.iri)).toEqual([
+      { iri: `${PUMPS}hasPorts`, levels: [`${PUMPS}hasPorts`] },
+      { iri: term, levels: null },
+    ])
+  })
+
+  test('NGSI-LD core attributes of an entity, such as location, are attributes all the same (#105)', () => {
+    const iri = 'https://uri.etsi.org/ngsi-ld/location'
+    expect(iriParts(`MinCountConstraintComponent(${iri}) for ${RESOURCE}`).filter((p) => p.iri)[0])
+      .toEqual({ iri, levels: [iri] })
+  })
+
+  test('an NGSI-LD core term in the text only offers copying its IRI (#105)', async () => {
+    const [alert] = withStatus('open')
+    const term = 'https://uri.etsi.org/ngsi-ld/ListProperty'
+    open(paths.alert(alert.id))
+    store.update((state) => {
+      Object.assign(state.alerts.find((a) => a.id === alert.id), { text: `expected the attribute type ${term}` })
+      return state
+    })
+    const detail = await screen.findByRole('article', { name: `Alert ${alert.id}` })
+    const menu = (fireEvent.contextMenu(within(detail.querySelector('.alert-detail__text')).getByTitle(term), { clientX: 10, clientY: 10 }), screen.getByRole('menu'))
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Copy IRI'])
+  })
+
   test('a vocabulary term in the text only offers copying its IRI', async () => {
     const [alert] = withStatus('open')
     const term = 'http://www.w3.org/2001/XMLSchema#double'
