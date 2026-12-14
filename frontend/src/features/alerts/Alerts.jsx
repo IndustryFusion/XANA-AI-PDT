@@ -205,11 +205,25 @@ export default function Alerts() {
   // Keyboard focus that was in the closed detail goes to the list, never away from anything else.
   const layoutRef = useRef(null)
   const focusList = useRef(false)
+  // An action dialog opened for the alert shown keeps the detail while it is open: the dialog says that the
+  // alert has ended and offers only to close, and the detail closes with it (#151). A bulk dialog doesn't.
   const endDetail = (status, hadFocus) => {
     if (status && request.status.includes(status)) return false
+    if (pending?.forShown && pending.ids[0] === selectedAlert) {
+      setPending((p) => p && { ...p, ended: { status } })
+      return true
+    }
     focusList.current = hadFocus
     navigate(alertsPath(filters), { replace: true })
     return true
+  }
+  function closeDialog() {
+    const ended = pending?.ended
+    setPending(null)
+    if (ended) {
+      focusList.current = true
+      navigate(alertsPath(filters), { replace: true })
+    }
   }
   useEffect(() => {
     if (selectedAlert || !focusList.current) return
@@ -245,7 +259,10 @@ export default function Alerts() {
       { label: 'Show active incidents', onSelect: () => navigate(paths.activeIncidentsFor(alert.resource)) },
       { label: 'Show incident history', onSelect: () => navigate(paths.historyFor(alert.resource)) },
       { separator: true },
-      ...actionsFor(alert.status).map((a) => ({ label: `${a.label}…`, onSelect: () => setPending({ action: a.action, ids: [alert.id] }) })),
+      ...actionsFor(alert.status).map((a) => ({
+        label: `${a.label}…`,
+        onSelect: () => setPending({ action: a.action, ids: [alert.id], forShown: alert.id === selectedAlert }),
+      })),
       { separator: true },
       {
         label: 'Copy resource IRI',
@@ -314,7 +331,7 @@ export default function Alerts() {
           {selectedAlert && (
             <AlertDetail
               key={selectedAlert} id={selectedAlert} refreshKey={refreshKey} refreshMs={refreshMs}
-              onAction={(action, ids) => setPending({ action, ids })}
+              onAction={(action, ids) => setPending({ action, ids, forShown: true })}
               onClose={() => navigate(alertsPath(filters))}
               onEnded={endDetail}
             />
@@ -323,7 +340,10 @@ export default function Alerts() {
       </div>
 
       {menu && <ContextMenu at={menu.at} label={`Actions for alert ${menu.alert.id}`} items={menuItems(menu.alert)} onClose={closeMenu} />}
-      <AlertActionDialog open={!!pending} action={pending?.action} ids={pending?.ids ?? []} onClose={() => setPending(null)} onDone={done} />
+      <AlertActionDialog
+        open={!!pending} action={pending?.action} ids={pending?.ids ?? []} ended={pending?.ended}
+        onClose={closeDialog} onDone={done}
+      />
     </section>
   )
 }
