@@ -338,6 +338,8 @@ PAIRS = (
      "KEYCLOAK_SERVICE_CLIENT_ID and KEYCLOAK_SERVICE_CLIENT_SECRET must be set together"),
     (("backend.config.KEYCLOAK_SERVICE_CLIENT_ID=x", "backend.secret.KEYCLOAK_SERVICE_CLIENT_SECRET=x"),
      "KEYCLOAK_URL is required when KEYCLOAK_SERVICE_CLIENT_ID is set"),
+    (("backend.config.KEYCLOAK_USER_ADMIN_CLIENT_ID=x", "backend.config.KEYCLOAK_URL=http://k"),
+     "KEYCLOAK_USER_ADMIN_CLIENT_ID and KEYCLOAK_USER_ADMIN_CLIENT_SECRET must be set together"),
     (("backend.config.KEYCLOAK_URL=http://k",), "KEYCLOAK_OPERATOR_CLIENT_SECRET is required when KEYCLOAK_URL is set"),
     (("backend.config.KEYCLOAK_URL=http://k", "backend.secret.KEYCLOAK_OPERATOR_CLIENT_SECRET=x", "ingress.host="),
      "PUBLIC_URL is required when KEYCLOAK_URL is set"),
@@ -456,6 +458,64 @@ def check_platform_service_client(chart: str) -> None:
     rendered = render(chart, f"json:{SERVICE_CLIENT_LOOKUP}", f"json:{platform_client(True)}")
     assert "KEYCLOAK_SERVICE_CLIENT_ID" not in rendered["ConfigMap/x-backend"]["data"]
     assert "KEYCLOAK_SERVICE_CLIENT_SECRET" not in rendered.get("Secret/x-backend", {}).get("stringData", {})
+
+
+USER_ADMIN_LOOKUP = ('backend.secretLookups=[{"variable":"KEYCLOAK_USER_ADMIN_CLIENT_SECRET",'
+                     '"secret":"keycloak-client-secret-xana-user-admin","key":"CLIENT_SECRET",'
+                     '"namespace":"$platformNamespace"}]')
+USER_ADMIN = "backend.config.KEYCLOAK_USER_ADMIN_CLIENT_ID=xana-user-admin"
+USER_ADMIN_NAMES = ("backend.config.TENANT_ADMIN_ROLE=Tenant-Admin", "backend.config.KEYCLOAK_FUSEKI_CLIENT_ID=fuseki")
+
+
+def user_admin_secret(found: bool) -> str:
+    data = {"iff/keycloak-client-secret-xana-user-admin": {"CLIENT_ID": "xana-user-admin", "CLIENT_SECRET": SECRET_VALUE}}
+    return "testLookups=" + json.dumps(data if found else {})
+
+
+def check_user_management(chart: str) -> None:
+    """The user management client: its ID and names in the ConfigMap, its secret from the platform's Secret, only
+    with the ID and sign-in on; the render stops when only the ID is there."""
+    # On a platform with the client: the secret from keycloak-client-secret-xana-user-admin, the rest configured.
+    rendered = render(chart, f"json:{USER_ADMIN_LOOKUP}", f"json:{user_admin_secret(True)}", SIGN_IN, USER_ADMIN,
+                      *USER_ADMIN_NAMES)
+    config = rendered["ConfigMap/x-backend"]["data"]
+    assert config["KEYCLOAK_USER_ADMIN_CLIENT_ID"] == "xana-user-admin", config
+    assert (config["TENANT_ADMIN_ROLE"], config["KEYCLOAK_FUSEKI_CLIENT_ID"]) == ("Tenant-Admin", "fuseki")
+    assert rendered["Secret/x-backend"]["stringData"]["KEYCLOAK_USER_ADMIN_CLIENT_SECRET"] == SECRET_VALUE
+    for name, document in rendered.items():
+        if name.startswith("ConfigMap/"):
+            assert SECRET_VALUE not in str(document), name
+        if name.startswith("Deployment/"):
+            assert SECRET_VALUE not in str(document["spec"]["template"]["spec"]["containers"]), name
+    notes = render_notes(chart, "--set-json", USER_ADMIN_LOOKUP, "--set-json", user_admin_secret(True), "--set",
+                         SIGN_IN, "--set", USER_ADMIN)
+    assert "KEYCLOAK_USER_ADMIN_CLIENT_SECRET was read from key CLIENT_SECRET of Secret " \
+           "keycloak-client-secret-xana-user-admin in namespace iff" in notes, notes
+
+    # Only the ID: no secret given or found stops the render with the backend's message.
+    error = render_error(chart, f"json:{USER_ADMIN_LOOKUP}", f"json:{user_admin_secret(False)}", SIGN_IN, USER_ADMIN)
+    assert "KEYCLOAK_USER_ADMIN_CLIENT_ID and KEYCLOAK_USER_ADMIN_CLIENT_SECRET must be set together" in error, error
+
+    # Off by default: without the ID nothing is passed for the client, and nothing is looked up for it.
+    for found in (True, False):
+        rendered = render(chart, f"json:{USER_ADMIN_LOOKUP}", f"json:{user_admin_secret(found)}", SIGN_IN)
+        assert "KEYCLOAK_USER_ADMIN_CLIENT_ID" not in rendered["ConfigMap/x-backend"]["data"]
+        assert "KEYCLOAK_USER_ADMIN_CLIENT_SECRET" not in rendered.get("Secret/x-backend", {}).get("stringData", {})
+        notes = render_notes(chart, "--set-json", USER_ADMIN_LOOKUP, "--set-json", user_admin_secret(found), "--set",
+                             SIGN_IN)
+        assert "KEYCLOAK_USER_ADMIN_CLIENT_SECRET" not in notes, notes
+    # The secret alone, as helm/envs/iff-cluster.sh exports it on any platform with the client: left out.
+    rendered = render(chart, SIGN_IN, f"backend.secret.KEYCLOAK_USER_ADMIN_CLIENT_SECRET={SECRET_VALUE}")
+    assert "KEYCLOAK_USER_ADMIN_CLIENT_SECRET" not in rendered.get("Secret/x-backend", {}).get("stringData", {})
+
+    # Only with sign-in on: with sign-in off the client is of no use, so neither its ID nor a secret is passed.
+    rendered = render(chart, f"json:{USER_ADMIN_LOOKUP}", f"json:{user_admin_secret(True)}", USER_ADMIN)
+    assert "KEYCLOAK_USER_ADMIN_CLIENT_ID" not in rendered["ConfigMap/x-backend"]["data"]
+    assert "KEYCLOAK_USER_ADMIN_CLIENT_SECRET" not in rendered.get("Secret/x-backend", {}).get("stringData", {})
+
+    # Without a cluster: it renders with the ID; the secret is read when deploying.
+    rendered = render(chart, f"json:{USER_ADMIN_LOOKUP}", SIGN_IN, USER_ADMIN)
+    assert rendered["ConfigMap/x-backend"]["data"]["KEYCLOAK_USER_ADMIN_CLIENT_ID"] == "xana-user-admin"
 
 
 def operator_client(found: bool) -> str:
@@ -732,6 +792,7 @@ CHECKS = (
     check_no_secret_in_a_config_map,
     check_machine_events_settings,
     check_platform_service_client,
+    check_user_management,
     check_operator_client,
     check_public_url,
     check_plain_http,

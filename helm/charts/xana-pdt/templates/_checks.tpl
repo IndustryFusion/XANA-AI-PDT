@@ -29,6 +29,7 @@ from counts as present, so nothing stops a render that apply would pass.
 {{- $value := dict -}}
 {{- range $k, $v := $c }}{{ $_ := set $value $k ($v | toString) }}{{ end -}}
 {{- with .resolved.serviceClientId }}{{ $_ := set $value "KEYCLOAK_SERVICE_CLIENT_ID" . }}{{ end -}}
+{{- if not .resolved.userAdmin }}{{ $_ := unset $value "KEYCLOAK_USER_ADMIN_CLIENT_ID" }}{{ end -}}
 {{- $_ := unset $value "PUBLIC_URL" -}}
 {{- with .resolved.publicUrl }}{{ $_ := set $value "PUBLIC_URL" . }}{{ end -}}
 {{- if and .resolved.publicUrl (not (index (.root.Values.backend.config | default dict) "PUBLIC_URL")) -}}
@@ -62,6 +63,13 @@ from counts as present, so nothing stops a render that apply would pass.
 {{- end -}}
 {{- if and $value.KEYCLOAK_SERVICE_CLIENT_ID (not $value.KEYCLOAK_URL) -}}
 {{- fail "KEYCLOAK_URL is required when KEYCLOAK_SERVICE_CLIENT_ID is set" -}}
+{{- end -}}
+{{- /* User management. */ -}}
+{{- if or (and $value.KEYCLOAK_USER_ADMIN_CLIENT_ID (not $has.KEYCLOAK_USER_ADMIN_CLIENT_SECRET)) (and $s.KEYCLOAK_USER_ADMIN_CLIENT_SECRET (not $value.KEYCLOAK_USER_ADMIN_CLIENT_ID)) -}}
+{{- fail "KEYCLOAK_USER_ADMIN_CLIENT_ID and KEYCLOAK_USER_ADMIN_CLIENT_SECRET must be set together" -}}
+{{- end -}}
+{{- if and $value.KEYCLOAK_USER_ADMIN_CLIENT_ID (not $value.KEYCLOAK_URL) -}}
+{{- fail "KEYCLOAK_URL is required when KEYCLOAK_USER_ADMIN_CLIENT_ID is set" -}}
 {{- end -}}
 {{- /* The sign-in on Keycloak's page: the operator client's secret and XANA's address as browsers reach it. */ -}}
 {{- if and $value.KEYCLOAK_URL (not $has.KEYCLOAK_OPERATOR_CLIENT_SECRET) -}}

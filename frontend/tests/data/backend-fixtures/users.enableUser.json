@@ -1,0 +1,38 @@
+{
+  "method": "POST",
+  "path": "/api/users/51dc5de4-1245-4727-902e-1dcc137bd756/enable",
+  "status": 200,
+  "body": {
+    "user": {
+      "id": "51dc5de4-1245-4727-902e-1dcc137bd756",
+      "username": "recorded-mxi6zi78",
+      "firstName": "Anna",
+      "lastName": "Berg",
+      "email": "recorded-mxi6zi78@example.org",
+      "enabled": true,
+      "passwordChangePending": true,
+      "tenantAdmin": false,
+      "roleSets": {
+        "factory-admin": {
+          "state": "held",
+          "missing": [],
+          "inherited": []
+        },
+        "factory-reader": {
+          "state": "none",
+          "missing": [
+            "Factory-Reader on scorpio",
+            "Factory-Reader on fuseki"
+          ],
+          "inherited": []
+        },
+        "kms-deployer": {
+          "state": "held",
+          "missing": [],
+          "inherited": []
+        }
+      }
+    },
+    "notice": null
+  }
+}

@@ -1,0 +1,474 @@
+{
+  "method": "GET",
+  "path": "/api/users/actions",
+  "status": 200,
+  "body": {
+    "actions": [
+      {
+        "at": "2026-12-10T23:32:32.976363+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "delete",
+        "targetId": "51dc5de4-1245-4727-902e-1dcc137bd756",
+        "targetUsername": "recorded-mxi6zi78",
+        "setsBefore": [
+          "factory-admin",
+          "kms-deployer"
+        ],
+        "setsAfter": null,
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:32.928295+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "reset_password",
+        "targetId": "51dc5de4-1245-4727-902e-1dcc137bd756",
+        "targetUsername": "recorded-mxi6zi78",
+        "setsBefore": [
+          "factory-admin",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-admin",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:32.864477+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "enable",
+        "targetId": "51dc5de4-1245-4727-902e-1dcc137bd756",
+        "targetUsername": "recorded-mxi6zi78",
+        "setsBefore": [
+          "factory-admin",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-admin",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:32.830515+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "disable",
+        "targetId": "51dc5de4-1245-4727-902e-1dcc137bd756",
+        "targetUsername": "recorded-mxi6zi78",
+        "setsBefore": [
+          "factory-admin",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-admin",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:32.791905+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "roles",
+        "targetId": "51dc5de4-1245-4727-902e-1dcc137bd756",
+        "targetUsername": "recorded-mxi6zi78",
+        "setsBefore": [
+          "factory-reader"
+        ],
+        "setsAfter": [
+          "factory-admin",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:32.687836+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "create",
+        "targetId": "51dc5de4-1245-4727-902e-1dcc137bd756",
+        "targetUsername": "recorded-mxi6zi78",
+        "setsBefore": [],
+        "setsAfter": [
+          "factory-reader"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:26.646770+00:00",
+        "operatorId": "0266644a-d8f1-47fb-afda-5d3870a01462",
+        "operatorUsername": "operator",
+        "action": "create",
+        "targetId": null,
+        "targetUsername": null,
+        "setsBefore": null,
+        "setsAfter": null,
+        "outcome": "refused",
+        "message": "Only an operator with the realm role Tenant-Admin can do this."
+      },
+      {
+        "at": "2026-12-10T23:32:25.704676+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "delete",
+        "targetId": "e29b5355-f213-40ff-b4d7-ef67d3984263",
+        "targetUsername": "e2e-mxi6z84r",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": null,
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:23.806644+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "reset_password",
+        "targetId": "e29b5355-f213-40ff-b4d7-ef67d3984263",
+        "targetUsername": "e2e-mxi6z84r",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:23.506243+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "enable",
+        "targetId": "e29b5355-f213-40ff-b4d7-ef67d3984263",
+        "targetUsername": "e2e-mxi6z84r",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:23.263425+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "disable",
+        "targetId": "e29b5355-f213-40ff-b4d7-ef67d3984263",
+        "targetUsername": "e2e-mxi6z84r",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:23.010240+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "roles",
+        "targetId": "e29b5355-f213-40ff-b4d7-ef67d3984263",
+        "targetUsername": "e2e-mxi6z84r",
+        "setsBefore": [
+          "factory-reader"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:20.989703+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "create",
+        "targetId": "e29b5355-f213-40ff-b4d7-ef67d3984263",
+        "targetUsername": "e2e-mxi6z84r",
+        "setsBefore": [],
+        "setsAfter": [
+          "factory-reader"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:17.864350+00:00",
+        "operatorId": "0266644a-d8f1-47fb-afda-5d3870a01462",
+        "operatorUsername": "operator",
+        "action": "create",
+        "targetId": null,
+        "targetUsername": null,
+        "setsBefore": null,
+        "setsAfter": null,
+        "outcome": "refused",
+        "message": "Only an operator with the realm role Tenant-Admin can do this."
+      },
+      {
+        "at": "2026-12-10T23:32:16.940166+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "delete",
+        "targetId": "59bde6cc-1fe1-43af-af64-387a63c378c7",
+        "targetUsername": "e2e-mxi6z1dk",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": null,
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:15.056877+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "reset_password",
+        "targetId": "59bde6cc-1fe1-43af-af64-387a63c378c7",
+        "targetUsername": "e2e-mxi6z1dk",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:14.759491+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "enable",
+        "targetId": "59bde6cc-1fe1-43af-af64-387a63c378c7",
+        "targetUsername": "e2e-mxi6z1dk",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:14.512864+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "disable",
+        "targetId": "59bde6cc-1fe1-43af-af64-387a63c378c7",
+        "targetUsername": "e2e-mxi6z1dk",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:14.264217+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "roles",
+        "targetId": "59bde6cc-1fe1-43af-af64-387a63c378c7",
+        "targetUsername": "e2e-mxi6z1dk",
+        "setsBefore": [
+          "factory-reader"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:12.246768+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "create",
+        "targetId": "59bde6cc-1fe1-43af-af64-387a63c378c7",
+        "targetUsername": "e2e-mxi6z1dk",
+        "setsBefore": [],
+        "setsAfter": [
+          "factory-reader"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:03.540422+00:00",
+        "operatorId": "0266644a-d8f1-47fb-afda-5d3870a01462",
+        "operatorUsername": "operator",
+        "action": "create",
+        "targetId": null,
+        "targetUsername": null,
+        "setsBefore": null,
+        "setsAfter": null,
+        "outcome": "refused",
+        "message": "Only an operator with the realm role Tenant-Admin can do this."
+      },
+      {
+        "at": "2026-12-10T23:32:02.413766+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "delete",
+        "targetId": "5ff0c0d6-a72a-43a5-8c8a-36b9c2f2a644",
+        "targetUsername": "e2e-mxi6yplj",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": null,
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:00.356352+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "reset_password",
+        "targetId": "5ff0c0d6-a72a-43a5-8c8a-36b9c2f2a644",
+        "targetUsername": "e2e-mxi6yplj",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:32:00.050634+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "enable",
+        "targetId": "5ff0c0d6-a72a-43a5-8c8a-36b9c2f2a644",
+        "targetUsername": "e2e-mxi6yplj",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:31:59.827809+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "disable",
+        "targetId": "5ff0c0d6-a72a-43a5-8c8a-36b9c2f2a644",
+        "targetUsername": "e2e-mxi6yplj",
+        "setsBefore": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:31:59.586725+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "roles",
+        "targetId": "5ff0c0d6-a72a-43a5-8c8a-36b9c2f2a644",
+        "targetUsername": "e2e-mxi6yplj",
+        "setsBefore": [
+          "factory-reader"
+        ],
+        "setsAfter": [
+          "factory-reader",
+          "kms-deployer"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:31:56.888868+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "create",
+        "targetId": "5ff0c0d6-a72a-43a5-8c8a-36b9c2f2a644",
+        "targetUsername": "e2e-mxi6yplj",
+        "setsBefore": [],
+        "setsAfter": [
+          "factory-reader"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:31:49.233673+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "delete",
+        "targetId": "596f0ed6-86db-43ca-9ee1-e7185a8784ff",
+        "targetUsername": "e2e-mxi6yj7c",
+        "setsBefore": [
+          "factory-reader"
+        ],
+        "setsAfter": null,
+        "outcome": "succeeded",
+        "message": null
+      },
+      {
+        "at": "2026-12-10T23:31:48.941515+00:00",
+        "operatorId": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "operatorUsername": "tenant-admin",
+        "action": "create",
+        "targetId": "596f0ed6-86db-43ca-9ee1-e7185a8784ff",
+        "targetUsername": "e2e-mxi6yj7c",
+        "setsBefore": [],
+        "setsAfter": [
+          "factory-reader"
+        ],
+        "outcome": "succeeded",
+        "message": null
+      }
+    ],
+    "detail": null
+  }
+}

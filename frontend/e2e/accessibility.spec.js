@@ -16,7 +16,7 @@
 
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { AREAS, E2E_SPEED, checkStatusUntil, escalate, expectStatus, presetControls, sendEscalation } from './helpers'
+import { AREAS, E2E_SPEED, checkStatusUntil, escalate, expectStatus, openSignedIn, presetControls, sendEscalation, setControls } from './helpers'
 
 const violations = async (page) => {
   const results = await new AxeBuilder({ page }).exclude('.dev-controls__toggle').analyze()
@@ -279,6 +279,70 @@ for (const theme of ['dark', 'light']) {
     for (const [name, controls, arrange] of DATASPACE_SYSTEM_STATES) {
       test(`${name} has no accessibility violations`, async ({ page }) => {
         await presetControls(page, { authEnabled: false, speed: E2E_SPEED, ...controls })
+        await arrange(page)
+        await expect(page.getByText(/^Loading/)).toHaveCount(0)
+        expect(await violations(page)).toEqual([])
+      })
+    }
+  })
+}
+
+/** The Users area and its dialogs, checked in both themes, signed in as the mock's tenant superuser. */
+const userRow = (page, username) => page.locator(`tr[data-user="${username}"]`)
+const USERS_STATES = [
+  ['users list with a partial role set', {}, async (page) => {
+    await expect(userRow(page, 'mary.smith')).toContainText('missing: Factory-Admin on fuseki')
+  }],
+  ['users not configured', { users: { notConfigured: true } }, async (page) => {
+    await expect(page.getByText(/^User management is not configured/)).toBeVisible()
+  }],
+  ['users new-user dialog with a required field named', {}, async (page) => {
+    await page.getByRole('button', { name: 'New user…' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Create user' }).click()
+    await expect(page.getByRole('dialog').getByText('The e-mail is required.')).toBeVisible()
+  }],
+  ['users temporary password dialog', {}, async (page) => {
+    await page.getByRole('button', { name: 'New user…' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel(/^Username/).fill('anna')
+    await dialog.getByLabel(/^First name/).fill('Anna')
+    await dialog.getByLabel(/^Last name/).fill('Berg')
+    await dialog.getByLabel(/^E-mail/).fill('anna@example.org')
+    await dialog.getByRole('checkbox', { name: /^Factory-Reader/ }).check()
+    await dialog.getByRole('button', { name: 'Create user' }).click()
+    await expect(page.getByRole('dialog', { name: 'User created' }).getByTestId('temporary-password')).toBeVisible()
+  }],
+  ['users role sets dialog with a refusal', {}, async (page) => {
+    await userRow(page, 'mary.smith').getByRole('button', { name: /^Roles…/ }).click()
+    await expect(page.getByRole('dialog').getByText(/held partially, missing/)).toBeVisible()
+    await setControls(page, { users: { providerDown: true } })
+    await page.getByRole('dialog').getByRole('button', { name: 'Save role sets' }).click()
+    await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible()
+  }],
+  ['users reset password dialog', {}, async (page) => {
+    await userRow(page, 'john.smith').getByRole('button', { name: /^Reset password…/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Reset the password of john.smith?' })).toBeVisible()
+  }],
+  ['users delete dialog', {}, async (page) => {
+    await userRow(page, 'john.smith').getByRole('button', { name: /^Delete…/ }).click()
+    await page.getByRole('dialog').getByLabel(/^Type the username/).fill('john')
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Delete' })).toBeDisabled()
+  }],
+  ['users record with an entry', {}, async (page) => {
+    await userRow(page, 'john.smith').getByRole('button', { name: /^Disable/ }).click()
+    await expect(page.getByRole('region', { name: 'Record of user management' }).getByText('Succeeded')).toBeVisible()
+  }],
+]
+
+for (const theme of ['dark', 'light']) {
+  test.describe(`${theme} theme: users`, () => {
+    test.use({ colorScheme: theme })
+
+    for (const [name, controls, arrange] of USERS_STATES) {
+      test(`${name} has no accessibility violations`, async ({ page }) => {
+        await presetControls(page, { authEnabled: true, newAlerts: false, liveUpdates: 'unavailable', ...controls })
+        await openSignedIn(page, '/users')
+        await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible()
         await arrange(page)
         await expect(page.getByText(/^Loading/)).toHaveCount(0)
         expect(await violations(page)).toEqual([])

@@ -1,0 +1,41 @@
+{
+  "note": "Recorded with scripts/record-users-fixtures.mjs; the temporary password is replaced by TEMPORARY-PASSWORD-PLACEHOLDER.",
+  "method": "POST",
+  "path": "/api/users",
+  "status": 201,
+  "body": {
+    "user": {
+      "id": "51dc5de4-1245-4727-902e-1dcc137bd756",
+      "username": "recorded-mxi6zi78",
+      "firstName": "Anna",
+      "lastName": "Berg",
+      "email": "recorded-mxi6zi78@example.org",
+      "enabled": true,
+      "passwordChangePending": true,
+      "tenantAdmin": false,
+      "roleSets": {
+        "factory-admin": {
+          "state": "none",
+          "missing": [
+            "Factory-Admin on scorpio",
+            "Factory-Admin on fuseki"
+          ],
+          "inherited": []
+        },
+        "factory-reader": {
+          "state": "held",
+          "missing": [],
+          "inherited": []
+        },
+        "kms-deployer": {
+          "state": "none",
+          "missing": [
+            "realm role kms-admin"
+          ],
+          "inherited": []
+        }
+      }
+    },
+    "temporaryPassword": "TEMPORARY-PASSWORD-PLACEHOLDER"
+  }
+}

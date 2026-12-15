@@ -239,6 +239,64 @@ def test_a_server_without_a_key_gets_a_placeholder():
     assert llm.openai_api_base == "http://ovms/v3"
 
 
+# User management (gh-196-tenant-user-management) ---------------------------------------------------------------------
+
+ADMIN_SECRET = "xana-user-admin-s3cret"
+
+
+def test_user_management_settings_have_defaults():
+    s = load_settings(_env_file=None)
+    assert (s.keycloak_user_admin_client_id, s.keycloak_user_admin_client_secret) == (None, None)
+    assert (s.tenant_admin_role, s.keycloak_fuseki_client_id) == ("Tenant-Admin", "fuseki")
+
+
+def test_user_management_client_id_without_its_secret_is_refused():
+    with pytest.raises(ConfigError) as error:
+        load_settings(_env_file=None, keycloak_url="https://k/auth", keycloak_user_admin_client_id="xana-user-admin")
+    assert "KEYCLOAK_USER_ADMIN_CLIENT_ID and KEYCLOAK_USER_ADMIN_CLIENT_SECRET must be set together" in str(
+        error.value
+    )
+
+
+def test_user_management_secret_without_its_id_is_refused():
+    with pytest.raises(ConfigError) as error:
+        load_settings(_env_file=None, keycloak_url="https://k/auth", keycloak_user_admin_client_secret=ADMIN_SECRET)
+    assert "must be set together" in str(error.value)
+    assert ADMIN_SECRET not in str(error.value)
+
+
+def test_user_management_client_needs_an_identity_provider():
+    with pytest.raises(ConfigError) as error:
+        load_settings(
+            _env_file=None,
+            keycloak_user_admin_client_id="xana-user-admin",
+            keycloak_user_admin_client_secret=ADMIN_SECRET,
+        )
+    assert "KEYCLOAK_URL is required when KEYCLOAK_USER_ADMIN_CLIENT_ID is set" in str(error.value)
+    assert ADMIN_SECRET not in str(error.value)
+
+
+def test_user_management_secret_is_never_printed_and_is_redacted(monkeypatch):
+    monkeypatch.setenv("KEYCLOAK_URL", "https://k/auth")
+    monkeypatch.setenv("KEYCLOAK_OPERATOR_CLIENT_SECRET", OPERATOR_SECRET)
+    monkeypatch.setenv("PUBLIC_URL", "https://xana.example.org")
+    monkeypatch.setenv("KEYCLOAK_USER_ADMIN_CLIENT_ID", "xana-user-admin")
+    monkeypatch.setenv("KEYCLOAK_USER_ADMIN_CLIENT_SECRET", ADMIN_SECRET)
+    monkeypatch.setenv("TENANT_ADMIN_ROLE", "Factory-Superuser")
+    monkeypatch.setenv("KEYCLOAK_FUSEKI_CLIENT_ID", "kb")
+    s = load_settings(_env_file=None)
+    assert s.keycloak_user_admin_client_secret.get_secret_value() == ADMIN_SECRET
+    assert (s.tenant_admin_role, s.keycloak_fuseki_client_id) == ("Factory-Superuser", "kb")
+    assert ADMIN_SECRET not in repr(s) and ADMIN_SECRET not in str(s)
+    assert ADMIN_SECRET not in s.redactor()(f"secret={ADMIN_SECRET}")
+
+
+@pytest.mark.parametrize("name", ["tenant_admin_role", "keycloak_fuseki_client_id"])
+def test_user_management_names_must_not_be_empty(name):
+    with pytest.raises(ConfigError, match=name.upper()):
+        load_settings(_env_file=None, **{name: ""})
+
+
 # Sign-in on the identity provider's page (gh-36-operator-sessions, decision 9) ---------------------------------------
 
 OPERATOR_SECRET = "xana-operator-s3cret"

@@ -193,7 +193,7 @@ jobs:
         run: npm run test:e2e:backend
 
       # The same backend with sign-in on: these tests skip themselves in the run above.
-      - name: Sign-in and sessions against the real Keycloak
+      - name: Sign-in, sessions and user management against the real Keycloak
         working-directory: frontend
         env:
           KEYCLOAK_URL: http://keycloak:8080
@@ -201,6 +201,8 @@ jobs:
           PUBLIC_URL: http://127.0.0.1:5175
           KEYCLOAK_SERVICE_CLIENT_ID: xana-events
           KEYCLOAK_SERVICE_CLIENT_SECRET: local-development-only-secret
+          KEYCLOAK_USER_ADMIN_CLIENT_ID: xana-user-admin
+          KEYCLOAK_USER_ADMIN_CLIENT_SECRET: local-development-only-user-admin-secret
           XANA_BACKEND_URL: http://127.0.0.1:8000
           XANA_E2E_SIGNIN: "1"
           XANA_E2E_BROKER_URL: http://127.0.0.1:9090
@@ -208,7 +210,8 @@ jobs:
         run: |
           docker compose -f ../backend/compose.yaml up -d --no-deps backend
           timeout 120 sh -c 'until curl -sf http://127.0.0.1:8000/healthz > /dev/null; do sleep 2; done'
-          npm run test:e2e:backend -- signin.spec.js sessions.spec.js
+          # One after the other: a test of the sessions restarts the backend.
+          npm run test:e2e:backend -- signin.spec.js sessions.spec.js users.spec.js --workers=1
 
       - name: Local environment logs
         if: failure()

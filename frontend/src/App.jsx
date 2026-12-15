@@ -28,6 +28,7 @@ import DataExplorer from './features/explorer/DataExplorer'
 import IncidentHistory from './features/history/IncidentHistory'
 import ActiveIncidents from './features/incidents/ActiveIncidents'
 import System from './features/system/System'
+import Users from './features/users/Users'
 import { ToastProvider } from './ui/components'
 import { ThemeProvider } from './ui/theme'
 import './ui/tokens.css'
@@ -53,6 +54,7 @@ function AreaContent() {
   if (area === 'dataspace') return <Dataspace />
   if (area === 'flink') return <Flink />
   if (area === 'system') return <System />
+  if (area === 'users') return <Users />
   return <NotFound />
 }
 

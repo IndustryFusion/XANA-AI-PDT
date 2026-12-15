@@ -111,3 +111,11 @@ metadata:
 stringData:
   CLIENT_ID: xana
   CLIENT_SECRET: local-test-client-secret
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: keycloak-client-secret-xana-user-admin
+stringData:
+  CLIENT_ID: xana-user-admin
+  CLIENT_SECRET: local-test-user-admin-secret

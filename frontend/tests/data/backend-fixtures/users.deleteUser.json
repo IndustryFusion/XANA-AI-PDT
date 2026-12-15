@@ -1,0 +1,6 @@
+{
+  "method": "DELETE",
+  "path": "/api/users/51dc5de4-1245-4727-902e-1dcc137bd756",
+  "status": 204,
+  "body": null
+}

@@ -112,6 +112,15 @@ const ARGS = {
   'entities.getAttributeStatus': () => ['urn:m'],
   'entities.listTypesAt': () => ['2026-01-01T00:00:00Z'],
   'entities.queryEntitiesAt': () => ['2026-01-01T00:00:00Z', { type: 'Machine' }],
+  // Recorded with scripts/record-users-fixtures.mjs, as the local realm's tenant superuser.
+  'users.listUsers': () => [{ first: 0, max: 25 }],
+  'users.createUser': () => [{ username: 'anna', firstName: 'Anna', lastName: 'Berg', email: 'anna@example.org', roleSets: ['factory-reader'] }],
+  'users.setUserRoles': (f) => [f.path.split('/')[3], ['factory-admin', 'kms-deployer']],
+  'users.disableUser': (f) => [f.path.split('/')[3]],
+  'users.enableUser': (f) => [f.path.split('/')[3]],
+  'users.resetUserPassword': (f) => [f.path.split('/')[3]],
+  'users.deleteUser': (f) => [f.path.split('/')[3], { confirm: 'anna' }],
+  'users.listUserActions': () => [],
 }
 
 /** Answers every request with the recorded response; records the request method. */
@@ -154,6 +163,39 @@ describe('backend source matches the documented shapes (recorded backend)', () =
     })
   })
 
+  test('users.listUsers: not configured says why and lists nothing', async () => {
+    const fixture = fixtures['users.listUsers.notConfigured']
+    replay(fixture)
+    const answer = await bindArea('users', backend.users).listUsers()
+    expect(checkShape(answer, SHAPES.users.listUsers)).toEqual([])
+    expect(answer).toMatchObject({ configured: false, reason: fixture.body.reason, users: [] })
+    expect(answer.roleSets.map((s) => s.id)).toEqual(['factory-admin', 'factory-reader', 'kms-deployer'])
+  })
+
+  test('users.listUsers: a partial role set names the missing roles', async () => {
+    replay(fixtures['users.listUsers'])
+    const { users } = await bindArea('users', backend.users).listUsers()
+    // The local realm's operator holds Factory-Admin on scorpio only.
+    expect(users.find((u) => u.username === 'operator').roleSets[0]).toEqual({ set: 'factory-admin', status: 'partial', missing: ['Factory-Admin on fuseki'], inherited: [] })
+    expect(users.find((u) => u.username === 'tenant-admin')).toMatchObject({ tenantAdmin: true })
+  })
+
+  test('users: a recorded temporary password is a placeholder, never a real one', () => {
+    for (const key of ['users.createUser', 'users.resetUserPassword']) {
+      expect(fixtures[key].body.temporaryPassword, key).toBe('TEMPORARY-PASSWORD-PLACEHOLDER')
+      expect(fixtures[key].note, key).toMatch(/placeholder/i)
+    }
+  })
+
+  test('users: creating and resetting answer the user, the temporary password and, for a reset, the notice only', async () => {
+    for (const [key, op] of [['users.createUser', 'createUser'], ['users.resetUserPassword', 'resetUserPassword']]) {
+      const fixture = fixtures[key]
+      replay(fixture)
+      const answer = await bindArea('users', backend.users)[op](...ARGS[key](fixture))
+      expect(Object.keys(answer).sort(), key).toEqual(op === 'createUser' ? ['temporaryPassword', 'user'] : ['notice', 'temporaryPassword', 'user'])
+    }
+  })
+
   test('session.signIn: a navigation to the backend\'s sign-in with the screen to return to, without a request', async () => {
     const methods = replay(fixtures['session.getSession'])
     const answer = await bindArea('session', backend.session).signIn({ returnTo: '/explorer?type=Machine#a' })
@@ -166,6 +208,16 @@ describe('backend source matches the documented shapes (recorded backend)', () =
     replay(fixtures['session.signOut'])
     const { endSessionUrl } = await bindArea('session', backend.session).signOut()
     expect(new URL(endSessionUrl).searchParams.get('id_token_hint')).toBe('ID-TOKEN-PLACEHOLDER')
+  })
+
+  test('users: role sets, disable and enable answer the changed user', async () => {
+    for (const [key, op] of [['users.setUserRoles', 'setUserRoles'], ['users.disableUser', 'disableUser'], ['users.enableUser', 'enableUser']]) {
+      const fixture = fixtures[key]
+      replay(fixture)
+      const { user, notice } = await bindArea('users', backend.users)[op](...ARGS[key](fixture))
+      expect(notice, key).toBeNull()
+      expect(user, key).toMatchObject({ id: fixture.body.user.id, username: fixture.body.user.username, enabled: fixture.body.user.enabled })
+    }
   })
 
   test('a recorded run carries steps of every analysis node and the state data the run view reads', async () => {

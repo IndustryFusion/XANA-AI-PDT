@@ -22,13 +22,14 @@ import { ThemeSelect } from '../ui/theme'
 import { Brand } from './Brand'
 import { lastPath } from './lastPath'
 import ExplorerLink from './ExplorerLink'
-import { Link, NAV_ITEMS, paths, useRoute } from './router'
+import { Link, navItems, paths, useRoute } from './router'
 import { useSession } from './session'
 
 export const CONNECTION_POLL_MS = 30_000
 
 export default function Header() {
   const { area } = useRoute()
+  const items = navItems(useSession() ?? {})
   return (
     <header className="app-header">
       <Link to={paths.dashboard()} className="app-header__brand">
@@ -36,7 +37,7 @@ export default function Header() {
       </Link>
       <nav className="app-nav" aria-label="Main">
         <ul>
-          {NAV_ITEMS.map((item) => (
+          {items.map((item) => (
             <li key={item.area}>
               {item.area === 'explorer' ? (
                 <ExplorerLink to={lastPath(item.area, item.path)} kind="return" className="app-nav__link" aria-current={area === item.area ? 'page' : undefined}>

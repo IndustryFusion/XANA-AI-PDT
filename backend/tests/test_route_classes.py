@@ -148,6 +148,15 @@ TABLE: dict[tuple[str, str], str] = {
     ("POST", "/api/kms/packages"): "kms",
     ("DELETE", "/api/kms/packages/{digest}"): "kms",
     ("POST", "/api/kms/actions"): "kms",
+    # The Users area, reads included: only for a tenant superuser (gh-196-tenant-user-management, decision 6).
+    ("GET", "/api/users"): "superuser",
+    ("GET", "/api/users/actions"): "superuser",
+    ("POST", "/api/users"): "superuser",
+    ("PUT", "/api/users/{user_id}/roles"): "superuser",
+    ("POST", "/api/users/{user_id}/disable"): "superuser",
+    ("POST", "/api/users/{user_id}/enable"): "superuser",
+    ("POST", "/api/users/{user_id}/reset-password"): "superuser",
+    ("DELETE", "/api/users/{user_id}"): "superuser",
 }
 # Outside the table, with their own checks.
 OWN_CHECKS = {"/healthz", "/events/ngsi", "/events/alert", "/internal/kms/packages/{digest}/prepared"}
@@ -155,6 +164,8 @@ OWN_CHECKS |= {"/internal/kms/packages/{digest}"}
 SAFE_CLASSES = {"open", "session", "read"}
 # The one GET whose class is not open, session or read: reading the KMS area records an ended Job's outcome.
 GET_EXCEPTIONS = {("GET", "/api/kms"): "kms_read", ("GET", "/api/kms/actions/{job}"): "kms_read"}
+# The Users area's reads change nothing, but show the realm's users to a tenant superuser only.
+GET_EXCEPTIONS |= {("GET", "/api/users"): "superuser", ("GET", "/api/users/actions"): "superuser"}
 
 
 class Served:
@@ -236,7 +247,7 @@ def test_routes_outside_api_keep_their_own_checks_and_have_no_class():
             assert classes_of(route.dependant) == []
 
 
-def test_every_get_and_head_route_is_open_session_or_read_but_the_named_kms_reads():
+def test_every_get_and_head_route_is_open_session_or_read_but_the_named_ones():
     for method, path, route in UNDER_API:
         if method in ("GET", "HEAD"):
             kind = classes_of(route.dependant)[0]
@@ -282,13 +293,21 @@ def _spy(route, answer=None):
 
 
 # Who lacks each class's role: a reader may not write, administer or deploy; an account without roles may not read.
-LACKING = {"read": "nobody", "write": "reader", "admin": "reader", "kms": "reader", "kms_read": "nobody"}
+LACKING = {
+    "read": "nobody",
+    "write": "reader",
+    "admin": "reader",
+    "kms": "reader",
+    "kms_read": "nobody",
+    "superuser": "admin",
+}
 NAMED = {
     "read": "Factory-Admin or Factory-Reader on client scorpio",
     "write": "Factory-Admin on client scorpio",
     "admin": "Factory-Admin on client scorpio",
     "kms": "kms-admin or Factory-Admin",
     "kms_read": "kms-admin",
+    "superuser": "the realm role Tenant-Admin",
 }
 
 

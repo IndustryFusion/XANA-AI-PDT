@@ -820,3 +820,48 @@ async def test_the_data_rights_of_the_signed_in_operator():
         "write_role": "Factory-Admin on client scorpio",
     }
     await s.close()
+
+
+# The right to manage users (tenant-user-management) --------------------------------------------------------------
+
+
+async def test_a_tenant_superuser_may_manage_users():
+    s = session(Provider(realm_access={"roles": ["Tenant-Admin"]}), keycloak_client_id="scorpio")
+    op = await sign_in(s, "op")
+    status, may = op.status(), op.may_manage_users()
+    await s.close()
+    assert may is True
+    assert (status["may_manage_users"], status["manage_users_role"]) == (True, "realm role Tenant-Admin")
+
+
+async def test_the_role_on_a_client_does_not_count():
+    claims = {"resource_access": {"scorpio": {"roles": ["Tenant-Admin", "Factory-Admin"]}}}
+    s = session(Provider(**claims), keycloak_client_id="scorpio")
+    op = await sign_in(s, "op")
+    status, may = op.status(), op.may_manage_users()
+    await s.close()
+    assert may is False and status["may_manage_users"] is False
+
+
+async def test_the_superuser_role_gives_no_data_rights():
+    s = session(Provider(realm_access={"roles": ["Tenant-Admin"]}), keycloak_client_id="scorpio")
+    status = (await sign_in(s, "op")).status()
+    await s.close()
+    assert status["may_manage_users"] is True
+    assert (status["may_read_data"], status["may_write_data"]) == (False, False)
+
+
+async def test_the_configured_superuser_role_is_used():
+    s = session(Provider(realm_access={"roles": ["Tenant-Admin"]}), tenant_admin_role="Factory-Superuser")
+    status = (await sign_in(s, "op")).status()
+    await s.close()
+    assert (status["may_manage_users"], status["manage_users_role"]) == (False, "realm role Factory-Superuser")
+
+
+async def test_without_a_signed_in_operator_nobody_may_manage_users():
+    s = session(Provider(realm_access={"roles": ["Tenant-Admin"]}))
+    assert (s.status()["may_manage_users"], s.status()["manage_users_role"]) == (False, "realm role Tenant-Admin")
+    op = await sign_in(s, "op")
+    await s.logout(op)
+    assert op.may_manage_users() is False and op.status()["may_manage_users"] is False
+    await s.close()

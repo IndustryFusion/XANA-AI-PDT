@@ -19,6 +19,7 @@ import App from '../src/App'
 import { store } from '../src/data/sources/mock'
 import { writeControls } from '../src/data/sources/mock/controls'
 import { resetKms } from '../src/data/sources/mock/kmsArea'
+import { resetUsers } from '../src/data/sources/mock/usersArea'
 import { urn } from '../src/data/sources/mock/catalog'
 import { createRunRecord, simulate } from '../src/data/sources/mock/runCore'
 import { RouterProvider } from '../src/app/router'
@@ -27,6 +28,7 @@ import { RouterProvider } from '../src/app/router'
 export function resetMock({ path = '/', controls } = {}) {
   store.reset()
   resetKms()
+  resetUsers()
   if (controls) writeControls(controls)
   window.history.replaceState(null, '', path)
 }

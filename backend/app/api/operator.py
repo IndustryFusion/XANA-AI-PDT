@@ -74,7 +74,10 @@ WRITE_CLASS = "write"
 ADMIN_CLASS = "admin"
 KMS_CLASS = "kms"
 KMS_READ_CLASS = "kms_read"
-CLASSES = (OPEN_CLASS, SESSION_CLASS, READ_CLASS, WRITE_CLASS, ADMIN_CLASS, KMS_CLASS, KMS_READ_CLASS)
+SUPERUSER_CLASS = "superuser"
+CLASSES = (
+    OPEN_CLASS, SESSION_CLASS, READ_CLASS, WRITE_CLASS, ADMIN_CLASS, KMS_CLASS, KMS_READ_CLASS, SUPERUSER_CLASS,
+)  # fmt: skip
 
 
 def _sessions(connection: HTTPConnection) -> KeycloakSession | None:
@@ -179,6 +182,10 @@ def _may(kind: str, operator: OperatorSession, connection: HTTPConnection) -> tu
         client = getattr(_sessions(connection), "client_id", "scorpio")
         # On the platform's client only, as the allowed contexts always were.
         return ADMIN_ROLE in operator.client_roles(), f"{ADMIN_ROLE} on client {client}"
+    if kind == SUPERUSER_CLASS:
+        # The realm role only: a client role of that name is another role.
+        role = connection.app.state.settings.tenant_admin_role
+        return role in operator.realm_roles(), f"the realm role {role}"
     needed = _needed(kind, connection)
     if needed is None:
         return True, ""
@@ -226,6 +233,7 @@ WRITE = _class(WRITE_CLASS)
 ADMIN = _class(ADMIN_CLASS)
 KMS = _class(KMS_CLASS)
 KMS_READ = _class(KMS_READ_CLASS)
+SUPERUSER = _class(SUPERUSER_CLASS)
 
 
 def _requesting_operator() -> OperatorSession | None:

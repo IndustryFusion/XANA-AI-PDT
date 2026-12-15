@@ -33,6 +33,7 @@ export const ROUTES = [
   { area: 'dataspace', pattern: '/dataspace' },
   { area: 'flink', pattern: '/flink' },
   { area: 'system', pattern: '/system' },
+  { area: 'users', pattern: '/users' },
   { area: 'signin', pattern: '/signin' },
 ]
 
@@ -46,7 +47,15 @@ export const NAV_ITEMS = [
   { area: 'dataspace', label: 'Dataspace', path: '/dataspace' },
   { area: 'flink', label: 'Flink', path: '/flink' },
   { area: 'system', label: 'System', path: '/system' },
+  // Only for an operator the session status names a tenant superuser (see `navItems`).
+  { area: 'users', label: 'Users', path: '/users', onlyFor: 'manageUsers' },
 ]
+
+/** The navigation entries for this session: Users only for a tenant superuser, never with sign-in off. */
+export function navItems({ session, authEnabled } = {}) {
+  const mayManageUsers = Boolean(authEnabled && session?.valid && session?.mayManageUsers)
+  return NAV_ITEMS.filter((item) => item.onlyFor !== 'manageUsers' || mayManageUsers)
+}
 
 const enc = encodeURIComponent
 
@@ -68,6 +77,7 @@ export const paths = {
   dataspace: () => '/dataspace',
   flink: () => '/flink',
   system: () => '/system',
+  users: () => '/users',
 }
 
 /** Matches a pathname against the route table: `{ area, params }` or null. */

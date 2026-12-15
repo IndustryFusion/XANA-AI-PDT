@@ -362,6 +362,7 @@ describe('without the mock', () => {
       system: ['getHealth', 'getServiceSettings', 'saveServiceSettings', 'listAllowedContexts', 'checkContext', 'allowContext', 'removeAllowedContext'],
       streaming: ['getFlinkOverview', 'getJobBackpressure', 'getKafkaLag'],
       kms: ['getKmsState', 'uploadPackage', 'removePackage', 'startAction', 'getAction'],
+      users: ['listUsers', 'createUser', 'setUserRoles', 'disableUser', 'enableUser', 'resetUserPassword', 'deleteUser', 'listUserActions'],
     })
     expect(backend.info.signInHint).toBeUndefined()
     expect(backend.session.signIn).not.toBe(mock.session.signIn)

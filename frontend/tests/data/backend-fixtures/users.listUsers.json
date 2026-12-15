@@ -1,0 +1,230 @@
+{
+  "method": "GET",
+  "path": "/api/users?first=0&max=25",
+  "status": 200,
+  "body": {
+    "configured": true,
+    "reason": null,
+    "roleSets": [
+      {
+        "id": "factory-admin",
+        "name": "Factory-Admin",
+        "roles": [
+          {
+            "client": "scorpio",
+            "role": "Factory-Admin",
+            "label": "Factory-Admin on scorpio"
+          },
+          {
+            "client": "fuseki",
+            "role": "Factory-Admin",
+            "label": "Factory-Admin on fuseki"
+          }
+        ]
+      },
+      {
+        "id": "factory-reader",
+        "name": "Factory-Reader",
+        "roles": [
+          {
+            "client": "scorpio",
+            "role": "Factory-Reader",
+            "label": "Factory-Reader on scorpio"
+          },
+          {
+            "client": "fuseki",
+            "role": "Factory-Reader",
+            "label": "Factory-Reader on fuseki"
+          }
+        ]
+      },
+      {
+        "id": "kms-deployer",
+        "name": "KMS deployer",
+        "roles": [
+          {
+            "client": null,
+            "role": "kms-admin",
+            "label": "realm role kms-admin"
+          }
+        ]
+      }
+    ],
+    "users": [
+      {
+        "id": "0266644a-d8f1-47fb-afda-5d3870a01462",
+        "username": "operator",
+        "firstName": "Sample",
+        "lastName": "Operator",
+        "email": "operator@example.org",
+        "enabled": true,
+        "passwordChangePending": false,
+        "tenantAdmin": false,
+        "roleSets": {
+          "factory-admin": {
+            "state": "partial",
+            "missing": [
+              "Factory-Admin on fuseki"
+            ],
+            "inherited": []
+          },
+          "factory-reader": {
+            "state": "none",
+            "missing": [
+              "Factory-Reader on scorpio",
+              "Factory-Reader on fuseki"
+            ],
+            "inherited": []
+          },
+          "kms-deployer": {
+            "state": "none",
+            "missing": [
+              "realm role kms-admin"
+            ],
+            "inherited": []
+          }
+        }
+      },
+      {
+        "id": "818d416a-3c68-418d-b470-9819c5522b4d",
+        "username": "reader",
+        "firstName": "Sample",
+        "lastName": "Reader",
+        "email": "reader@example.org",
+        "enabled": true,
+        "passwordChangePending": false,
+        "tenantAdmin": false,
+        "roleSets": {
+          "factory-admin": {
+            "state": "none",
+            "missing": [
+              "Factory-Admin on scorpio",
+              "Factory-Admin on fuseki"
+            ],
+            "inherited": []
+          },
+          "factory-reader": {
+            "state": "partial",
+            "missing": [
+              "Factory-Reader on fuseki"
+            ],
+            "inherited": []
+          },
+          "kms-deployer": {
+            "state": "none",
+            "missing": [
+              "realm role kms-admin"
+            ],
+            "inherited": []
+          }
+        }
+      },
+      {
+        "id": "51dc5de4-1245-4727-902e-1dcc137bd756",
+        "username": "recorded-mxi6zi78",
+        "firstName": "Anna",
+        "lastName": "Berg",
+        "email": "recorded-mxi6zi78@example.org",
+        "enabled": true,
+        "passwordChangePending": true,
+        "tenantAdmin": false,
+        "roleSets": {
+          "factory-admin": {
+            "state": "none",
+            "missing": [
+              "Factory-Admin on scorpio",
+              "Factory-Admin on fuseki"
+            ],
+            "inherited": []
+          },
+          "factory-reader": {
+            "state": "held",
+            "missing": [],
+            "inherited": []
+          },
+          "kms-deployer": {
+            "state": "none",
+            "missing": [
+              "realm role kms-admin"
+            ],
+            "inherited": []
+          }
+        }
+      },
+      {
+        "id": "739346c1-6c31-4166-b844-7deeb8e98612",
+        "username": "tenant-admin",
+        "firstName": "Sample",
+        "lastName": "Tenant Admin",
+        "email": "tenant-admin@example.org",
+        "enabled": true,
+        "passwordChangePending": false,
+        "tenantAdmin": true,
+        "roleSets": {
+          "factory-admin": {
+            "state": "none",
+            "missing": [
+              "Factory-Admin on scorpio",
+              "Factory-Admin on fuseki"
+            ],
+            "inherited": []
+          },
+          "factory-reader": {
+            "state": "none",
+            "missing": [
+              "Factory-Reader on scorpio",
+              "Factory-Reader on fuseki"
+            ],
+            "inherited": []
+          },
+          "kms-deployer": {
+            "state": "none",
+            "missing": [
+              "realm role kms-admin"
+            ],
+            "inherited": []
+          }
+        }
+      },
+      {
+        "id": "a4a08d1f-4878-42ec-be58-d6cc07ae5377",
+        "username": "visitor",
+        "firstName": "Sample",
+        "lastName": "Visitor",
+        "email": "visitor@example.org",
+        "enabled": true,
+        "passwordChangePending": false,
+        "tenantAdmin": false,
+        "roleSets": {
+          "factory-admin": {
+            "state": "none",
+            "missing": [
+              "Factory-Admin on scorpio",
+              "Factory-Admin on fuseki"
+            ],
+            "inherited": []
+          },
+          "factory-reader": {
+            "state": "none",
+            "missing": [
+              "Factory-Reader on scorpio",
+              "Factory-Reader on fuseki"
+            ],
+            "inherited": []
+          },
+          "kms-deployer": {
+            "state": "none",
+            "missing": [
+              "realm role kms-admin"
+            ],
+            "inherited": []
+          }
+        }
+      }
+    ],
+    "first": 0,
+    "max": 25,
+    "total": 5,
+    "more": false
+  }
+}

@@ -203,6 +203,9 @@ Every key is in `environment/default.yaml`, in its section. Each setting becomes
 | `allowHttp` | `KEYCLOAK_ALLOW_HTTP` | `false`: with `keycloakUrl` set, the render stops for an http `publicUrl` (given, or derived without `ingressTlsSecret`), `keycloakUrl` or `keycloakPublicUrl`. `true` allows them, for a local cluster whose network is trusted, and passes `KEYCLOAK_ALLOW_HTTP=true` when a Keycloak address is http |
 | `factoryId` | `FACTORY_ID` | |
 | `keycloakServiceClientId` | `KEYCLOAK_SERVICE_CLIENT_ID` | `xana` when `keycloakUrl` is set and `KEYCLOAK_SERVICE_CLIENT_SECRET` is found |
+| `keycloakUserAdminClientId` | `KEYCLOAK_USER_ADMIN_CLIENT_ID` | empty: user management off; passed only with `keycloakUrl` set. On the platform: `xana-user-admin` |
+| `tenantAdminRole` | `TENANT_ADMIN_ROLE` | `Tenant-Admin`, a realm role |
+| `keycloakFusekiClientId` | `KEYCLOAK_FUSEKI_CLIENT_ID` | `fuseki` |
 | `sessionIdleTimeoutS` | `SESSION_IDLE_TIMEOUT_S` | `28800` (8 hours), positive, not above `sessionMaxLifespanS` |
 | `sessionMaxLifespanS` | `SESSION_MAX_LIFESPAN_S` | `86400` (24 hours), positive |
 | `ngsiUrl` | `NGSI_URL` | `http://scorpio-all-in-one-runner.iff.svc.cluster.local:9090` |
@@ -336,6 +339,15 @@ A session ends after `sessionIdleTimeoutS` without activity (default 8 hours) an
 
 Machine events and live updates use only the service client under sign-in, never an operator's token. The platform creates one, the confidential client `xana` (DigitalTwin, `keycloak-xana-user-management`), whose secret is in Secret `keycloak-client-secret-xana` (key `CLIENT_SECRET`) in `platformNamespace`. The default environment reads it there when deploying, and with `keycloakUrl` set and `keycloakServiceClientId` empty, the backend gets `KEYCLOAK_SERVICE_CLIENT_ID=xana`. When the Secret isn't found, the deploy goes on without a service client, and `NOTES` says that machine events and live updates are off until the platform has the client. Another client, with `keycloakServiceClientId` and `KEYCLOAK_SERVICE_CLIENT_SECRET` from the shell or the environment file, wins. `helmfile template` without a cluster renders with no service client set. With sign-in off a service client is of no use, and a secret found is left out.
 
+**User management.** With `keycloakUserAdminClientId: xana-user-admin`, a tenant superuser manages the realm's users in XANA's *Users* area. The platform creates the client, whose service account holds only `realm-management` `manage-users`, its Secret `keycloak-client-secret-xana-user-admin` and the realm roles `Tenant-Admin` and `kms-admin` (IndustryFusion/DigitalTwin#1415); the default environment reads the secret when deploying. Without the client the area says that user management is not configured.
+
+- *The first tenant superuser* is the platform's user `tenant-admin`. Its one-time password is in the Secret `credential-iff-tenant-admin` in `platformNamespace`; the platform's `helm/README.md` says how to read it, and how to get a new one. XANA never assigns it; another superuser is made in Keycloak's admin console (*Users* → the user → *Role mapping* → *Assign role* → realm role `Tenant-Admin`). The role gives no right on the data: a superuser who also works with the data needs *Factory-Admin* as well.
+- *In XANA* the superuser chooses *New user…* or *Roles…* and gives the role sets: **Factory-Admin** is the client role `Factory-Admin` on `scorpio` and on `fuseki` (`keycloakFusekiClientId`), **Factory-Reader** is `Factory-Reader` on both, **KMS deployer** is the realm role `kms-admin` (`kmsDeploy.adminRole`). Nothing else is assigned.
+- *By hand in Keycloak*, the same: *Users* → the user → *Role mapping* → *Assign role*, the client roles of both clients for Factory-Admin or Factory-Reader, the realm role `kms-admin` for KMS deployer.
+- *The first password:* XANA shows a new user's temporary password once. The user signs in with it on Keycloak's sign-in page, which asks for a new password at this first sign-in, and then lands in XANA.
+- *Rotating the secret:* set a new value for the client `xana-user-admin` as the platform's `helm/README.md` describes, not with *Regenerate*, which Keycloak 25 writes into its admin events in clear; write it into the Secret `keycloak-client-secret-xana-user-admin` (key `CLIENT_SECRET`) in `platformNamespace`, and deploy XANA again (`helmfile -e … apply`), which reads it. Meanwhile, once the token it holds runs out (at most the realm's token lifetime), user management answers that its client may not do this; nothing else stops.
+- The installer's realm user also holds `manage-users` and can do everything in Keycloak's console, past XANA's checks; it is trusted. XANA lists it, and any other holder of a `realm-management` role, also through a group, without controls and changes none of them. See [User management](../backend/README.md#user-management).
+
 The context broker's check, in the System screen and `/api/diagnostics`, asks its health endpoint `/q/health/ready` without a token, so it says only whether the broker is up; the MQTT broker's check is whether it can be reached. What the operator who looks may do is listed apart, under *Your access*, checked with their own token, and never makes the platform degraded: an operator without `Factory-Admin` or `Factory-Reader` on client `scorpio` gets no read access, and without `Factory-Admin` no write access, and the broker isn't asked for them. An operator with a read role is checked with their token at `…/ngsi-ld/v1/types`; when the broker refuses it, the access entry shows the status, the address, whether a token was sent, and the start of the broker's answer (its `title` and `detail`, or its first 300 characters), with secrets masked. The usual causes, in order: `keycloakUrl` isn't the issuer the broker checks, which is Keycloak's external address; the user has no role on client `scorpio`; `ngsiTenant` names a tenant that doesn't exist. A dataspace without `gatewayUrl`, a client or a participant credential, and IFRIC without `ifricUrl`, are *not configured*: neutral, and not part of the overall health.
 
 The Data Explorer reads history from `pgrestUrl`. Set `ngsiContextUrl` if operators or the agent's lookups use short names on data with full IRIs.
@@ -382,6 +394,7 @@ The backend's secrets go into a Secret the chart creates, never a ConfigMap. Eac
 | `alertaApiKey` | `ALERTA_API_KEY` | for the alerts screen |
 | `eventWebhookSecret` | `EVENT_WEBHOOK_SECRET` | with `callbackBaseUrl`, which is filled in |
 | `keycloakServiceClientSecret` | `KEYCLOAK_SERVICE_CLIENT_SECRET` | with `keycloakServiceClientId` |
+| `keycloakUserAdminClientSecret` | `KEYCLOAK_USER_ADMIN_CLIENT_SECRET` | with `keycloakUserAdminClientId`; left out without it or without `keycloakUrl` |
 | `keycloakOperatorClientSecret` | `KEYCLOAK_OPERATOR_CLIENT_SECRET` | with `keycloakUrl`; left out without it |
 | `settingsEncryptionKey` | `SETTINGS_ENCRYPTION_KEY` | with `gatewayUrl` |
 | `gatewayClientSecret` | `GATEWAY_CLIENT_SECRET` | never; else the operator enters it |
@@ -411,6 +424,7 @@ A `namespace` is `$namespace` (XANA's own, the release's namespace, `xana-pdt`),
 | `xana-pdt-credentials` | XANA's own | `$namespace` (`xana-pdt`) | `EVENT_WEBHOOK_SECRET`, `SETTINGS_ENCRYPTION_KEY`, `GATEWAY_CLIENT_SECRET`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, by variable name |
 | `alerta` | the platform's | `$platformNamespace` (`iff`) | `ALERTA_API_KEY` (key `alerta-admin-key`) |
 | `keycloak-client-secret-xana` | the platform's | `$platformNamespace` | `KEYCLOAK_SERVICE_CLIENT_SECRET` (key `CLIENT_SECRET`), of the platform's client `xana`; found, with `keycloakUrl` set and no `keycloakServiceClientId`, the ID is `xana` |
+| `keycloak-client-secret-xana-user-admin` | the platform's | `$platformNamespace` | `KEYCLOAK_USER_ADMIN_CLIENT_SECRET` (key `CLIENT_SECRET`), of the platform's user management client `xana-user-admin`; read only with `keycloakUserAdminClientId` and `keycloakUrl` set |
 | `keycloak-client-secret-xana-operator` | the platform's | `$platformNamespace` | `KEYCLOAK_OPERATOR_CLIENT_SECRET` (key `CLIENT_SECRET`), of the platform's operator client `xana-operator`; read only with `keycloakUrl` set |
 | `ngb.acid-cluster.credentials` (`databaseCredentialsSecret`) | the platform's | `databaseCredentialsNamespace`, default `$platformNamespace` | `DATABASE_USERNAME`, `DATABASE_PASSWORD`; `$namespace` reads a copy kept in `xana-pdt` |
 
@@ -437,6 +451,7 @@ The checks the backend makes when it starts are made by the chart when deploying
 - `gatewayUrl` needs `SETTINGS_ENCRYPTION_KEY`, which has to be a Fernet key (the message gives the command), and `gatewayKeycloakUrl`;
 - `callbackBaseUrl` needs `EVENT_WEBHOOK_SECRET` (`openssl rand -hex 32`; or empty `callbackBaseUrl` for no machine events);
 - `keycloakServiceClientId` and `KEYCLOAK_SERVICE_CLIENT_SECRET` go together (a secret alone, with `keycloakUrl`, takes the ID `xana`), and the ID needs `keycloakUrl`;
+- `keycloakUserAdminClientId` and `KEYCLOAK_USER_ADMIN_CLIENT_SECRET` go together: the ID without a secret given or found stops the render;
 - `keycloakUrl` needs `KEYCLOAK_OPERATOR_CLIENT_SECRET`, given or found, and `publicUrl` or an `ingressHost`; `publicUrl` and `keycloakPublicUrl` are http or https addresses without a query; with it, `publicUrl` (given or derived), `keycloakUrl` and `keycloakPublicUrl` are https unless `allowHttp` is true;
 - the two Langfuse keys go together, and `LANGFUSE_HOST` and `LANGFUSE_BASE_URL` must name the same address;
 - `llmProvider: anthropic` needs `ANTHROPIC_API_KEY`; `llmProvider: openai` needs `OPENAI_API_KEY` or `openaiBaseUrl`;
@@ -446,14 +461,14 @@ The checks the backend makes when it starts are made by the chart when deploying
 
 ### The cluster-secrets helper
 
-**`envs/iff-cluster.sh`** is no longer needed, as the chart reads the same Secrets when deploying; it still works, and what it exports counts as the shell. Sourced from bash, it reads them with `kubectl` and exports them: from the platform's namespace, `IFF_NAMESPACE` (default `iff`), `ALERTA_API_KEY` from Secret `alerta` (key `alerta-admin-key`), `KEYCLOAK_SERVICE_CLIENT_SECRET` from `keycloak-client-secret-xana` (key `CLIENT_SECRET`), `KEYCLOAK_OPERATOR_CLIENT_SECRET` from `keycloak-client-secret-xana-operator` (key `CLIENT_SECRET`; used only with `keycloakUrl`), and `DATABASE_USERNAME` and `DATABASE_PASSWORD` from the operator's Secret `ngb.acid-cluster.credentials` (keys `username` and `password`); and from XANA's namespace, `XANA_NAMESPACE` (default `xana-pdt`), the others from `xana-pdt-credentials`, by variable name. It prints both namespaces. A namespace it can't read has its variables reported as not found; only when it can read neither does the `source` fail.
+**`envs/iff-cluster.sh`** is no longer needed, as the chart reads the same Secrets when deploying; it still works, and what it exports counts as the shell. Sourced from bash, it reads them with `kubectl` and exports them: from the platform's namespace, `IFF_NAMESPACE` (default `iff`), `ALERTA_API_KEY` from Secret `alerta` (key `alerta-admin-key`), `KEYCLOAK_SERVICE_CLIENT_SECRET` from `keycloak-client-secret-xana` (key `CLIENT_SECRET`), `KEYCLOAK_USER_ADMIN_CLIENT_SECRET` from `keycloak-client-secret-xana-user-admin` (key `CLIENT_SECRET`; used only with `keycloakUserAdminClientId`), `KEYCLOAK_OPERATOR_CLIENT_SECRET` from `keycloak-client-secret-xana-operator` (key `CLIENT_SECRET`; used only with `keycloakUrl`), and `DATABASE_USERNAME` and `DATABASE_PASSWORD` from the operator's Secret `ngb.acid-cluster.credentials` (keys `username` and `password`); and from XANA's namespace, `XANA_NAMESPACE` (default `xana-pdt`), the others from `xana-pdt-credentials`, by variable name. It prints both namespaces. A namespace it can't read has its variables reported as not found; only when it can read neither does the `source` fail.
 
 - It prints the kube context it reads from, so you can check it is the cluster you mean, and only variable names, never a value. It writes no file.
 - A variable already set and not empty is kept, and exported if it wasn't, so `helmfile` sees it. If it differs from the cluster's value, it says so, without printing either.
 - A missing Secret or key is reported by name and skipped.
 - Without `kubectl`, or when it can't read the namespace's Secrets, it exports nothing and the `source` fails with status 1. Under `set -e` that ends the shell; `source envs/iff-cluster.sh || true` goes on regardless.
 - It needs bash. In zsh or another shell it stops with a message and exports nothing; run `bash`, then source it there.
-- `XANA_NAMESPACE`, `IFF_NAMESPACE`, `IFF_ALERTA_SECRET`, `IFF_KEYCLOAK_CLIENT_SECRET`, `IFF_KEYCLOAK_OPERATOR_SECRET`, `IFF_XANA_SECRET` and `IFF_DATABASE_SECRET` change the namespaces and Secret names. `XANA_NAMESPACE` is not one of the earlier names the render refuses.
+- `XANA_NAMESPACE`, `IFF_NAMESPACE`, `IFF_ALERTA_SECRET`, `IFF_KEYCLOAK_CLIENT_SECRET`, `IFF_KEYCLOAK_USER_ADMIN_SECRET`, `IFF_KEYCLOAK_OPERATOR_SECRET`, `IFF_XANA_SECRET` and `IFF_DATABASE_SECRET` change the namespaces and Secret names. `XANA_NAMESPACE` is not one of the earlier names the render refuses.
 
 ### Earlier names
 

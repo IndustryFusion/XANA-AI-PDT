@@ -159,6 +159,16 @@ describe('mock source matches the documented shapes', () => {
     streaming: {
       getJobBackpressure: () => [CORE_ID],
     },
+    users: {
+      listUsers: signedIn({ search: 'smith' }),
+      createUser: signedIn({ username: 'anna', firstName: 'Anna', lastName: 'Berg', email: 'anna@example.org', roleSets: ['factory-reader'] }),
+      setUserRoles: signedIn('u-john.smith', ['factory-admin', 'kms-deployer']),
+      disableUser: signedIn('u-john.smith'),
+      enableUser: signedIn('u-lena.weber'),
+      resetUserPassword: signedIn('u-john.smith'),
+      deleteUser: signedIn('u-john.smith', { confirm: 'john.smith' }),
+      listUserActions: signedIn(),
+    },
     kms: {
       uploadPackage: () => [{ name: 'example-1.1.0.kms.zip', dataUrl: 'data:application/zip;base64,UEsDBA==' }],
       startAction: () => [{ target: 'model', action: 'import', digest: NEW_DIGEST, dryRun: true }],

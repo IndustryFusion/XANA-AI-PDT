@@ -59,6 +59,8 @@ export const DEFAULT_CONTROLS = {
   streaming: {},
   // KMS packages: { off, notAdmin, noImportRole, busy: target, fail: target, failDryRun: target, rejectVerify, failVerify, failPrepare, newBuild, failCatchUp }.
   kms: {},
+  // User management (the Users area): { notTenantAdmin, notConfigured, providerDown, sessionsLeft, noRecord }.
+  users: {},
 }
 
 /** Playback speeds offered in the controls (multiples of real time). */

@@ -1,0 +1,59 @@
+{
+  "method": "GET",
+  "path": "/api/users",
+  "status": 200,
+  "body": {
+    "configured": false,
+    "reason": "User management is not configured: the user management client is not set up.",
+    "roleSets": [
+      {
+        "id": "factory-admin",
+        "name": "Factory-Admin",
+        "roles": [
+          {
+            "client": "scorpio",
+            "role": "Factory-Admin",
+            "label": "Factory-Admin on scorpio"
+          },
+          {
+            "client": "fuseki",
+            "role": "Factory-Admin",
+            "label": "Factory-Admin on fuseki"
+          }
+        ]
+      },
+      {
+        "id": "factory-reader",
+        "name": "Factory-Reader",
+        "roles": [
+          {
+            "client": "scorpio",
+            "role": "Factory-Reader",
+            "label": "Factory-Reader on scorpio"
+          },
+          {
+            "client": "fuseki",
+            "role": "Factory-Reader",
+            "label": "Factory-Reader on fuseki"
+          }
+        ]
+      },
+      {
+        "id": "kms-deployer",
+        "name": "KMS deployer",
+        "roles": [
+          {
+            "client": null,
+            "role": "kms-admin",
+            "label": "realm role kms-admin"
+          }
+        ]
+      }
+    ],
+    "users": [],
+    "first": 0,
+    "max": 25,
+    "total": 0,
+    "more": false
+  }
+}

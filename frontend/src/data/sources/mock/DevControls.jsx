@@ -124,6 +124,18 @@ export default function DevControls() {
               </label>
             ))}
           </fieldset>
+          <fieldset className="stack" data-testid="dev-users">
+            <legend>User management (Users area)</legend>
+            {[
+              ['notTenantAdmin', 'Signed-in operator lacks Tenant-Admin'], ['notConfigured', 'User management not configured'],
+              ['providerDown', 'Identity provider unreachable'], ['sessionsLeft', 'Identity provider ends no sessions'], ['noRecord', 'No memory database for the record'],
+            ].map(([key, text]) => (
+              <label key={key} className="row">
+                <input type="checkbox" checked={Boolean(controls.users?.[key])} onChange={(e) => update({ users: { ...controls.users, [key]: e.target.checked } })} />
+                {text}
+              </label>
+            ))}
+          </fieldset>
           <fieldset className="stack" data-testid="dev-kms">
             <legend>KMS packages (Flink area, Data Explorer import)</legend>
             <label className="row">

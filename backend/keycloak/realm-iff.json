@@ -3,6 +3,16 @@
   "enabled": true,
   "accessTokenLifespan": 300,
   "roles": {
+    "realm": [
+      {
+        "name": "Tenant-Admin",
+        "description": "Tenant superuser: manages the realm's users in XANA. No data rights."
+      },
+      {
+        "name": "kms-admin",
+        "description": "KMS deployer: uploads and deploys KMS packages in XANA."
+      }
+    ],
     "client": {
       "scorpio": [
         {
@@ -13,6 +23,14 @@
         },
         {
           "name": "Subscriber"
+        }
+      ],
+      "fuseki": [
+        {
+          "name": "Factory-Admin"
+        },
+        {
+          "name": "Factory-Reader"
         }
       ]
     }
@@ -146,9 +164,31 @@
       "serviceAccountsEnabled": true,
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false
+    },
+    {
+      "clientId": "fuseki",
+      "name": "Knowledge base (roles only)",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "xana-user-admin",
+      "name": "XANA user management (development only)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "local-development-only-user-admin-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
     }
   ],
+  "groups": [{"name": "shift-one", "clientRoles": {"scorpio": ["Factory-Reader"]}}, {"name": "realm-administrators", "clientRoles": {"realm-management": ["view-users"]}, "subGroups": [{"name": "deputies"}]}],
   "users": [
+    {"username": "teammate", "enabled": true, "firstName": "Sample", "lastName": "Teammate", "email": "teammate@example.org", "emailVerified": true, "credentials": [{"type": "password", "value": "teammate", "temporary": false}], "groups": ["/shift-one"]},
+    {"username": "deputy", "enabled": true, "firstName": "Sample", "lastName": "Deputy", "email": "deputy@example.org", "emailVerified": true, "credentials": [{"type": "password", "value": "deputy", "temporary": false}], "groups": ["/realm-administrators/deputies"]},
     {
       "username": "visitor",
       "enabled": true,
@@ -209,6 +249,33 @@
         "scorpio": [
           "Factory-Reader",
           "Subscriber"
+        ]
+      }
+    },
+    {
+      "username": "tenant-admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Sample",
+      "lastName": "Tenant Admin",
+      "email": "tenant-admin@example.org",
+      "realmRoles": [
+        "Tenant-Admin"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "tenant-admin"
+        }
+      ]
+    },
+    {
+      "username": "service-account-xana-user-admin",
+      "enabled": true,
+      "serviceAccountClientId": "xana-user-admin",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
         ]
       }
     }

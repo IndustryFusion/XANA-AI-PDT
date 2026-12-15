@@ -45,6 +45,7 @@ from app.api import (
     shacl,
     stream,
     streaming,
+    users,
 )
 from app.api.operator import OperatorScope
 from app.audit import AuditRequests
@@ -77,6 +78,9 @@ from app.runs.manager import RunManager
 from app.runs.model import OPERATOR, RunState
 from app.streaming import StreamingService
 from app.tracing import tracing_callbacks
+from app.users.keycloak_admin import KeycloakAdmin
+from app.users.record import UserAdminLog
+from app.users.service import UserManagement
 from xana_agent import NgsiContextSource, TimescaleHistorySource, Workflow
 from xana_agent.conversation import ConversationAgent
 from xana_agent.sources import AlertaAlertSource, FusekiOntologySource
@@ -161,6 +165,7 @@ def create_app(
     agent: AgentDeps | None = None,
     session: KeycloakSession | None = None,
     gateway_transport: httpx.AsyncBaseTransport | None = None,
+    user_admin_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     settings = settings or load_settings()
     redactor = settings.redactor()
@@ -319,6 +324,8 @@ def create_app(
             # A bulk deletion cut short by the shutdown is still being recorded: give that a moment.
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(app.state.deletions.settled(), DELETIONS_SETTLE_S)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(app.state.users.record.settled(), DELETIONS_SETTLE_S)
             await db.close()
 
     app = FastAPI(title="XANA AI PDT backend", version="0.1.0", lifespan=lifespan)
@@ -333,6 +340,13 @@ def create_app(
     app.state.incidents = incident_store
     app.state.contexts = ContextAllowList(db, deployment_contexts(settings), schema_ready)
     app.state.deletions = DeletionLog(db, schema_ready)
+    app.state.users = UserManagement(
+        settings,
+        KeycloakAdmin(settings, transport=user_admin_transport),
+        UserAdminLog(db, schema_ready),
+        sign_in=session.enabled,
+        end_sessions=session.end_sessions_of,
+    )
     app.state.broker = ContextBroker(settings, session.token, contexts=app.state.contexts)
     # Live updates are shared by every operator, so they run on the service identity, with a broker client of their
     # own: the explorer's carries the requesting operator's token.
@@ -386,6 +400,7 @@ def create_app(
         stream.router,
         streaming.router,
         kms.router,
+        users.router,
     ):
         app.include_router(router)
     app.include_router(kms.internal)

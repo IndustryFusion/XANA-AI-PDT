@@ -70,6 +70,12 @@ class Settings(BaseSettings):
     factory_id: str | None = None
     keycloak_service_client_id: str | None = None
     keycloak_service_client_secret: SecretStr | None = None
+    # User management: the confidential client whose service account manages the realm's users for a tenant
+    # superuser (realm role `tenant_admin_role`), and the knowledge base's client, whose roles go with the role sets.
+    keycloak_user_admin_client_id: str | None = None
+    keycloak_user_admin_client_secret: SecretStr | None = None
+    tenant_admin_role: str = Field("Tenant-Admin", min_length=1)
+    keycloak_fuseki_client_id: str = Field("fuseki", min_length=1)
     # Sign-in: operators sign in on the identity provider's page (authorization code flow with PKCE) through this
     # confidential client of their own; keycloak_client_id stays the platform's client whose roles are read.
     keycloak_operator_client_id: str = Field("xana-operator", min_length=1)
@@ -263,6 +269,14 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _user_management_is_complete(self) -> Settings:
+        if bool(self.keycloak_user_admin_client_id) != bool(self.keycloak_user_admin_client_secret):
+            raise ValueError("KEYCLOAK_USER_ADMIN_CLIENT_ID and KEYCLOAK_USER_ADMIN_CLIENT_SECRET must be set together")
+        if self.keycloak_user_admin_client_id and not self.keycloak_url:
+            raise ValueError("KEYCLOAK_URL is required when KEYCLOAK_USER_ADMIN_CLIENT_ID is set")
+        return self
+
+    @model_validator(mode="after")
     def _sign_in_is_complete(self) -> Settings:
         if self.keycloak_url and not self.keycloak_operator_client_secret:
             raise ValueError("KEYCLOAK_OPERATOR_CLIENT_SECRET is required when KEYCLOAK_URL is set")
@@ -332,6 +346,7 @@ class Settings(BaseSettings):
                 self.settings_encryption_key and self.settings_encryption_key.get_secret_value(),
                 self.event_webhook_secret and self.event_webhook_secret.get_secret_value(),
                 self.keycloak_service_client_secret and self.keycloak_service_client_secret.get_secret_value(),
+                self.keycloak_user_admin_client_secret and self.keycloak_user_admin_client_secret.get_secret_value(),
                 self.keycloak_operator_client_secret and self.keycloak_operator_client_secret.get_secret_value(),
                 url_password(self.timescale_db_url.get_secret_value()),
                 url_password(self.postgres_memory_url.get_secret_value()),

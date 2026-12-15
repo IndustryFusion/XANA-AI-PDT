@@ -122,6 +122,8 @@ The backend's secrets and database credentials, resolved, as JSON:
   database   {source, username, password}: source "given", "lookup", "offline", or "urls" when both URLs are given
   serviceClientId   the default service client's ID, when none is given and its secret is: else empty
   serviceClientOff  with sign-in on and a cluster read, why there is no service client: else empty
+  userAdmin  whether the user management client is on: its ID given and sign-in on. Else neither its ID nor
+             its secret is passed, and nothing is looked up for it
   signIn     whether sign-in is on (KEYCLOAK_URL). Else neither the operator client's ID, its secret, PUBLIC_URL
              nor KEYCLOAK_PUBLIC_URL is passed, and nothing is looked up for the operator client
   publicUrl  XANA as browsers reach it, with sign-in on: PUBLIC_URL as given, else https://<ingress host> with a
@@ -139,6 +141,7 @@ and, with a cluster, for no credentials found.
 {{- $seen := dict -}}
 {{- $config := .Values.backend.config | default dict -}}
 {{- $signIn := $config.KEYCLOAK_URL | default "" | toString -}}
+{{- $userAdmin := and $signIn ($config.KEYCLOAK_USER_ADMIN_CLIENT_ID | default "" | toString) | toString | ne "" -}}
 {{- range .Values.backend.secretLookups | default list -}}
 {{- $variable := required "each of secretLookups needs a variable" .variable -}}
 {{- if hasKey $seen $variable -}}
@@ -148,7 +151,7 @@ and, with a cluster, for no credentials found.
 {{- if has $variable (list "DB_USER" "DB_PASSWORD") -}}
 {{- fail (printf "secretLookups can't set %s: the chart sets it to build the database URLs. Give both database URLs instead, or remove the entry." $variable) -}}
 {{- end -}}
-{{- if and (not (hasKey $given $variable)) (or $signIn (ne $variable "KEYCLOAK_OPERATOR_CLIENT_SECRET")) -}}
+{{- if and (not (hasKey $given $variable)) (or $userAdmin (ne $variable "KEYCLOAK_USER_ADMIN_CLIENT_SECRET")) (or $signIn (ne $variable "KEYCLOAK_OPERATOR_CLIENT_SECRET")) -}}
 {{- $entry := dict "variable" $variable "secret" (required "each of secretLookups needs a secret" .secret) "key" (required "each of secretLookups needs a key" .key) "namespace" (include "xana-pdt.lookupNamespace" (dict "root" $ "namespace" .namespace)) -}}
 {{- if eq $mode "offline" -}}
 {{- $pending = append $pending $variable -}}
@@ -198,6 +201,10 @@ and, with a cluster, for no credentials found.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- /* The user management client: only with its ID and sign-in on, as the backend uses it only then. */ -}}
+{{- if not $userAdmin -}}
+{{- $_ := unset $secret "KEYCLOAK_USER_ADMIN_CLIENT_SECRET" -}}
+{{- end -}}
 {{- /* The operator client and XANA's address: only with sign-in on, as the backend signs operators in only then. */ -}}
 {{- $publicUrl := "" -}}
 {{- if $signIn -}}
@@ -228,7 +235,7 @@ and, with a cluster, for no credentials found.
 {{- $lookedUp = $kept -}}
 {{- end -}}
 {{- end -}}
-{{- toJson (dict "mode" $mode "secret" $secret "lookedUp" $lookedUp "pending" $pending "problems" $problems "database" $database "serviceClientId" $serviceClientId "serviceClientOff" $serviceClientOff "signIn" (ne $signIn "") "publicUrl" $publicUrl) -}}
+{{- toJson (dict "mode" $mode "secret" $secret "lookedUp" $lookedUp "pending" $pending "problems" $problems "database" $database "serviceClientId" $serviceClientId "serviceClientOff" $serviceClientOff "userAdmin" $userAdmin "signIn" (ne $signIn "") "publicUrl" $publicUrl) -}}
 {{- end }}
 
 {{- /* The note a Secret carries when the platform's Secrets weren't read. */}}

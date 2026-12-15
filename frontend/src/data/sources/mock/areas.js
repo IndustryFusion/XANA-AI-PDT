@@ -27,6 +27,7 @@ import { KNOWLEDGE_BASE_ENABLED } from '../../interface'
 import { createStreamingArea } from './streamingArea'
 import { createKmsArea } from './kmsArea'
 import { createSystemArea } from './systemArea'
+import { createUsersArea, TENANT_ADMIN_ROLE } from './usersArea'
 
 /** Builds the mock implementations of the interface areas on top of a store. */
 const MOCK_TOKEN_LIFETIME_S = 300
@@ -53,6 +54,9 @@ export function createAreas(store) {
       // Whether the operator may change it (Factory-Admin): the broker knows no writer role.
       mayWriteData: valid ? !(authEnabled && (noReadRole || noWriteRole)) : null,
       writeRole: 'Factory-Admin on client scorpio',
+      // Whether the operator may manage users (the realm role Tenant-Admin); never with sign-in off.
+      mayManageUsers: valid ? Boolean(authEnabled && !currentControls().users?.notTenantAdmin) : null,
+      manageUsersRole: `realm role ${TENANT_ADMIN_ROLE}`,
     }
   }
 
@@ -240,6 +244,12 @@ export function createAreas(store) {
 
   const streaming = createStreamingArea()
   const kms = createKmsArea()
+  const users = createUsersArea({
+    caller: () => {
+      const result = sessionResult()
+      return { signedIn: Boolean(result.valid && currentControls().authEnabled), username: result.user?.username ?? null, tenantAdmin: Boolean(result.mayManageUsers) }
+    },
+  })
 
-  return { session, runs, incidents, alerts, entities, dataspace, knowledgeBase, system, streaming, kms, engine, raiseAlert }
+  return { session, runs, incidents, alerts, entities, dataspace, knowledgeBase, system, streaming, kms, users, engine, raiseAlert }
 }

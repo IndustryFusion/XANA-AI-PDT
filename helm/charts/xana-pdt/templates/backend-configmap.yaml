@@ -36,7 +36,7 @@ data:
   {{- $r := include "xana-pdt.resolved" . | fromJson }}
   {{- $signInOnly := list "KEYCLOAK_OPERATOR_CLIENT_ID" "KEYCLOAK_PUBLIC_URL" }}
   {{- range $key, $value := .Values.backend.config }}
-  {{- if and (or $r.signIn (not (has $key $signInOnly))) (ne $key "PUBLIC_URL") }}
+  {{- if and (or $r.userAdmin (ne $key "KEYCLOAK_USER_ADMIN_CLIENT_ID")) (or $r.signIn (not (has $key $signInOnly))) (ne $key "PUBLIC_URL") }}
   {{ $key }}: {{ $value | toString | quote }}
   {{- end }}
   {{- end }}

@@ -59,6 +59,8 @@ export const OPERATIONS = {
   streaming: ['getFlinkOverview', 'getJobBackpressure', 'getKafkaLag'],
   // KMS packages: what the validation and the model hold, upload, deploy/undeploy through the platform's deployer.
   kms: ['getKmsState', 'uploadPackage', 'startAction', 'getAction', 'removePackage'],
+  // The realm's users, for a tenant superuser: list, create, role sets, disable/enable, reset, delete, and the record.
+  users: ['listUsers', 'createUser', 'setUserRoles', 'disableUser', 'enableUser', 'resetUserPassword', 'deleteUser', 'listUserActions'],
 }
 
 export const AREAS = Object.keys(OPERATIONS)
@@ -122,6 +124,14 @@ export const KMS_ACTION_STATES = ['pending', 'running', 'finished']
 /** The deployer's outcomes, by its exit code 0–5. */
 export const KMS_OUTCOMES = ['succeeded', 'failed', 'invalid', 'rejected', 'busy', 'precondition']
 export const KMS_STEP_STATES = ['started', 'completed', 'failed']
+
+/** User management: whether a user holds a role set (all its roles, some of them, none), the actions on record
+ * and their outcomes. */
+export const ROLE_SET_STATES = ['held', 'partial', 'none']
+export const USER_ACTIONS = ['create', 'roles', 'disable', 'enable', 'reset_password', 'delete']
+export const USER_ACTION_OUTCOMES = ['succeeded', 'failed', 'refused']
+/** Users listed per page unless the screen asks otherwise; the backend gives at most 100. */
+export const USERS_PAGE_SIZE = 25
 
 /** Dataspace: data-sharing tiers, policy status of a capability, and capability request statuses. */
 export const SHARING_TIERS = ['minimal', 'adjacent', 'timeseries']
@@ -302,11 +312,25 @@ export const INGEST_STATES = ['queued', 'processing', 'done', 'failed']
  */
 
 const user = { username: 'string', name: 'string', email: 'string' }
-// What the operator may do with the factory's data, and which roles may; optional for older backends.
+// What the operator may do with the factory's data, and which roles may, and whether they may manage users (the
+// realm role `manageUsersRole`, Tenant-Admin); optional for older backends.
 const sessionRights = {
   mayReadData: { $optional: '?boolean' }, readRole: { $optional: '?string' }, mayWriteData: { $optional: '?boolean' }, writeRole: { $optional: '?string' },
+  mayManageUsers: { $optional: '?boolean' }, manageUsersRole: { $optional: '?string' },
 }
 const sessionResult = { valid: 'boolean', user: { $optional: user }, factoryId: '?string', companyId: '?string', tokenExpiresInS: '?number', ...sessionRights }
+
+/** A role of a role set: a client role (`client` named) or a realm role (`client` null), and how it reads (`label`). */
+const roleRef = { role: 'string', client: '?string', label: 'string' }
+const managedUser = {
+  id: 'string', username: 'string', firstName: '?string', lastName: '?string', email: '?string',
+  enabled: 'boolean', passwordChangePending: 'boolean', tenantAdmin: 'boolean',
+  // Not to be changed in XANA: a tenant superuser, a holder of a realm-management role, or the caller.
+  readOnly: 'boolean',
+  // By the user's own roles, which XANA changes. `missing`: the roles of a partial set the user lacks, as they read
+  // (`Factory-Admin on fuseki`); `inherited`: those the user has only through a group or another role.
+  roleSets: [{ set: 'string', status: { $enum: ROLE_SET_STATES }, missing: ['string'], inherited: ['string'] }],
+}
 
 /**
  * The contexts an imported entity may name: `core`, `built_in`, `deployment` (configuration) or `added` here,
@@ -603,5 +627,33 @@ export const SHAPES = {
     removePackage: { removed: kmsPackageRef },
     startAction: kmsAction,
     getAction: kmsAction,
+  },
+  users: {
+    // Off (`configured: false`, with the reason): the role sets, but no users.
+    listUsers: {
+      configured: 'boolean', reason: '?string',
+      roleSets: [{ id: 'string', name: 'string', roles: [roleRef] }],
+      users: [managedUser], total: 'number', more: 'boolean', first: 'number', max: 'number',
+    },
+    // The temporary password is in this answer only; the user sets a new one at their first sign-in.
+    createUser: { user: managedUser, temporaryPassword: 'string' },
+    // `notice`: what the superuser must know though the change stands, e.g. that a group still gives a role.
+    setUserRoles: { user: managedUser, notice: '?string' },
+    disableUser: { user: managedUser, notice: '?string' },
+    enableUser: { user: managedUser, notice: '?string' },
+    // A new temporary password, in this answer only; the user then has a password change pending.
+    resetUserPassword: { user: managedUser, temporaryPassword: 'string', notice: '?string' },
+    deleteUser: nothing,
+    // The latest 50, newest first; `detail` says why there are none, such as no memory database.
+    listUserActions: {
+      actions: [{
+        at: 'date', operatorId: '?string', operatorUsername: '?string', targetId: '?string', targetUsername: '?string',
+        action: { $enum: USER_ACTIONS }, setsBefore: { $optional: ['string'] }, setsAfter: { $optional: ['string'] },
+        // The roles mapped and unmapped, as they read (`Factory-Admin on scorpio`); older records lack them.
+        rolesGranted: { $optional: ['string'] }, rolesRemoved: { $optional: ['string'] },
+        outcome: { $enum: USER_ACTION_OUTCOMES }, message: '?string',
+      }],
+      detail: '?string',
+    },
   },
 }

@@ -43,8 +43,8 @@ in_clean_shell() {
 # Sources the helper, then prints its status and each variable as name=value, as a child process sees it.
 SOURCED='source "$HELPER"
 echo "status:$?"
-for v in ALERTA_API_KEY KEYCLOAK_SERVICE_CLIENT_SECRET OPENAI_API_KEY GATEWAY_CLIENT_SECRET DATABASE_USERNAME \
-  DATABASE_PASSWORD; do
+for v in ALERTA_API_KEY KEYCLOAK_SERVICE_CLIENT_SECRET KEYCLOAK_USER_ADMIN_CLIENT_SECRET OPENAI_API_KEY \
+  GATEWAY_CLIENT_SECRET DATABASE_USERNAME DATABASE_PASSWORD; do
   echo "value:$v=$(printenv "$v")"
 done
 echo end'
@@ -56,6 +56,8 @@ fresh
 out="$(in_clean_shell "$SOURCED")"
 if has "value:ALERTA_API_KEY=local-test-alerta-key"; then ok; else fail "exports the alerta key"; fi
 if has "value:KEYCLOAK_SERVICE_CLIENT_SECRET=local-test-client-secret"; then ok; else fail "exports the client secret"; fi
+if has "value:KEYCLOAK_USER_ADMIN_CLIENT_SECRET=local-test-user-admin-secret"; then ok
+else fail "exports the user management client's secret"; fi
 if has "value:OPENAI_API_KEY=local-test-openai-key"; then ok; else fail "exports a key of the backend's Secret"; fi
 if has "GATEWAY_CLIENT_SECRET: key GATEWAY_CLIENT_SECRET not in Secret xana-pdt-credentials" &&
   has "value:GATEWAY_CLIENT_SECRET="$'\n'; then ok; else fail "reports a missing key by name and exports nothing for it"; fi
@@ -89,6 +91,13 @@ fresh
 out="$(in_clean_shell "$SOURCED" ALERTA_API_KEY=mine IFF_ALERTA_SECRET=no-such-secret)"
 if has "value:ALERTA_API_KEY=mine" && has "ALERTA_API_KEY: already set, kept; Secret no-such-secret not found in the cluster"
 then ok; else fail "a kept variable whose Secret is missing says so"; fi
+clean
+
+fresh
+out="$(in_clean_shell "$SOURCED" IFF_KEYCLOAK_USER_ADMIN_SECRET=no-such-secret)"
+if has "KEYCLOAK_USER_ADMIN_CLIENT_SECRET: Secret no-such-secret not found" &&
+  has "value:KEYCLOAK_USER_ADMIN_CLIENT_SECRET="$'\n' && has "status:0"; then ok
+else fail "a platform without the user management client's Secret is reported and skipped"; fi
 clean
 
 fresh
