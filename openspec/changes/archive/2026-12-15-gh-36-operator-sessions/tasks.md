@@ -65,7 +65,7 @@ Coverage of the changed backend and frontend code stays above 80 %; each group l
 - [x] 8.6 Development realm: the confidential client `xana-operator` (standard flow, PKCE S256, no direct access grants, no `offline_access`, the platform client's claim mappers, the local redirect addresses), compose and `.env.example`; the real-Keycloak tests and the backend end-to-end tests sign in through Keycloak's page; verify by running them against the compose `auth` profile where possible
 - [x] 8.7 Chart: `keycloakOperatorClientId`, the lookup of `keycloak-client-secret-xana-operator`, `publicUrl` derived from the Ingress, `keycloakPublicUrl`, the render checks of *The operator client in the chart*, `envs/iff-cluster.sh`; verify with `check_render.py`, `check_values.py` and `helmfile -e default template` with `KUBECONFIG=/dev/null`
 - [x] 8.8 Documents: backend and helm READMEs (the flow, the client, the addresses to register, scripts, the upgrade), `architecture.md`; verify by review against the delta specs
-- [ ] 8.9 Verify on k3d with the DigitalTwin client `xana-operator`: sign-in on Keycloak's page, a temporary password set there, sign-out ending Keycloak's session, a session refused after Keycloak's maximum
+- [x] 8.9 Verify on k3d with the DigitalTwin client `xana-operator`: sign-in on Keycloak's page, a temporary password set there, sign-out ending Keycloak's session, a session refused after Keycloak's maximum
 - [x] 8.10 `openspec validate gh-36-operator-sessions --strict` and `openspec validate --all --strict` pass
 
 ## 9. A missing role is not a missing session
@@ -105,11 +105,11 @@ Coverage of the changed backend and frontend code stays above 80 %; each group l
 ## 14. Plain HTTP in the chart (decision 17)
 
 - [x] 14.1 Chart: `allowHttp` (default false) in the default environment, the chart's values, `check_values.py` and the README table; with sign-in on the render stops for an http `PUBLIC_URL` (given or derived), `keycloakUrl` or `keycloakPublicUrl` unless `allowHttp`, and passes `KEYCLOAK_ALLOW_HTTP=true` with it when Keycloak's address is http; verify with `check_render.py` cases for every scenario of *Plain HTTP only when allowed* and `helmfile -e default template` with `KUBECONFIG=/dev/null`
-- [ ] 14.2 Local k3d: the cluster's environment values set `allowHttp: true`; verify by deploying to k3d with sign-in on
+- [x] 14.2 Local k3d: the cluster's environment values set `allowHttp: true`; verify by deploying to k3d with sign-in on
 
 ## 15. Verification
 
-- [ ] 15.1 On k3d with the DigitalTwin clients: sign-in with verified tokens, a refused refresh after ending the session in Keycloak's admin console (XANA's session ends within 5 minutes), a reader refused a confirm and an alert action, a sibling-origin WebSocket refused, the audit lines in the backend's log, no code in the backend's or the UI proxy's access log; record what was run in the pull request
+- [x] 15.1 On k3d with the DigitalTwin clients: sign-in with verified tokens, a refused refresh after ending the session in Keycloak's admin console (XANA's session ends within 5 minutes), a reader refused a confirm and an alert action, a sibling-origin WebSocket refused, the audit lines in the backend's log, no code in the backend's or the UI proxy's access log; record what was run in the pull request
 - [ ] 15.2 Check every scenario of the delta specs against the implementation and report the result per scenario in the pull request
 - [x] 15.3 Every requirement of the change is at most 500 characters; `openspec validate gh-36-operator-sessions --strict` and `openspec validate --all --strict` pass
 
