@@ -220,6 +220,10 @@ The health report SHALL have a `machine_events` check, with the subscription's s
 - **WHEN** the state is `not_configured`
 - **THEN** the check is `ok`, says so, and doesn't count towards the overall result
 
+#### Scenario: Sign-in on without a service client
+- **WHEN** sign-in is on, the machine watch is configured, and no service client is
+- **THEN** the check is `ok`, says that machine events need the service client, and doesn't count towards the overall result, whoever is signed in
+
 ### Requirement: The new secrets stay secret
 `EVENT_WEBHOOK_SECRET`, `KEYCLOAK_SERVICE_CLIENT_SECRET` and the service identity's token SHALL be in no response, log or error message.
 
@@ -353,7 +357,7 @@ The health report's checks SHALL say whether each service is available, independ
 - **THEN** its check is `ok`
 
 ### Requirement: The operator's access in the health report
-The health report SHALL list apart, as `access`, what the signed-in operator may do -- read and change the factory's data in the context broker, receive live updates from the MQTT broker, and, where the machine watch is configured, have machine events subscribed with their identity -- each `ok`, `no_role`, `refused`, `not_signed_in` or `unknown`, with a detail. `access` SHALL never change the overall health.
+The health report SHALL list apart, as `access`, what the operator who asks for it may do -- read and change the factory's data in the context broker, and receive live updates -- each `ok`, `no_role`, `refused`, `not_signed_in` or `unknown`, with a detail, checked with that operator's token only. `access` SHALL never change the overall health.
 
 #### Scenario: No read role
 - **WHEN** the signed-in operator has neither Factory-Admin nor Factory-Reader, and the brokers are up
@@ -367,18 +371,22 @@ The health report SHALL list apart, as `access`, what the signed-in operator may
 - **WHEN** the operator has Factory-Admin, or not
 - **THEN** changing the data is `ok`, or `no_role` naming Factory-Admin, from the role alone, without a write to the broker
 
-#### Scenario: Machine events refused to the operator
-- **WHEN** the broker refuses the machine watch's subscription made with the operator's identity (401 or 403)
-- **THEN** the `machine_events` check is `unknown` and not part of the overall health, and machine events in access are `no_role` naming Factory-Admin, or `refused` if the operator has it
-
 #### Scenario: The broker is down
 - **WHEN** the context broker doesn't answer
 - **THEN** reading is `unknown`
 
 #### Scenario: Access restored
-- **WHEN** reading was `refused` or the machine watch refused to the operator, and the broker then accepts the operator's token or the subscription
-- **THEN** the next report after the cache time shows reading `ok` and the `machine_events` check `ok` and part of the overall health again
+- **WHEN** reading was `refused`, and the broker then accepts the operator's token
+- **THEN** the next report after the cache time shows reading `ok`
 
 #### Scenario: Another operator
 - **WHEN** another operator signs in
 - **THEN** their access is checked anew, also within the report's cache time
+
+#### Scenario: Two operators at once
+- **WHEN** an administrator and an operator without a read role are signed in, and each asks for the health report within the cache time
+- **THEN** the administrator's report shows reading and changing `ok`, the other's shows both `no_role`, and neither report shows the other operator's access
+
+#### Scenario: Machine events refused to the operator
+- **WHEN** the machine watch is configured, and the broker refuses its subscription
+- **THEN** `access` lists no entry for machine events, as the subscription never uses an operator's identity, and the refusal shows only in the `machine_events` check

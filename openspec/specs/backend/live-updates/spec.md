@@ -6,15 +6,19 @@ Keeps a context broker subscription for live entity updates and streams the chan
 ## Requirements
 
 ### Requirement: Subscription for live updates
-The backend SHALL create one context broker subscription with an MQTT endpoint on the configured broker, valid for 24 hours, and subscribe to its topic. It SHALL start after sign-in, or at startup when sign-in is off. Callers SHALL NOT be able to choose the addresses.
+The backend SHALL create one context broker subscription with an MQTT endpoint on the configured broker, valid for 24 hours, and subscribe to its topic. With sign-in on, it SHALL use the service identity, and start as soon as that identity has a token; with sign-in off, at startup without a token. Callers SHALL NOT be able to choose the addresses.
 
 #### Scenario: After sign-in
-- **WHEN** an operator signs in
-- **THEN** the subscription exists, expiring within 24 hours, and the backend is subscribed to its topic
+- **WHEN** an operator signs in or out
+- **THEN** the subscription is neither created, renewed nor deleted for it
 
 #### Scenario: Nobody signed in
-- **WHEN** sign-in is on and nobody has signed in
-- **THEN** no subscription is created, and the state says it is waiting for sign-in
+- **WHEN** sign-in is on, nobody is signed in, and the service identity has a token
+- **THEN** the subscription exists, carries the service identity's token, expires within 24 hours, and the backend is subscribed to its topic
+
+#### Scenario: No service client
+- **WHEN** sign-in is on, and no service client is configured
+- **THEN** no subscription is created, whoever signs in, and the state is `not_configured`, saying that live updates need the service client
 
 #### Scenario: Sign-in off
 - **WHEN** sign-in is off
@@ -24,7 +28,7 @@ The backend SHALL create one context broker subscription with an MQTT endpoint o
 The backend SHALL renew the subscription when the token rotates and before it expires, without a gap in updates. If the subscription has gone, it SHALL create it again.
 
 #### Scenario: Token rotates
-- **WHEN** the session's token is refreshed
+- **WHEN** the service identity's token is renewed
 - **THEN** the subscription carries the new token, and updates continue past the old token's expiry
 
 #### Scenario: Close to expiry
@@ -36,11 +40,11 @@ The backend SHALL renew the subscription when the token rotates and before it ex
 - **THEN** it is created again within a minute
 
 ### Requirement: Nothing left behind
-The backend SHALL delete its subscription on sign-out and on shutdown, and SHALL remove subscriptions an earlier process left, when it next starts.
+The backend SHALL delete its subscription on shutdown, and SHALL remove subscriptions an earlier process left, when it next starts. An operator's sign-out SHALL NOT delete it.
 
 #### Scenario: Sign-out
-- **WHEN** the operator signs out
-- **THEN** the subscription is deleted from the broker, and the sign-out succeeds even if deleting fails
+- **WHEN** an operator signs out
+- **THEN** the subscription stays, and the other operators' streams go on
 
 #### Scenario: Shutdown
 - **WHEN** the backend shuts down
@@ -48,14 +52,14 @@ The backend SHALL delete its subscription on sign-out and on shutdown, and SHALL
 
 #### Scenario: Earlier process
 - **WHEN** a process ended without deleting its subscription
-- **THEN** the next start after sign-in removes it, and exactly one remains, also if the first attempt to list subscriptions fails
+- **THEN** the next start with the service identity removes it, and exactly one remains, also if the first attempt to list subscriptions fails
 
 #### Scenario: Sign-out or shutdown during a create
-- **WHEN** the operator signs out, or the backend stops, while a subscription is being created
+- **WHEN** the backend stops while a subscription is being created, whether or not an operator signs out meanwhile
 - **THEN** no subscription stays in the broker
 
 ### Requirement: Stream to the browser
-`/api/ngsi/ws` SHALL send each change as the changed entity's ID and attributes, filtered by the type or IDs the client states. Attribute names SHALL be unchanged.
+`/api/ngsi/ws` SHALL send each change as the changed entity's ID and attributes, filtered by the type or IDs the client states. Attribute names SHALL be unchanged. With sign-in on, it SHALL send changes only to a client whose session is valid and whose operator has a read role, and SHALL close the stream when that session ends.
 
 #### Scenario: Matching change
 - **WHEN** a client watches an entity and that entity changes in the context broker
@@ -78,8 +82,12 @@ The backend SHALL delete its subscription on sign-out and on shutdown, and SHALL
 - **THEN** it stops within 30 seconds, and the subscription is deleted
 
 #### Scenario: Page from another origin
-- **WHEN** a web page from another origin than the backend's, and not configured as allowed, opens the stream
+- **WHEN** sign-in is off, and a web page from another origin than the backend's, and not configured as allowed, opens the stream
 - **THEN** it is refused
+
+#### Scenario: Page from another origin under sign-in
+- **WHEN** sign-in is on, and a page whose origin is neither `PUBLIC_URL`'s nor listed in `WS_ALLOWED_ORIGINS` opens the stream, with or without a session cookie
+- **THEN** it is refused before the handshake is accepted, as *Origin of the streams* says
 
 #### Scenario: The UI's own page
 - **WHEN** the UI opens the stream through the development server, or through its own proxy
@@ -88,6 +96,18 @@ The backend SHALL delete its subscription on sign-out and on shutdown, and SHALL
 #### Scenario: Not a notification
 - **WHEN** a malformed message arrives on the topic
 - **THEN** it is dropped and streaming continues
+
+#### Scenario: Operator without a read role
+- **WHEN** sign-in is on, and an operator with neither Factory-Admin nor Factory-Reader opens the stream
+- **THEN** it is refused, naming the roles, and no change is sent
+
+#### Scenario: Session ends while streaming
+- **WHEN** an operator's session ends by sign-out or failed refreshes while their stream is open
+- **THEN** their stream is closed, and the other operators' streams go on
+
+#### Scenario: The read role is taken away while streaming
+- **WHEN** a refreshed token holds no read role any more while the operator's stream is open
+- **THEN** the stream closes with 4403, and the other operators' streams go on
 
 ### Requirement: State of live updates
 `/api/ngsi/subscription-health` SHALL report what the backend knows about delivery, the state and a readable reason. `ok` means that the backend is connected and subscribed, and that no change is known to have gone missing. The context broker reports nothing about MQTT failures, so the report SHALL say whether delivery has been confirmed by a change arriving. It SHALL NOT hold the endpoint or a token.
@@ -121,12 +141,16 @@ The backend SHALL delete its subscription on sign-out and on shutdown, and SHALL
 - **THEN** the backend reconnects by itself, the status returns to `ok`, and updates resume
 
 #### Scenario: Refused
-- **WHEN** the broker refuses the operator's token
-- **THEN** the status is `unavailable`, and the reason names the role that is needed
+- **WHEN** the broker refuses the service identity's token
+- **THEN** the status is `unavailable`, and the reason says the service client needs a read role on the platform's client
 
 #### Scenario: After sign-out
-- **WHEN** the operator has signed out
-- **THEN** the state says it is waiting for sign-in
+- **WHEN** an operator has signed out
+- **THEN** the state is unchanged
+
+#### Scenario: Not configured
+- **WHEN** sign-in is on, and no service client is configured
+- **THEN** the status is `not_configured`, and the reason says that live updates need the service client
 
 #### Scenario: Context broker unavailable
 - **WHEN** the subscription cannot be created or renewed
@@ -158,3 +182,10 @@ At least once a minute, the backend SHALL check that the live-update subscriptio
 #### Scenario: Once a minute
 - **WHEN** the read by ID is refused, whether the subscription was then found in place or not
 - **THEN** it is checked again a minute later, not at every step in between
+
+### Requirement: Roles of the service client
+The service client SHALL need `Factory-Reader` and `Subscriber` on the platform's client, or `Factory-Admin` there, as the context broker lets only `Subscriber` or `Factory-Admin` create, renew and delete a subscription; a refusal SHALL name what it needs.
+
+#### Scenario: Subscription refused
+- **WHEN** the context broker refuses to create the subscription with 401 or 403, as it does for a service client with `Factory-Reader` only
+- **THEN** the status is `unavailable`, and the reason says the service client needs `Factory-Reader` and `Subscriber`, or `Factory-Admin`, on the platform's client
