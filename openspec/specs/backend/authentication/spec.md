@@ -623,7 +623,7 @@ The backend SHALL warn at every start when sign-in is on and `PUBLIC_URL` is an 
 - **THEN** it gives no such warning
 
 ### Requirement: Each route's role
-With sign-in on, every route under `/api` and every WebSocket SHALL have one declared class: open, session, read (Factory-Admin or Factory-Reader), write (Factory-Admin), admin (Factory-Admin on the platform's client) or the KMS area's roles. A signed-in operator without the class's role SHALL be refused as `unauthorized` with 403, naming the roles that may, before the route does anything.
+With sign-in on, every route under `/api` and every WebSocket SHALL have one declared class: open, session, read (Factory-Admin or Factory-Reader), write (Factory-Admin), admin (Factory-Admin on the platform's client), the KMS area's roles or superuser (the realm role of `TENANT_ADMIN_ROLE`). A signed-in operator without the class's role SHALL be refused as `unauthorized` with 403, naming the roles that may, before the route does anything.
 
 #### Scenario: A route without a class
 - **WHEN** a route under `/api` or `/ws` is added without a class
@@ -683,10 +683,10 @@ With sign-in on, an operator with Factory-Reader SHALL be able to start a run, a
 - **THEN** both are accepted, and the rounds carry that operator's token
 
 ### Requirement: Reads change nothing
-A GET or HEAD request SHALL NOT change the platform, a third party or XANA's own records, except that reading the KMS area records the outcome of a deployer Job that has already ended. Every GET and HEAD route SHALL be of the class open, session or read.
+A GET or HEAD request SHALL NOT change the platform, a third party or XANA's own records, except that reading the KMS area records the outcome of a deployer Job that has already ended. Every GET and HEAD route SHALL be of the class open, session or read, those of the Users area of the class superuser.
 
 #### Scenario: A GET declared as a change
-- **WHEN** a GET or HEAD route is declared with the class write, admin or KMS
+- **WHEN** a GET or HEAD route is declared with the class write, admin or KMS, or outside the Users area with superuser
 - **THEN** the route-table test fails
 
 #### Scenario: The ended Job
@@ -753,3 +753,18 @@ Each request under `/api` with a method other than GET, HEAD or OPTIONS, each si
 #### Scenario: Nothing secret
 - **WHEN** an operator signs in, changes data, runs a diagnosis and signs out
 - **THEN** no audit line holds a token, code, cookie, session identifier, query string, request body, or a path parameter's value other than the run ID
+
+### Requirement: Right to manage users
+The session status SHALL say whether the signed-in operator may manage users, which needs the realm role named by `TENANT_ADMIN_ROLE` (default `Tenant-Admin`), and SHALL name that role. The role SHALL give no right on the factory's data by itself. Without a signed-in operator it SHALL say no.
+
+#### Scenario: Tenant superuser
+- **WHEN** the operator holds the realm role `Tenant-Admin`
+- **THEN** the status says they may manage users, and names the realm role `Tenant-Admin`
+
+#### Scenario: The role on a client
+- **WHEN** the operator holds a client role named `Tenant-Admin` but not the realm role
+- **THEN** the status says they may not manage users
+
+#### Scenario: No data rights from it
+- **WHEN** the operator holds only `Tenant-Admin`
+- **THEN** the status says they may manage users, and may neither read nor change the factory's data

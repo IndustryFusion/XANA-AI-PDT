@@ -71,7 +71,7 @@ The UI SHALL let the operator sign out from the user menu, which ends the sessio
 - **THEN** the second browser stays signed in and keeps working
 
 ### Requirement: Main navigation
-The header SHALL show the product name and a navigation entry for each area: Dashboard, Active incidents, Data explorer, Alerts, Incident history, Dataspace, Flink and System, with the current area marked.
+The header SHALL show the product name and a navigation entry for each area: Dashboard, Active incidents, Data explorer, Alerts, Incident history, Dataspace, Flink and System, and Users for an operator the session status names a tenant superuser, with the current area marked.
 
 #### Scenario: Navigate between areas
 - **WHEN** the operator selects a navigation entry
@@ -80,6 +80,14 @@ The header SHALL show the product name and a navigation entry for each area: Das
 #### Scenario: Flink entry
 - **WHEN** the operator selects Flink
 - **THEN** the Flink area is shown at `/flink`
+
+#### Scenario: Users entry
+- **WHEN** a tenant superuser selects Users
+- **THEN** the Users area is shown at `/users`
+
+#### Scenario: No Users entry
+- **WHEN** the signed-in operator is not a tenant superuser, or sign-in is off
+- **THEN** the navigation has no Users entry
 
 ### Requirement: Addressable screens
 Every area and every selected item (run, incident, entity, alert) SHALL have its own URL, so the view can be bookmarked, shared and reloaded.

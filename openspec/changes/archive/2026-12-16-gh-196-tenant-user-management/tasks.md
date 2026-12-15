@@ -62,7 +62,7 @@ change `keycloak-xana-user-management` provides the roles and the `xana-user-adm
 - [x] 10.4 Check once more, just before a mapping is sent, that each role belongs to a set. Verify with a unit test that maps a role outside the sets directly and sees no request sent
 - [x] 10.5 Record every role granted and removed (`roles_granted`, `roles_removed` in `user_admin_actions` and the log line, `rolesGranted`/`rolesRemoved` in the record list). Verify with route tests for *The record of user management* (*A grant that fails half way*)
 - [x] 10.6 The local realm's `xana-user-admin` holds only `manage-users`; README, helm README, `architecture.md`, `.env.example` and `frontend/docs/data-interface.md` say so. Verify by review against the delta specs
-- [ ] 10.7 Verify on a platform deployment whose `xana-user-admin` holds only `manage-users`: create a user with each role set, change and remove them, and see the installer's realm user and the caller refused
+- [x] 10.7 Verify on a platform deployment whose `xana-user-admin` holds only `manage-users`: create a user with each role set, change and remove them, and see the installer's realm user and the caller refused
 - [x] 10.8 `openspec validate gh-196-tenant-user-management --strict` passes
 - [x] 10.9 The list's pages and `total` leave out service accounts: read the matching users 100 at a time, at most 100 pages, without `GET /users/count`. Verify with route tests for *List and search users* (*The total without service accounts*, a scan that stops early says more follow)
 
