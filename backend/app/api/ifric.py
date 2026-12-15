@@ -22,6 +22,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from app.api.operator import READ
 from app.ifric import RegistryClient
 
 router = APIRouter(prefix="/api/ifric", tags=["registry"])
@@ -43,31 +44,31 @@ def _factory_id(request: Request) -> str | None:
     return request.app.state.session.status().get("factory_id") or request.app.state.settings.factory_id
 
 
-@router.get("/config")
+@router.get("/config", dependencies=[READ])
 async def config(request: Request) -> dict[str, Any]:
     return {"configured": registry(request).configured, "factory_id": _factory_id(request)}
 
 
-@router.get("/status")
+@router.get("/status", dependencies=[READ])
 async def status(request: Request) -> dict[str, Any]:
     return await registry(request).status(request.app.state.gateway_connection.participant_id)
 
 
-@router.get("/factory")
+@router.get("/factory", dependencies=[READ])
 async def factory(request: Request) -> dict[str, Any]:
     return await registry(request).factory(_factory_id(request))
 
 
-@router.post("/resolve")
+@router.post("/resolve", dependencies=[READ])
 async def resolve(body: Ids, request: Request) -> dict[str, str]:
     return await registry(request).names(body.ids)
 
 
-@router.post("/resolve-machines")
+@router.post("/resolve-machines", dependencies=[READ])
 async def resolve_machines(body: Machines, request: Request) -> dict[str, str]:
     return await registry(request).machine_names(body.machine_ids)
 
 
-@router.post("/resolve-builders")
+@router.post("/resolve-builders", dependencies=[READ])
 async def resolve_builders(body: Machines, request: Request) -> dict[str, str]:
     return await registry(request).builders(body.machine_ids)

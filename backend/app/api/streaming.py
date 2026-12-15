@@ -18,22 +18,24 @@
 
 from fastapi import APIRouter, Request
 
+from app.api.operator import READ
+
 router = APIRouter(prefix="/api/streaming", tags=["streaming"])
 
 
-@router.get("/flink")
+@router.get("/flink", dependencies=[READ])
 async def flink(request: Request, fresh: bool = False) -> dict:
     """The Flink cluster, its jobs and statement sets, and the health of stream processing."""
     return await request.app.state.streaming.overview(fresh=fresh)
 
 
-@router.get("/flink/jobs/{job_id}/backpressure")
+@router.get("/flink/jobs/{job_id}/backpressure", dependencies=[READ])
 async def backpressure(job_id: str, request: Request, fresh: bool = False) -> dict:
     """Backpressure of every vertex of one job, the most backpressured first."""
     return await request.app.state.streaming.backpressure(job_id, fresh=fresh)
 
 
-@router.get("/kafka/lag")
+@router.get("/kafka/lag", dependencies=[READ])
 async def kafka_lag(request: Request, fresh: bool = False) -> dict:
     """Per KafkaTopic resource of the platform's namespace: end offsets and the lag of each consumer."""
     return await request.app.state.streaming.lag(fresh=fresh)

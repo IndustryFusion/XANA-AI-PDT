@@ -19,14 +19,13 @@
  * deterministic seed and a simulated run engine, so the UI runs without any
  * backend.
  */
-import { MOCK_CREDENTIALS } from './areas'
 import { MOCK_DATASPACE_SECRET } from './dataspaceArea'
 import { areas, engine, raiseAlert, store } from './instance'
 import DevControlsPanel from './DevControls'
 
 export const info = {
   name: 'mock',
-  signInHint: `Mock data: sign in as ${MOCK_CREDENTIALS.username} / ${MOCK_CREDENTIALS.password}`,
+  signInHint: 'Mock data: signing in needs no password.',
   dataspaceHint: `Mock data: the dataspace credential is ${MOCK_DATASPACE_SECRET}`,
 }
 

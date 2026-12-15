@@ -40,7 +40,6 @@ from typing import Any, Protocol
 
 import yaml
 
-from app.auth import token_claims
 from app.config import Settings
 from app.errors import Refused, conflict, invalid, not_found, unauthorized, unavailable
 from app.streaming import KubeProblem, KubeReader
@@ -459,6 +458,8 @@ class Session(Protocol):
 
     def token(self) -> str | None: ...
 
+    def claims(self) -> dict[str, Any]: ...
+
 
 class KmsService:
     def __init__(self, settings: Settings, store: KmsStore, session: Session, kube: KubeReader | None = None) -> None:
@@ -475,8 +476,8 @@ class KmsService:
     # Who
 
     def _claims(self) -> dict[str, Any]:
-        token = self._session.token() if self._session.enabled else None
-        return token_claims(token) if token else {}
+        """The requesting operator's verified claims."""
+        return self._session.claims() if self._session.enabled else {}
 
     def _roles(self) -> list[Any]:
         """The signed-in operator's realm roles and roles on the platform's client."""
@@ -506,10 +507,14 @@ class KmsService:
     def _require(self, importing: bool = False) -> None:
         if not self.enabled:
             raise conflict("KMS deployment is off in this XANA.")
+        # Signed in, but without the role: 403, as a reader's change of the data; 401 means no session.
+        status = 403 if self._claims() else None
         if importing and not self.may_import():
-            raise unauthorized(f"Only an operator with the role {' or '.join(self.import_roles())} can do this.")
+            roles = " or ".join(self.import_roles())
+            raise Refused("unauthorized", f"Only an operator with the role {roles} can do this.", status)
         if not importing and not self.may_deploy():
-            raise unauthorized(f"Only an operator with the role {self._s.kms_admin_role} can deploy packages.")
+            role = self._s.kms_admin_role
+            raise Refused("unauthorized", f"Only an operator with the role {role} can deploy packages.", status)
 
     # State
 

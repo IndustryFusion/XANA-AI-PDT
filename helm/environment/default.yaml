@@ -71,7 +71,10 @@ timescaleEntityTable: entities
 
 # Realms, clients and the data model.
 keycloakRealm: iff                      # the platform's realm
-keycloakClientId: scorpio               # the platform's client operators sign in with
+keycloakClientId: scorpio               # the platform's client whose roles the broker checks (Factory-Admin, -Reader)
+keycloakOperatorClientId: xana-operator # the client operators sign in through, on Keycloak's page (DigitalTwin creates it)
+sessionIdleTimeoutS: 28800              # an operator's session ends after this long without activity (the realm's 8 h)
+sessionMaxLifespanS: 86400              # and at the latest this long after sign-in (the realm's 24 h)
 gatewayKeycloakRealm: dataspace         # the dataspace's realm
 dataSharingPolicy: minimal              # minimal, adjacent or timeseries
 fusekiDataset: iff
@@ -112,23 +115,45 @@ ingressClassName: traefik
 
 # The TLS Secret for ingressHost. It must be in xana-pdt; copy it there first.
 #   Example:  xana-tls
-#   If empty: plain HTTP, and the operator's password crosses the Ingress unencrypted.
+#   If empty: plain HTTP: with keycloakUrl set, the render stops unless publicUrl is https or allowHttp is true.
 ingressTlsSecret: ""
 
-# The platform's Keycloak as browsers reach it, with /auth if it has it.
+# The platform's Keycloak as the backend reaches it, with /auth if it has it: an https address, through the
+# platform's Ingress, unless allowHttp is true.
 #   Example:  https://keycloak.example.org/auth
 #   If empty: sign-in is off, and anyone who reaches the UI can use it.
 keycloakUrl: ""
+
+# Plain http with sign-in on: for publicUrl (given, or derived without ingressTlsSecret), keycloakUrl and
+# keycloakPublicUrl. Only for a local cluster whose network is trusted: the client secret, the sign-in code, the
+# session cookie and tokens then cross the network unencrypted, and the backend warns at every start. With it and an
+# http Keycloak address, the backend gets KEYCLOAK_ALLOW_HTTP=true.
+#   Example:  true (a local k3d cluster)
+#   If empty: false: the render stops for any of them that is http, naming it.
+allowHttp: false
+
+# XANA as browsers reach it: Keycloak sends operators back to publicUrl/api/auth/callback after the sign-in and to
+# publicUrl/ after the sign-out, so the client keycloakOperatorClientId must accept both. Used with keycloakUrl.
+#   Example:  https://xana.example.org
+#   If empty: https://ingressHost with ingressTlsSecret, else http://ingressHost; with neither, the render stops.
+publicUrl: ""
+
+# Keycloak as browsers reach it, when the backend reaches it under another address than keycloakUrl.
+#   Example:  https://login.example.org/auth
+#   If empty: keycloakUrl, the usual case.
+keycloakPublicUrl: ""
 
 # The factory this XANA serves, in the IFRIC registry.
 #   Example:  urn:ifric:factory:plant-1
 #   If empty: escalation to machine builders through IFRIC is off.
 factoryId: ""
 
-# A Keycloak client with a service account and read access to Scorpio, for machine events with nobody
-# signed in. Needs keycloakUrl, and KEYCLOAK_SERVICE_CLIENT_SECRET (Section 3).
+# A Keycloak client with a service account that holds Factory-Reader and Subscriber (or Factory-Admin) on Scorpio's
+# client: the only identity of machine events and live updates under sign-in. Needs keycloakUrl, and
+# KEYCLOAK_SERVICE_CLIENT_SECRET (Section 3).
 #   Example:  xana-events
-#   If empty: machine events start runs only while an operator is signed in.
+#   If empty: xana, the platform's client, when apply finds its Secret keycloak-client-secret-xana in
+#             platformNamespace; else machine events and live updates are off under sign-in, as NOTES says.
 keycloakServiceClientId: ""
 
 # The language model: ollama, openai (also OpenVINO and other OpenAI-compatible servers), anthropic or scripted.
@@ -222,11 +247,20 @@ alertaApiKey: ""
 eventWebhookSecret: ""
 
 # KEYCLOAK_SERVICE_CLIENT_SECRET
-#   For:      the service client that reads Scorpio for machine events.
+#   For:      the service client that reads and subscribes to Scorpio for machine events and live updates.
 #   Required: with keycloakServiceClientId.
 #   Get:      that client's Credentials tab in Keycloak.
-#   Read:     with the commented entry below, from Secret keycloak-client-secret-xana in platformNamespace.
+#   Read:     else from key CLIENT_SECRET of Secret keycloak-client-secret-xana in platformNamespace: the
+#             platform's client xana, whose ID is then the default.
 keycloakServiceClientSecret: ""
+
+# KEYCLOAK_OPERATOR_CLIENT_SECRET
+#   For:      the client operators sign in through (keycloakOperatorClientId), confidential.
+#   Required: with keycloakUrl.
+#   Get:      that client's Credentials tab in Keycloak.
+#   Read:     else from key CLIENT_SECRET of Secret keycloak-client-secret-xana-operator in platformNamespace,
+#             only with keycloakUrl set.
+keycloakOperatorClientSecret: ""
 
 # SETTINGS_ENCRYPTION_KEY
 #   For:      encrypting the dataspace client secret that operators enter, in the database. Keep it: a new
@@ -298,8 +332,10 @@ databaseCredentialsNamespace: $platformNamespace
 secretLookups:
   # The platform's Secrets, in platformNamespace (iff):
   - { variable: ALERTA_API_KEY, secret: alerta, key: alerta-admin-key, namespace: $platformNamespace }
-  # With keycloakServiceClientId set:
-  # - { variable: KEYCLOAK_SERVICE_CLIENT_SECRET, secret: keycloak-client-secret-xana, key: CLIENT_SECRET, namespace: $platformNamespace }
+  # The platform's service client xana (DigitalTwin creates it); found, keycloakServiceClientId defaults to xana:
+  - { variable: KEYCLOAK_SERVICE_CLIENT_SECRET, secret: keycloak-client-secret-xana, key: CLIENT_SECRET, namespace: $platformNamespace }
+  # The platform's operator client xana-operator, which operators sign in through; read only with keycloakUrl:
+  - { variable: KEYCLOAK_OPERATOR_CLIENT_SECRET, secret: keycloak-client-secret-xana-operator, key: CLIENT_SECRET, namespace: $platformNamespace }
   # XANA's own Secret, xana-pdt-credentials, in namespace (xana-pdt). Create it there (see README.md):
   - { variable: EVENT_WEBHOOK_SECRET, secret: xana-pdt-credentials, key: EVENT_WEBHOOK_SECRET, namespace: $namespace }
   - { variable: SETTINGS_ENCRYPTION_KEY, secret: xana-pdt-credentials, key: SETTINGS_ENCRYPTION_KEY, namespace: $namespace }

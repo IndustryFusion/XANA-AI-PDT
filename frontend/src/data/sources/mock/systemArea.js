@@ -132,6 +132,7 @@ export function createSystemArea(store, { connectionState }) {
       if (failed('dataspace') || !gatewayReachable) return down('Not reachable (simulated failure).')
       if (connectionState() === 'not_configured') return { id, label, status: 'not_configured', latencyMs: null, detail: 'No dataspace is configured.' }
     }
+    if (id === 'machine_events') return { id, label, status: 'ok', latencyMs, detail: 'Subscribed with the service identity (state active).' }
     return { id, label, status: 'ok', latencyMs, detail: address ? `Reached at ${address}` : null }
   }
 
@@ -156,9 +157,7 @@ export function createSystemArea(store, { connectionState }) {
       entry('broker_read', "Read the factory's data (context broker)", readStatus, readDetail),
       entry('broker_write', "Change the factory's data (context broker)", ...write),
       entry('mqtt_read', 'Live updates (MQTT broker)', readStatus, readStatus === 'ok' ? 'The MQTT broker accepts the operator for live updates.' : readDetail),
-      // Machine events are subscribed with the operator's identity, which needs the write role.
-      entry('machine_events', 'Machine events (subscription in the context broker)', write[0] === 'no_role' ? 'no_role' : 'ok',
-        write[0] === 'no_role' ? `No machine events: subscribing needs ${writeRole}.` : 'Subscribed with the operator\'s identity.'),
+      // Machine events run on the service identity, never the operator's: they are in the health checks only.
     ]
   }
 

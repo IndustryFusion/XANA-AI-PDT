@@ -36,9 +36,8 @@ export async function setControls(page, patch) {
   }, [CONTROLS_KEY, patch])
 }
 
-export async function signIn(page, { username = 'operator', password = 'operator' } = {}) {
-  await page.getByLabel('Username').fill(username)
-  await page.getByLabel('Password').fill(password)
+/** Signs in with the mock, which has no identity provider to go to: the sign-in button signs in in place. */
+export async function signIn(page) {
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 

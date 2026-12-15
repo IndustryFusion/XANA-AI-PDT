@@ -290,7 +290,6 @@ const ACCESS_LINES = {
   broker_read: { no_role: 'No read access (role missing)', refused: 'Access problem: reading the data' },
   broker_write: { no_role: 'No write access (role missing)', refused: 'Access problem: changing the data' },
   mqtt_read: { refused: 'Access problem: live updates' },
-  machine_events: { no_role: 'No machine events (role missing)', refused: 'Access problem: machine events' },
 }
 
 /** What the signed-in operator may not do, beside the health it doesn't change. */

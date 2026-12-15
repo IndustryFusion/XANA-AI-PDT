@@ -283,11 +283,32 @@ def _test(actual: object, condition: str) -> bool:
     return {"lte": text <= operand, "gte": text >= operand, "gt": text > operand}[op]
 
 
+class Admin:
+    """The signed-in operator: a Factory-Admin."""
+
+    subject = "id-operator"
+    username = "operator"
+
+    def client_roles(self) -> list[str]:
+        return ["Factory-Admin"]
+
+    def realm_roles(self) -> list[str]:
+        return []
+
+    def token(self) -> str:
+        return TOKEN
+
+
 class AdminSession:
-    """A signed-in Factory-Admin: may read and change the factory's data."""
+    """A signed-in Factory-Admin: may read and change the factory's data. Every request is theirs."""
 
     enabled = True
     client_id = "scorpio"
+    https = False
+    session_cookie = "xana_session"
+
+    def resolve(self, cookie, active=True) -> Admin:
+        return Admin()
 
     def may_write_data(self) -> bool:
         return True
@@ -297,6 +318,18 @@ class AdminSession:
 
     def status(self) -> dict:
         return {"user": {"username": "operator"}}
+
+
+class AsTheUi:
+    """Every request comes from the UI, which sends its request header on changes."""
+
+    def __init__(self, app) -> None:
+        self._app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http":
+            scope = {**scope, "headers": [*scope["headers"], (b"x-xana-request", b"1")]}
+        await self._app(scope, receive, send)
 
 
 def app_with(broker=None, rows=None, token=lambda: TOKEN, contexts=None, resolver=None, **settings) -> FastAPI:
@@ -312,6 +345,7 @@ def app_with(broker=None, rows=None, token=lambda: TOKEN, contexts=None, resolve
         **({"resolver": resolver} if resolver else {}),
     )
     errors.install(app)
+    app.add_middleware(AsTheUi)
     app.include_router(ngsi.router)
     return app
 

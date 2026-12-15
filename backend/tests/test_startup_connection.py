@@ -150,6 +150,12 @@ async def test_an_operator_of_another_company_keeps_the_connection():
 # ── The backend at startup ──────────────────────────────────────────────────
 
 
+def gateway_status(client):
+    """The connection's status as `/api/gateway/status` answers it, read directly: with sign-in on, the route needs a
+    session, and these tests are about what happens with nobody signed in."""
+    return client.portal.call(client.app.state.gateway_connection.status)
+
+
 def signed_in_app(url, space, **settings):
     values = {"keycloak_url": "http://sign-in.test", "inbox_poll_interval_s": 0.05} | settings
     return app_with(url, space, **values)
@@ -165,7 +171,7 @@ def test_sign_in_on_connects_at_startup_and_polls_the_inbox(fresh_database):
             if space.calls("GET", "/inbox/messages"):
                 break
             asyncio.run(asyncio.sleep(0.01))
-        status = client.get("/api/gateway/status").json()
+        status = gateway_status(client)
         assert status["state"] == "connected" and status["client_id"] == FACTORY
         polled = space.calls("GET", "/inbox/messages")
         assert polled and polled[0].headers["authorization"].removeprefix("Bearer ") in space.valid_tokens
@@ -178,8 +184,8 @@ def test_unreachable_at_startup_does_not_stop_the_backend(fresh_database):
     space.provider_down = True
     with TestClient(signed_in_app(url, space, gateway_client_secret=SECRET)) as client:
         assert client.get("/healthz").status_code == 200
-        assert client.get("/api/agent/runs").status_code == 200
-        status = client.get("/api/gateway/status").json()
+        assert client.get("/api/agent/runs").status_code == 401  # nobody signed in: the API needs a session
+        status = gateway_status(client)
         assert status["state"] == "disconnected"
 
 
@@ -197,7 +203,7 @@ def test_without_a_configured_client_nothing_is_tried(fresh_database, settings):
     space = Dataspace()
     with TestClient(signed_in_app(url, space, **settings)) as client:
         asyncio.run(asyncio.sleep(0.2))
-        assert client.get("/api/gateway/status").json()["state"] in ("not_configured", "disconnected")
+        assert gateway_status(client)["state"] in ("not_configured", "disconnected")
     assert not token_calls(space)
 
 
@@ -205,7 +211,7 @@ def test_without_a_gateway_nothing_is_tried():
     space = Dataspace()
     app = signed_in_app("postgresql://nobody@127.0.0.1:1/x", space, gateway_url=None, settings_encryption_key=None)
     with TestClient(app) as client:
-        assert client.get("/api/gateway/status").json()["state"] == "not_configured"
+        assert gateway_status(client)["state"] == "not_configured"
     assert not space.requests
 
 

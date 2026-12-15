@@ -28,9 +28,6 @@ import { createStreamingArea } from './streamingArea'
 import { createKmsArea } from './kmsArea'
 import { createSystemArea } from './systemArea'
 
-/** Mock credentials, shown as a hint on the sign-in screen. */
-export const MOCK_CREDENTIALS = { username: 'operator', password: 'operator' }
-
 /** Builds the mock implementations of the interface areas on top of a store. */
 const MOCK_TOKEN_LIFETIME_S = 300
 
@@ -65,15 +62,14 @@ export function createAreas(store) {
       provider: 'Mock identity provider',
     })),
     getSession: withControls('session', sessionResult),
-    signIn: withControls('session', ({ username, password } = {}) => {
-      if (username !== MOCK_CREDENTIALS.username || password !== MOCK_CREDENTIALS.password) {
-        throw new DataError('session', 'unauthorized', 'Username or password is not correct.')
-      }
+    // No identity provider to go to: the mock signs the operator in where they are.
+    signIn: withControls('session', () => {
       store.update((s) => { s.session = { signedIn: true, revision: currentControls().sessionRevision }; return s })
-      return sessionResult()
+      return { redirect: null, session: sessionResult() }
     }),
     signOut: withControls('session', () => {
       store.update((s) => { s.session.signedIn = false; return s })
+      return { endSessionUrl: null }
     }),
     getFactory: withControls('session', () => structuredClone(store.get().factory)),
   }

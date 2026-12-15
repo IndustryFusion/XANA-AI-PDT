@@ -46,8 +46,10 @@ from app.api import (
     stream,
     streaming,
 )
-from app.auth import KeycloakSession
-from app.config import Settings, get_llm, load_settings
+from app.api.operator import OperatorScope
+from app.audit import AuditRequests
+from app.auth import KeycloakSession, current_operator
+from app.config import Settings, get_llm, load_settings, plain_http_warnings
 from app.dataspace.connection import GatewayConnection
 from app.dataspace.credentials import CredentialStore
 from app.dataspace.gateway import GatewayClient
@@ -86,12 +88,32 @@ DELETIONS_SETTLE_S = 5
 log = logging.getLogger(__name__)
 
 
+class SignInQueryFilter(logging.Filter):
+    """Drops the query from uvicorn's access line of a request under `/api/auth/`: the return from the identity
+    provider carries the sign-in's code, `state` and error description there (design 15). Method, path and status
+    stay."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        # uvicorn's access line: (client, method, path with query, HTTP version, status).
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str) and args[2].startswith("/api/auth/"):
+            record.args = (args[0], args[1], args[2].split("?", 1)[0], args[3], args[4])
+        return True
+
+
 def configure_logging(settings: Settings, redactor: Redactor) -> None:
     """Root logging with secret redaction; uvicorn is started with `log_config=None` so it uses this."""
     handler = logging.StreamHandler()
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     handler.addFilter(RedactingFilter(redactor))
     logging.basicConfig(level=settings.log_level, handlers=[handler], force=True)
+    install_access_log_filter()
+
+
+def install_access_log_filter() -> None:
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(item, SignInQueryFilter) for item in access.filters):
+        access.addFilter(SignInQueryFilter())
 
 
 @dataclass(frozen=True)
@@ -142,6 +164,10 @@ def create_app(
 ) -> FastAPI:
     settings = settings or load_settings()
     redactor = settings.redactor()
+    if settings.backend_reload:
+        # uvicorn's reloader runs the application in a process of its own, where `python -m app` configured nothing:
+        # without this it has no access log, no audit record and no redaction.
+        configure_logging(settings, redactor)
     memory_url = settings.postgres_memory_url.get_secret_value()
     migrator = Migrator(memory_url, redactor=redactor, connect_timeout=settings.health_timeout_s)
     session = session or KeycloakSession(settings)
@@ -155,23 +181,24 @@ def create_app(
     gateway_connection = GatewayConnection(
         settings,
         CredentialStore(db, encryption_key and encryption_key.get_secret_value(), schema_ready),
-        company_id=lambda: session.status().get("company_id"),
+        company_id=session.company_id,
         transport=gateway_transport,
     )
     registry = RegistryClient(settings, gateway_connection.token, transport=gateway_transport)
     gateway_client = GatewayClient(gateway_connection, transport=gateway_transport, names=registry.names)
-    service_identity = ServiceIdentity(settings)
+    # The service client's token is verified with the same keys as the operators' (design 10).
+    service_identity = ServiceIdentity(settings, verifier=getattr(session, "verifier", None))
 
-    def triggered_token() -> str | None:
-        """For what runs without an operator asking. Never for what someone asks through `/api`."""
-        return service_identity.token() or session.token()
+    # For what runs without an operator asking: the service identity only, never an operator's token, and never
+    # for what someone asks through `/api`.
+    triggered_token = service_identity.token
 
     machine_watch = MachineWatch(
         settings,
         triggered_token,
         session.enabled,
         identity_problem=lambda: service_identity.problem,
-        by_operator=lambda: session.enabled and service_identity.token() is None,
+        identity_configured=service_identity.configured,
     )
     health = health or HealthService(
         settings,
@@ -227,14 +254,25 @@ def create_app(
         timeout_s=settings.health_timeout_s,
     )
 
+    triggered_ontology = FusekiOntologySource(
+        settings.fuseki_url,
+        settings.fuseki_dataset,
+        settings.fuseki_graph_base,
+        token=triggered_token,
+        timeout_s=settings.health_timeout_s,
+    )
+
     def conversation_agent(state: RunState) -> ConversationAgent:
+        # A triggered run's own work, such as the review of what the machine builder sent, reads as the service
+        # identity; a question an operator asks reads with their token, whatever started the run.
+        own = state.source != OPERATOR and current_operator() is None
         return ConversationAgent(
             agent.llm,
-            agent.context,
+            (agent.triggered_context or agent.context) if own else agent.context,
             agent.history,
             incident_store.memory_for(state),
             alerts=agent.alerts,
-            ontology=ontology,
+            ontology=triggered_ontology if own else ontology,
             llm_timeout_s=settings.llm_timeout_s,
             callbacks=callbacks,
         )
@@ -246,6 +284,8 @@ def create_app(
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        for warning in plain_http_warnings(settings):
+            log.warning(warning)
         # Startup never waits for, or fails on, a dependency. If the memory database is not
         # reachable yet, migrations and the restore of stored runs happen on the first request
         # that needs them (or from the memory health check).
@@ -258,8 +298,7 @@ def create_app(
             inbox.start()
             # With sign-in on as well: the backend's own client receives messages with nobody signed in.
             gateway_connection.start()
-        if not session.enabled:
-            live.start()
+        live.start()
         if settings.kms_deploy_enabled:
             app.state.kms.watch_builds()  # prepares packages again when the deployer's build key changes
         yield
@@ -295,14 +334,18 @@ def create_app(
     app.state.contexts = ContextAllowList(db, deployment_contexts(settings), schema_ready)
     app.state.deletions = DeletionLog(db, schema_ready)
     app.state.broker = ContextBroker(settings, session.token, contexts=app.state.contexts)
-    live = LiveUpdates(settings, session.token, session.enabled, app.state.broker)
+    # Live updates are shared by every operator, so they run on the service identity, with a broker client of their
+    # own: the explorer's carries the requesting operator's token.
+    live = LiveUpdates(
+        settings,
+        service_identity.token,
+        session.enabled,
+        ContextBroker(settings, service_identity.token, contexts=app.state.contexts),
+        identity_configured=service_identity.configured,
+        claims=service_identity.claims,
+    )
     app.state.live = live
     app.state.broker.on_write = live.expect_delivery
-
-    async def start_live_updates() -> None:
-        live.start()
-
-    session.on_sign_in.append(start_live_updates)
     session.on_sign_in.append(gateway_connection.on_sign_in)
     app.state.attribute_history = AttributeHistory(settings, session.token)
     app.state.prefixes = ContextPrefixes(settings.ngsi_context_url)
@@ -314,32 +357,37 @@ def create_app(
     app.state.service_identity = service_identity
     app.state.streaming = StreamingService(settings)
     app.state.kms = KmsService(settings, PostgresKmsStore(db), session)
-
-    async def wake_machine_watch() -> None:
-        machine_watch.wake()
-
-    session.on_sign_in.append(wake_machine_watch)
     errors.install(app)
+    install_access_log_filter()
     app.add_middleware(ConnectionInScope)
+    # Outside the operator's scope, so that it sees whom the route's class found; no CORS middleware, ever (design 4).
+    app.add_middleware(OperatorScope)
+    app.add_middleware(AuditRequests)
 
     @app.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:
         """Liveness only: the backend works without its dependencies, so it does not check them."""
         return {"status": "ok"}
 
-    app.include_router(auth.router)
-    app.include_router(diagnostics.router)
-    app.include_router(config.router)
-    app.include_router(runs.router)
-    app.include_router(incidents.router)
-    app.include_router(ngsi.router)
-    app.include_router(shacl.router)
-    app.include_router(alerta.router)
-    app.include_router(gateway.router)
-    app.include_router(ifric.router)
-    app.include_router(stream.router)
-    app.include_router(streaming.router)
-    app.include_router(kms.router)
+    # Every route under /api and both WebSockets declare their class (open, session, read, write, admin, KMS) as a
+    # dependency of their own: `app.api.operator`. The webhooks, the deployer's routes and /healthz keep their own
+    # checks.
+    for router in (
+        auth.router,
+        diagnostics.router,
+        config.router,
+        runs.router,
+        incidents.router,
+        ngsi.router,
+        shacl.router,
+        alerta.router,
+        gateway.router,
+        ifric.router,
+        stream.router,
+        streaming.router,
+        kms.router,
+    ):
+        app.include_router(router)
     app.include_router(kms.internal)
     app.include_router(events.router)
     return app

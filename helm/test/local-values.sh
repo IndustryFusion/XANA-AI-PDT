@@ -34,6 +34,8 @@ postgresSslMode: prefer
 ingressClassName: nginx
 ingressHost: xana.localhost
 callbackBaseUrl: ""
+# A local cluster: plain http is allowed should sign-in be turned on (keycloakUrl), as nothing serves https here.
+allowHttp: true
 secretLookups:
   - { variable: EVENT_WEBHOOK_SECRET, secret: xana-test-lookup, key: webhook, namespace: $namespace }
   - { variable: ALERTA_API_KEY, secret: alerta, key: alerta-admin-key, namespace: $platformNamespace }

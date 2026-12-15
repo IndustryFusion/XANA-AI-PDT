@@ -209,6 +209,7 @@
 .signin__brand > div { transform: translateY(3px); } /* as .brand__text: level with the mark */
 .signin__title { font-size: var(--text-xl); line-height: 1; margin-bottom: var(--space-1); }
 .signin__error { color: var(--tone-danger); font-weight: 600; }
+.signin__notice { font-weight: 600; }
 .signin__hint { font-size: var(--text-xs); }
 
 .config-error { max-width: 560px; }

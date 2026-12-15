@@ -28,6 +28,12 @@ from counts as present, so nothing stops a render that apply would pass.
 {{- $makeKey := "Make one with: python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'" -}}
 {{- $value := dict -}}
 {{- range $k, $v := $c }}{{ $_ := set $value $k ($v | toString) }}{{ end -}}
+{{- with .resolved.serviceClientId }}{{ $_ := set $value "KEYCLOAK_SERVICE_CLIENT_ID" . }}{{ end -}}
+{{- $_ := unset $value "PUBLIC_URL" -}}
+{{- with .resolved.publicUrl }}{{ $_ := set $value "PUBLIC_URL" . }}{{ end -}}
+{{- if and .resolved.publicUrl (not (index (.root.Values.backend.config | default dict) "PUBLIC_URL")) -}}
+{{- $_ := set $value "publicUrlDerived" "true" -}}
+{{- end -}}
 {{- /* The language model. */ -}}
 {{- if and (eq ($value.LLM_PROVIDER | default "") "anthropic") (not $has.ANTHROPIC_API_KEY) -}}
 {{- fail "ANTHROPIC_API_KEY is required when LLM_PROVIDER is anthropic" -}}
@@ -56,6 +62,35 @@ from counts as present, so nothing stops a render that apply would pass.
 {{- end -}}
 {{- if and $value.KEYCLOAK_SERVICE_CLIENT_ID (not $value.KEYCLOAK_URL) -}}
 {{- fail "KEYCLOAK_URL is required when KEYCLOAK_SERVICE_CLIENT_ID is set" -}}
+{{- end -}}
+{{- /* The sign-in on Keycloak's page: the operator client's secret and XANA's address as browsers reach it. */ -}}
+{{- if and $value.KEYCLOAK_URL (not $has.KEYCLOAK_OPERATOR_CLIENT_SECRET) -}}
+{{- fail "KEYCLOAK_OPERATOR_CLIENT_SECRET is required when KEYCLOAK_URL is set" -}}
+{{- end -}}
+{{- if and $value.KEYCLOAK_URL (not $value.PUBLIC_URL) -}}
+{{- fail "PUBLIC_URL is required when KEYCLOAK_URL is set" -}}
+{{- end -}}
+{{- range $name := list "PUBLIC_URL" "KEYCLOAK_PUBLIC_URL" -}}
+{{- with index $value $name -}}
+{{- if and $value.KEYCLOAK_URL (not (regexMatch "^https?://[^/?#\\s]+[^?#\\s]*$" .)) -}}
+{{- fail (printf "%s: must be an http or https address without a query, for example https://xana.example.org" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- /* Plain http with sign-in on only with allowHttp (design 17): the backend refuses an http Keycloak address
+without KEYCLOAK_ALLOW_HTTP, and the chart is the gate for XANA's own address. */ -}}
+{{- if and $value.KEYCLOAK_URL (not .root.Values.allowHttp) -}}
+{{- if hasPrefix "http://" (lower $value.PUBLIC_URL) -}}
+{{- if $value.publicUrlDerived -}}
+{{- fail (printf "PUBLIC_URL would be %s: the Ingress has no ingressTlsSecret. Set ingressTlsSecret, an https publicUrl, or allowHttp: true for a local cluster whose network is trusted (the session cookie and the sign-in code would cross it unencrypted)." $value.PUBLIC_URL) -}}
+{{- end -}}
+{{- fail "publicUrl (PUBLIC_URL) is an http address: set an https address, or allowHttp: true for a local cluster whose network is trusted (the session cookie and the sign-in code would cross it unencrypted)." -}}
+{{- end -}}
+{{- range $key, $name := dict "keycloakUrl" "KEYCLOAK_URL" "keycloakPublicUrl" "KEYCLOAK_PUBLIC_URL" -}}
+{{- if hasPrefix "http://" (lower (index $value $name | default "")) -}}
+{{- fail (printf "%s (%s) is an http address: set the platform's https address, or allowHttp: true for a local cluster whose network is trusted (the client secret and tokens would cross it unencrypted)." $key $name) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- /* Tracing: a key only a lookup would give, without a cluster, isn't known to be missing. */ -}}
 {{- if or (and $s.LANGFUSE_PUBLIC_KEY (not $has.LANGFUSE_SECRET_KEY)) (and $s.LANGFUSE_SECRET_KEY (not $has.LANGFUSE_PUBLIC_KEY)) -}}

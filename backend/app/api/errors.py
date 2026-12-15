@@ -21,6 +21,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.api.operator import clear_session_cookie
 from app.errors import Refused, invalid
 
 
@@ -29,7 +30,10 @@ def refused_response(refused: Refused) -> JSONResponse:
 
 
 async def _refused(request: Request, exc: Refused) -> JSONResponse:
-    return refused_response(exc)
+    response = refused_response(exc)
+    if exc.clear_session_cookie:
+        clear_session_cookie(response, request)
+    return response
 
 
 async def _validation(request: Request, exc: RequestValidationError) -> JSONResponse:

@@ -17,7 +17,8 @@
 
 The first message is the run's current state (`snapshot`), then every `step` and
 `status` in order. A `keepalive` message is sent whenever the run has been quiet
-for the keep-alive interval.
+for the keep-alive interval. With sign-in on, the stream lasts only while the
+operator's session and read role do.
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
+from app.api.operator import READ
+from app.api.stream_session import while_the_operator_reads
 from app.errors import Refused
 from app.runs.stream import UNKNOWN_RUN, Close, Subscriber
 
@@ -38,7 +41,7 @@ KEEPALIVE_S = 20.0
 SERVER_ERROR = 1011
 
 
-@router.websocket("/ws/run/{run_id}")
+@router.websocket("/ws/run/{run_id}", dependencies=[READ])
 async def run_stream(websocket: WebSocket, run_id: str) -> None:
     runs = websocket.app.state.runs
     await websocket.accept()
@@ -52,7 +55,7 @@ async def run_stream(websocket: WebSocket, run_id: str) -> None:
     sender = asyncio.create_task(_send(websocket, snapshot, sub, keepalive))
     receiver = asyncio.create_task(_receive(websocket))
     try:
-        await asyncio.wait({sender, receiver}, return_when=asyncio.FIRST_COMPLETED)
+        await while_the_operator_reads(websocket, sender, receiver)
     finally:
         runs.unsubscribe(run_id, sub)
         for task in (sender, receiver):

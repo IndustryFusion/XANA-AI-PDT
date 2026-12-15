@@ -39,8 +39,8 @@ from app.events.subscription import (
     ACTIVE,
     BROKER_UNREACHABLE,
     DELIVERY_FAILING,
+    NO_SERVICE_CLIENT,
     NOT_CONFIGURED,
-    REFUSED,
     TENANT_LIMIT,
     WAITING,
     MachineWatch,
@@ -92,7 +92,10 @@ HINTS = {
     "gateway": "Check GATEWAY_URL, and that the dataspace's gateway is running.",
     "dataspace_connector": "Connect on the Dataspace screen, and check this participant's adapter.",
     "ifric": "Check IFRIC_URL, with its port, and that it shares a realm with the dataspace.",
-    "machine_events": "Check CALLBACK_BASE_URL, and that the context broker can reach it and an identity is available.",
+    "machine_events": (
+        "Check CALLBACK_BASE_URL, that the context broker can reach it, and that the service client "
+        "(KEYCLOAK_SERVICE_CLIENT_ID) has Factory-Reader and Subscriber, or Factory-Admin, on the broker's client."
+    ),
 }
 
 
@@ -102,7 +105,6 @@ ACCESS_LABELS = {
     "broker_read": "Read the factory's data (context broker)",
     "broker_write": "Change the factory's data (context broker)",
     "mqtt_read": "Live updates (MQTT broker)",
-    "machine_events": "Machine events (subscription in the context broker)",
 }
 
 
@@ -206,9 +208,7 @@ class HealthService:
                     [
                         c.status
                         for c in checks
-                        if c.detail != NO_EVENTS
-                        and c.status != "not_configured"
-                        and not (c.id == "machine_events" and c.status == "unknown")
+                        if not (c.id == "machine_events" and self._events_off()) and c.status != "not_configured"
                     ]
                 ),
                 "checked_at": datetime.now(UTC).isoformat(),
@@ -337,12 +337,12 @@ class HealthService:
     # Access ------------------------------------------------------------------
 
     async def _access(self, rights: dict | None) -> list[dict]:
-        """What the signed-in operator may do, from their roles, tried with their token only where a role allows.
-        Never part of the platform's health."""
+        """What the requesting operator may do, from their roles, tried with their token only where a role allows.
+        Never part of the platform's health. Machine events are not: the subscription never uses an operator's
+        identity."""
         signin = bool(self._s.keycloak_url)
         if signin and rights is None:
-            ids = [cid for cid in ACCESS_LABELS if cid != "machine_events" or self._watching()]
-            return [_entry(cid, "not_signed_in", "Nobody is signed in.") for cid in ids]
+            return [_entry(cid, "not_signed_in", "Nobody is signed in.") for cid in ACCESS_LABELS]
         token = self._token() if signin and self._token else None
         if signin and not rights["read"]:
             missing = f"No read access: that needs {rights['read_role']}. The broker was not asked."
@@ -358,32 +358,11 @@ class HealthService:
             write = _entry("broker_write", "ok", f"The operator has {rights['write_role']}.")
         else:
             write = _entry("broker_write", "no_role", f"No write access: that needs {rights['write_role']}.")
-        entries = [read, write, mqtt]
-        if self._watching():
-            entries.append(self._events_access(rights if signin else None))
-        return entries
+        return [read, write, mqtt]
 
-    def _watching(self) -> bool:
-        return self._machine_watch is not None and self._machine_watch.state != NOT_CONFIGURED
-
-    def _events_access(self, rights: dict | None) -> dict:
-        """Machine events are subscribed with the operator's identity, which needs the broker's write role."""
-        watch = self._machine_watch
-        if not getattr(watch, "by_operator", True):
-            if watch.state == ACTIVE:
-                return _entry("machine_events", "ok", "Subscribed with the service identity, not the operator's.")
-            return _entry(
-                "machine_events", "unknown", f"Made with the service identity, not the operator's: {watch.detail}"
-            )
-        if rights is not None and not rights["write"]:
-            detail = f"No machine events: subscribing needs {rights['write_role']}."
-            return _entry("machine_events", "no_role", detail)
-        if watch.state == REFUSED:
-            detail = f"{watch.detail} The role allows it: likely a misconfiguration."
-            return _entry("machine_events", "refused", detail)
-        if watch.state == ACTIVE:
-            return _entry("machine_events", "ok", "Subscribed with the operator's identity.")
-        return _entry("machine_events", "unknown", f"Not checked: {watch.detail}")
+    def _events_off(self) -> bool:
+        """Machine events aren't set up here, so they don't count towards the overall result."""
+        return self._machine_watch is None or self._machine_watch.state == NOT_CONFIGURED
 
     async def _read_access(self, token: str | None) -> dict:
         address = f"{self._s.ngsi_url.rstrip('/')}/ngsi-ld/v1/types"
@@ -540,12 +519,10 @@ class HealthService:
     async def _machine_events_check(self) -> tuple[Status, str]:
         watch = self._machine_watch
         if watch is None or watch.state == NOT_CONFIGURED:
-            return "ok", NO_EVENTS
+            # Sign-in on without a service client says so; otherwise CALLBACK_BASE_URL isn't set.
+            return "ok", watch.detail if watch is not None and watch.detail == NO_SERVICE_CLIENT else NO_EVENTS
         if watch.state == ACTIVE:
             return "ok", watch.detail
-        if watch.state == REFUSED:
-            # The subscription is made with the operator's identity: its refusal is access, not an outage.
-            return "unknown", f"{watch.detail} See your access."
         return (
             "degraded" if watch.state in (WAITING, DELIVERY_FAILING, TENANT_LIMIT, BROKER_UNREACHABLE) else "error"
         ), watch.detail

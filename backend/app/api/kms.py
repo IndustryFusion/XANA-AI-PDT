@@ -21,6 +21,8 @@ from typing import Literal
 from fastapi import APIRouter, Header, Request, Response
 from pydantic import BaseModel, Field
 
+from app.api.operator import KMS, KMS_READ
+
 router = APIRouter(prefix="/api/kms", tags=["kms"])
 # Not under /api: neither the frontend's proxy nor the Ingress forward it. Only the deployer's Job calls it.
 internal = APIRouter(prefix="/internal/kms", include_in_schema=False)
@@ -38,31 +40,31 @@ class Action(BaseModel):
     dry_run: bool = True
 
 
-@router.get("")
+@router.get("", dependencies=[KMS_READ])
 async def state(request: Request) -> dict:
     """What each target holds, the uploaded packages, the latest actions, and whether the caller may act."""
     return await request.app.state.kms.state()
 
 
-@router.post("/packages")
+@router.post("/packages", dependencies=[KMS])
 async def upload(body: Upload, request: Request) -> dict:
     """Keeps a `.kms.zip`; answers its name, version and digest."""
     return await request.app.state.kms.upload(body.name, body.data_url)
 
 
-@router.delete("/packages/{digest}")
+@router.delete("/packages/{digest}", dependencies=[KMS])
 async def remove(digest: str, request: Request) -> dict:
     """Removes an uploaded package from the list; refused while the validation runs it or an action uses it."""
     return await request.app.state.kms.remove(digest)
 
 
-@router.post("/actions")
+@router.post("/actions", dependencies=[KMS])
 async def start(body: Action, request: Request) -> dict:
     """Starts the deployer's Job; a dry run unless `dry_run` is false."""
     return await request.app.state.kms.start(body.target, body.action, body.digest, body.dry_run)
 
 
-@router.get("/actions/{job}")
+@router.get("/actions/{job}", dependencies=[KMS_READ])
 async def progress(job: str, request: Request) -> dict:
     """The action's steps, log and, once ended, its result."""
     return await request.app.state.kms.progress(job)

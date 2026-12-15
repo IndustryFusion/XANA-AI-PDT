@@ -16,6 +16,8 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { entities } from '../../src/data'
+import { SHAPES } from '../../src/data/interface'
+import { checkShape } from '../../src/data/shape'
 import { GAVE_UP, healthState, RECONNECT_MS, STABLE_MS, useLiveUpdates } from '../../src/features/explorer/useLiveUpdates'
 
 afterEach(() => {
@@ -27,18 +29,34 @@ describe('live-update indicator', () => {
   test('the backend state decides: active works, setting up is connecting, anything else is unavailable', () => {
     expect(healthState({ status: 'ok', state: 'active' })).toBe('ok')
     expect(healthState({ status: 'unavailable', state: 'connecting' })).toBe('connecting')
-    expect(healthState({ status: 'unavailable', state: 'waiting_for_sign_in' })).toBe('connecting')
+    expect(healthState({ status: 'unavailable', state: 'waiting_for_identity' })).toBe('connecting')
+    expect(healthState({ status: 'not_configured', state: 'not_configured' })).toBe('unavailable')
+    expect(healthState({ status: 'unavailable', state: 'stopped' })).toBe('unavailable')
     expect(healthState({ status: 'unavailable', state: 'subscription_failed' })).toBe('unavailable')
     expect(healthState({ status: 'ok' })).toBe('ok')
   })
 
-  test('just after sign-in the indicator says connecting, not unavailable', async () => {
-    vi.spyOn(entities, 'getLiveUpdateHealth').mockResolvedValue({ status: 'unavailable', state: 'waiting_for_sign_in', detail: 'Live updates start after sign-in.' })
+  test('while the service identity has no token yet the indicator says connecting, not unavailable', async () => {
+    vi.spyOn(entities, 'getLiveUpdateHealth').mockResolvedValue({ status: 'unavailable', state: 'waiting_for_identity', detail: 'Live updates start once the service client has a token.' })
     vi.spyOn(entities, 'subscribeEntities').mockReturnValue(() => {})
     const { result } = renderHook(() => useLiveUpdates({ enabled: true, ids: ['urn:a'] }))
     await waitFor(() => expect(entities.getLiveUpdateHealth).toHaveBeenCalled())
     await act(async () => {})
     expect(result.current.status).toBe('connecting')
+  })
+
+  test('the backend\'s answer without a service client fits the interface', () => {
+    const answer = { status: 'not_configured', state: 'not_configured', detail: 'Live updates need the service client.' }
+    expect(checkShape(answer, SHAPES.entities.getLiveUpdateHealth)).toEqual([])
+  })
+
+  test('without a service client the indicator is unavailable and names it', async () => {
+    const detail = 'Live updates need the service client: set KEYCLOAK_SERVICE_CLIENT_ID and KEYCLOAK_SERVICE_CLIENT_SECRET.'
+    vi.spyOn(entities, 'getLiveUpdateHealth').mockResolvedValue({ status: 'not_configured', state: 'not_configured', detail })
+    vi.spyOn(entities, 'subscribeEntities').mockReturnValue(() => {})
+    const { result } = renderHook(() => useLiveUpdates({ enabled: true, ids: ['urn:a'] }))
+    await waitFor(() => expect(result.current.status).toBe('unavailable'))
+    expect(result.current.detail).toBe(detail)
   })
 
   test('unavailable shows the backend reason', async () => {

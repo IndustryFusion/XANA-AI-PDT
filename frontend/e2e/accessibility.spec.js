@@ -320,8 +320,9 @@ for (const theme of ['dark', 'light']) {
     test.use({ colorScheme: theme })
 
     test('sign-in screen has no accessibility violations', async ({ page }) => {
-      await page.goto('/')
-      await expect(page.getByLabel('Username')).toBeVisible()
+      await page.goto('/?signin_error=denied')
+      await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+      await expect(page.getByRole('alert')).toBeVisible()
       const results = await new AxeBuilder({ page }).analyze()
       expect(results.violations).toEqual([])
     })
@@ -341,13 +342,9 @@ for (const theme of ['dark', 'light']) {
 
 test('keyboard only: sign in and move between areas', async ({ page }) => {
   await page.goto('/incidents')
-  await expect(page.getByLabel('Username')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await page.keyboard.press('Tab')
-  await expect(page.getByLabel('Username')).toBeFocused()
-  await page.keyboard.type('operator')
-  await page.keyboard.press('Tab')
-  await expect(page.getByLabel('Password')).toBeFocused()
-  await page.keyboard.type('operator')
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Active incidents' })).toBeVisible()
 

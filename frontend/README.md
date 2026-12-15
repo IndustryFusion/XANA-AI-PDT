@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-The development server listens on all network interfaces (port 5173, or the next free port), so it can be opened from another machine at `http://<host-ip>:5173`; `npm run preview` does the same on port 4173. Use `npm run dev -- --port <port>` to pick a port. With the mock data source, sign in as `operator` / `operator`.
+The development server listens on all network interfaces (port 5173, or the next free port), so it can be opened from another machine at `http://<host-ip>:5173`; `npm run preview` does the same on port 4173. Use `npm run dev -- --port <port>` to pick a port. With the mock data source, *Sign in* signs in at once, with no password.
 
 ## With the backend
 
@@ -50,7 +50,7 @@ The data source is chosen at build time with `VITE_DATA_SOURCE`:
 
 An unknown value shows a configuration error naming the setting and the accepted values.
 
-**On the backend:** start the backend (`backend/README.md`, for example the local environment with `LLM_PROVIDER=scripted`), then `VITE_DATA_SOURCE=backend npm run dev`. The development server forwards `/api` and `/ws` to `XANA_BACKEND_URL` (default `http://localhost:8000`). Which operations the backend serves is listed in [`docs/data-interface.md`](docs/data-interface.md#backend-source).
+**On the backend:** start the backend (`backend/README.md`, for example the local environment with `LLM_PROVIDER=scripted`), then `VITE_DATA_SOURCE=backend npm run dev`. The development server forwards `/api` and `/ws` to `XANA_BACKEND_URL` (default `http://localhost:8000`). Which operations the backend serves is listed in [`docs/data-interface.md`](docs/data-interface.md#backend-source). With sign-in on, each browser has its own session: requests send its cookie on the UI's own origin and `X-XANA-Request: 1` on every change, and a request refused for want of a session shows the sign-in screen. *Sign in* goes to the identity provider's page, which returns to the screen; with sign-in on, the backend's `PUBLIC_URL` must be this server's address (`http://localhost:5173` by default), which the identity provider returns to.
 
 **End-to-end tests on the backend:** with the local environment running on the scripted model, `npm run test:e2e:backend` runs `e2e/backend/` against it (`XANA_BACKEND_URL` to point elsewhere). `npm run test:e2e` keeps running the mock tests only. To refresh the recorded backend answers used by the unit tests: `node scripts/record-backend-fixtures.mjs` (`BACKEND_URL`, default `http://localhost:8000`).
 

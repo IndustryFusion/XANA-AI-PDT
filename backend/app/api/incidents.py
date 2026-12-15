@@ -22,6 +22,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request
 
+from app.api.operator import READ
 from app.errors import invalid, not_found, unavailable
 from app.memory.store import OUTCOMES, IncidentStore, StoreUnavailable
 
@@ -39,7 +40,7 @@ def _incident_id(value: str) -> int:
     return int(value)
 
 
-@router.get("")
+@router.get("", dependencies=[READ])
 async def list_incidents(
     request: Request,
     machine_id: str | None = None,
@@ -61,7 +62,7 @@ async def list_incidents(
         raise unavailable(str(error)) from None
 
 
-@router.get("/{incident_id}")
+@router.get("/{incident_id}", dependencies=[READ])
 async def get_incident(incident_id: str, request: Request) -> dict[str, Any]:
     """A history record with its decision, resolution and every step of every round."""
     number = _incident_id(incident_id)
@@ -75,7 +76,7 @@ async def get_incident(incident_id: str, request: Request) -> dict[str, Any]:
     return incident
 
 
-@router.post("/{incident_id}/reopen", status_code=202)
+@router.post("/{incident_id}/reopen", status_code=202, dependencies=[READ])
 async def reopen_incident(incident_id: str, request: Request) -> dict[str, str]:
     """Starts a new run with the incident's machine and issue."""
     return {"run_id": await request.app.state.runs.reopen_incident(_incident_id(incident_id))}

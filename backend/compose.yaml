@@ -47,8 +47,17 @@ x-backend-env: &backend-env
   KEYCLOAK_URL: ${KEYCLOAK_URL:-}
   KEYCLOAK_REALM: ${KEYCLOAK_REALM:-iff}
   KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-scorpio}
+  KEYCLOAK_OPERATOR_CLIENT_ID: ${KEYCLOAK_OPERATOR_CLIENT_ID:-xana-operator}
+  KEYCLOAK_OPERATOR_CLIENT_SECRET: ${KEYCLOAK_OPERATOR_CLIENT_SECRET:-local-development-only-operator-secret}
+  PUBLIC_URL: ${PUBLIC_URL:-http://localhost:5173}
+  KEYCLOAK_PUBLIC_URL: ${KEYCLOAK_PUBLIC_URL:-}
+  # The local environment's Keycloak (the auth profile) serves plain http only, so this file allows it by default;
+  # it has an effect only once KEYCLOAK_URL is set. Installations use the chart, which refuses http unless allowHttp.
+  KEYCLOAK_ALLOW_HTTP: ${KEYCLOAK_ALLOW_HTTP:-true}
   KEYCLOAK_SERVICE_CLIENT_ID: ${KEYCLOAK_SERVICE_CLIENT_ID:-}
   KEYCLOAK_SERVICE_CLIENT_SECRET: ${KEYCLOAK_SERVICE_CLIENT_SECRET:-}
+  SESSION_IDLE_TIMEOUT_S: ${SESSION_IDLE_TIMEOUT_S:-28800}
+  SESSION_MAX_LIFESPAN_S: ${SESSION_MAX_LIFESPAN_S:-86400}
   CALLBACK_BASE_URL: ${CALLBACK_BASE_URL:-}
   EVENT_WEBHOOK_SECRET: ${EVENT_WEBHOOK_SECRET:-}
   FACTORY_ID: ${FACTORY_ID:-}
@@ -110,6 +119,10 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # One issuer, whichever address a request came to: the browser's, or the backend's inside the network. Keycloak
+      # refuses a refresh or a sign-out at one address with a token it issued at another.
+      KC_HOSTNAME: http://localhost:${XANA_KEYCLOAK_PORT:-8081}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     volumes:
       - ./keycloak:/opt/keycloak/data/import:ro
     ports:

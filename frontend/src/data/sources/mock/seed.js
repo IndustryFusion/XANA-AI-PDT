@@ -289,6 +289,7 @@ const HEALTH_CHECKS = [
   ['message-broker', 'Message broker', 4],
   ['llm', 'Language model', 240],
   ['gateway', 'Dataspace gateway', 64],
+  ['machine_events', 'Machine events', 12],
   ...(KNOWLEDGE_BASE_ENABLED ? [['knowledge-base', 'Knowledge base', 35]] : []),
 ]
 

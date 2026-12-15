@@ -21,7 +21,11 @@ This token is separate from the operator's. See the `gh-26-dataspace-connection`
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import contextlib
+import contextvars
+import json
 import logging
 import time
 from collections.abc import Callable
@@ -31,7 +35,6 @@ from typing import Any
 
 import httpx
 
-from app.auth import token_claims
 from app.config import Settings
 from app.dataspace.credentials import CredentialStore, StoredCredential
 from app.errors import Refused, conflict, invalid, unauthorized, unavailable
@@ -45,6 +48,19 @@ RENEW_MARGIN_S = 120
 MAX_RENEW_FAILURES = 3
 PROVIDER_TIMEOUT_S = 10
 HEALTH_TIMEOUT_S = 5
+
+
+def token_claims(token: str) -> dict[str, Any]:
+    """The claims of the dataspace connection's own token, without verifying its signature: a token of the
+    dataspace's identity provider (GATEWAY_KEYCLOAK_URL), which the backend's own client fetched itself, shown on the
+    dataspace screen and read for its participant ID. It decides no operator's identity or rights: the platform's
+    tokens, which do, are verified (`app.tokens`)."""
+    try:
+        payload = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except (IndexError, ValueError, binascii.Error):
+        return {}
+    return claims if isinstance(claims, dict) else {}
 
 
 @dataclass(frozen=True)
@@ -249,7 +265,8 @@ class GatewayConnection:
             self._token, self._secret, self._client_id = token, chosen, client_id
             self._failures, self._stopped, self._last_problem = 0, False, None
             self._retrying = False
-            self._renewal = asyncio.create_task(self._keep_fresh())
+            # In a context of its own: it belongs to no request, so it must not go on as the operator who connected.
+            self._renewal = asyncio.create_task(self._keep_fresh(), context=contextvars.Context())
         return await self.status()
 
     async def disconnect(self) -> None:
@@ -340,7 +357,7 @@ class GatewayConnection:
     def start(self) -> None:
         """Connects in the background. While the dataspace can't be reached, it tries again every check."""
         if self._starting is None or self._starting.done():
-            self._starting = asyncio.create_task(self._start_up())
+            self._starting = asyncio.create_task(self._start_up(), context=contextvars.Context())
 
     async def on_sign_in(self) -> None:
         self.start()

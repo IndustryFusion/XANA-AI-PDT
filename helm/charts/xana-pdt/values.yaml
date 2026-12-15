@@ -17,6 +17,9 @@
 # The namespace the platform's Secrets are read from when deploying: the database operator's Secret, and each
 # secretLookups entry without a namespace of its own. It changes no address.
 platformNamespace: iff
+# Plain http with sign-in on (PUBLIC_URL, KEYCLOAK_URL, KEYCLOAK_PUBLIC_URL), for a local cluster only; see
+# environment/default.yaml. With it and an http Keycloak address, the backend gets KEYCLOAK_ALLOW_HTTP=true.
+allowHttp: false
 # For the render checks only (helm/test/check_render.py): "<namespace>/<name>" to the Secret's keys, in plain
 # text, read in place of the cluster's Secrets. Leave it unset.
 testLookups: null
@@ -39,6 +42,11 @@ backend:
     LOG_LEVEL: INFO
     KEYCLOAK_REALM: iff
     KEYCLOAK_CLIENT_ID: scorpio
+    # The client operators sign in through, with sign-in on; its secret is KEYCLOAK_OPERATOR_CLIENT_SECRET.
+    KEYCLOAK_OPERATOR_CLIENT_ID: xana-operator
+    # An operator's session ends after this long without activity, and at the latest this long after sign-in.
+    SESSION_IDLE_TIMEOUT_S: "28800"
+    SESSION_MAX_LIFESPAN_S: "86400"
     NGSI_URL: http://scorpio-all-in-one-runner.iff.svc.cluster.local:9090
     PGREST_URL: http://pgrest.iff.svc.cluster.local:3000
     GATEWAY_KEYCLOAK_REALM: dataspace
@@ -81,6 +89,10 @@ backend:
   #   - { variable: ALERTA_API_KEY, secret: alerta, key: alerta-admin-key, namespace: $platformNamespace }
   # A variable also in `secret` is taken from there.
   secretLookups: []
+  # KEYCLOAK_SERVICE_CLIENT_ID when config doesn't set it, sign-in is on (KEYCLOAK_URL) and the backend has
+  # KEYCLOAK_SERVICE_CLIENT_SECRET: the platform's client, whose secret is in Secret keycloak-client-secret-xana.
+  # Machine events and live updates use only this identity under sign-in.
+  defaultServiceClientId: xana
 
 # The backend's identity. With create: false, name an existing ServiceAccount in the release's namespace.
 serviceAccount:

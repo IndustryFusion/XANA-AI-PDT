@@ -100,6 +100,8 @@ jobs:
     timeout-minutes: 30
     env:
       LLM_PROVIDER: scripted
+      # The auth profile's Keycloak serves plain http only: allowed for this local environment.
+      KEYCLOAK_ALLOW_HTTP: "true"
     steps:
       - uses: actions/checkout@v4
 
@@ -128,7 +130,7 @@ jobs:
           TEST_MQTT_PLATFORM_URL: mqtt://127.0.0.1:1884
           TEST_MQTT_PLATFORM_NOTIFY_URL: mqtt://emqx-platform:1883
           TEST_MQTT_PLATFORM_CONTAINER: xana-ai-pdt-emqx-platform-1
-          TEST_KEYCLOAK_URL: http://127.0.0.1:8081
+          TEST_KEYCLOAK_URL: http://localhost:8081
           TEST_MEMORY_URL: postgresql://xana@127.0.0.1:5432/memory
           TEST_FUSEKI_URL: http://127.0.0.1:3030
           FUSEKI_ADMIN_PASSWORD: admin
@@ -141,7 +143,10 @@ jobs:
           docker compose -f compose.yaml stop backend
           TEST_FUSEKI_CALLBACK_HOST=$(docker network inspect xana-ai-pdt_default -f '{{(index .IPAM.Config 0).Gateway}}')
           export TEST_FUSEKI_CALLBACK_HOST
-          pytest tests/test_explorer_real.py tests/test_live_updates_real.py tests/test_ontology_real.py tests/test_alerta_real.py tests/test_contexts_real.py
+          # Keycloak under the address the backend's container uses, next to the one browsers use.
+          TEST_KEYCLOAK_INTERNAL_URL=http://$(docker inspect xana-ai-pdt-keycloak-1 -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'):8080
+          export TEST_KEYCLOAK_INTERNAL_URL
+          pytest tests/test_explorer_real.py tests/test_live_updates_real.py tests/test_ontology_real.py tests/test_alerta_real.py tests/test_contexts_real.py tests/test_sessions_real.py
           docker compose -f compose.yaml start backend
           timeout 120 sh -c 'until curl -sf http://127.0.0.1:8000/healthz > /dev/null; do sleep 2; done'
 
@@ -156,7 +161,7 @@ jobs:
           TEST_BROKER_URL: http://127.0.0.1:9090
           TEST_ALERTA_URL: http://127.0.0.1:8082/api
           TEST_ALERTA_KEY: local-development-only-key
-          TEST_KEYCLOAK_URL: http://127.0.0.1:8081
+          TEST_KEYCLOAK_URL: http://localhost:8081
         run: |
           docker compose -f compose.yaml --profile alerts up -d --no-deps backend alerta
           timeout 120 sh -c 'until curl -sf http://127.0.0.1:8000/healthz > /dev/null; do sleep 2; done'
@@ -186,6 +191,24 @@ jobs:
           XANA_BACKEND_URL: http://127.0.0.1:8000
           XANA_E2E_MQTT_CONTAINER: xana-ai-pdt-emqx-1
         run: npm run test:e2e:backend
+
+      # The same backend with sign-in on: these tests skip themselves in the run above.
+      - name: Sign-in and sessions against the real Keycloak
+        working-directory: frontend
+        env:
+          KEYCLOAK_URL: http://keycloak:8080
+          KEYCLOAK_PUBLIC_URL: http://localhost:8081
+          PUBLIC_URL: http://127.0.0.1:5175
+          KEYCLOAK_SERVICE_CLIENT_ID: xana-events
+          KEYCLOAK_SERVICE_CLIENT_SECRET: local-development-only-secret
+          XANA_BACKEND_URL: http://127.0.0.1:8000
+          XANA_E2E_SIGNIN: "1"
+          XANA_E2E_BROKER_URL: http://127.0.0.1:9090
+          XANA_E2E_BACKEND_RESTART: "sh -c 'docker restart xana-ai-pdt-backend-1 > /dev/null && timeout 120 sh -c \"until curl -sf http://127.0.0.1:8000/healthz > /dev/null; do sleep 1; done\"'"
+        run: |
+          docker compose -f ../backend/compose.yaml up -d --no-deps backend
+          timeout 120 sh -c 'until curl -sf http://127.0.0.1:8000/healthz > /dev/null; do sleep 2; done'
+          npm run test:e2e:backend -- signin.spec.js sessions.spec.js
 
       - name: Local environment logs
         if: failure()

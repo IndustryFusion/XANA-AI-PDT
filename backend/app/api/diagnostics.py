@@ -15,10 +15,12 @@
 #
 from fastapi import APIRouter, Request
 
+from app.api.operator import READ
+
 router = APIRouter(prefix="/api", tags=["diagnostics"])
 
 
-@router.get("/diagnostics")
+@router.get("/diagnostics", dependencies=[READ])
 async def diagnostics(request: Request, fresh: bool = False) -> dict:
     """Health of each dependency. Answers even when every dependency is down."""
     return await request.app.state.health.report(fresh=fresh)

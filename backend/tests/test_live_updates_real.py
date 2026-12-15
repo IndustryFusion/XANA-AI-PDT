@@ -45,6 +45,7 @@ from app.errors import Refused
 from app.ngsi.broker import ContextBroker
 from app.ngsi.live import SUBSCRIPTION_NAME, LiveUpdates, Refusal, mqtt_messages
 from tests.conftest import make_settings
+from tests.keycloak_flow import OPERATOR_CLIENT, store_sign_in
 from xana_agent.literals import literal
 
 BROKER = os.environ.get("TEST_BROKER_URL")
@@ -511,12 +512,12 @@ async def test_updates_go_on_past_the_tokens_life_and_after_the_broker_restarts(
     headers = {"Authorization": f"Bearer {admin}"}
     before = httpx.get(realm, headers=headers).json()["accessTokenLifespan"]
     assert httpx.put(realm, headers=headers, json={"accessTokenLifespan": 70}).status_code == 204
-    settings = make_settings(keycloak_url=KEYCLOAK)
+    settings = make_settings(keycloak_url=KEYCLOAK, **OPERATOR_CLIENT)
     session = KeycloakSession(settings)
     try:
-        await session.connect("operator", "operator")
-        first = session.token()
-        live, _ = live_updates(token=session.token, sign_in=True, url=PLATFORM, notify=PLATFORM_NOTIFY)
+        operator = await store_sign_in(session, "operator", "operator")
+        first = operator.token()
+        live, _ = live_updates(token=operator.token, sign_in=True, url=PLATFORM, notify=PLATFORM_NOTIFY)
         live.start()
         await state_is(live, "active")
         await arrives(live, entity, 1)
@@ -524,7 +525,7 @@ async def test_updates_go_on_past_the_tokens_life_and_after_the_broker_restarts(
         assert first in created["notification"]["endpoint"]["uri"]
 
         await asyncio.sleep(75)  # the first token has run out
-        assert session.token() != first
+        assert operator.token() != first
         [renewed] = await ours()
         assert first not in renewed["notification"]["endpoint"]["uri"]
         await arrives(live, entity, 2)
@@ -538,7 +539,6 @@ async def test_updates_go_on_past_the_tokens_life_and_after_the_broker_restarts(
         await live.stop()
         await none_left()
     finally:
-        await session.logout()
         await session.close()
         httpx.put(realm, headers=headers, json={"accessTokenLifespan": before})
 

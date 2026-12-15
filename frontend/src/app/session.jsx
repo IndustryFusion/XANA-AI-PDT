@@ -14,11 +14,12 @@
 // limitations under the License.
 //
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import { session as sessionApi } from '../data'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { onDataEvent, session as sessionApi, SESSION_REFUSED } from '../data'
 import { ErrorState, LoadingState } from '../ui/components'
-import SignInScreen from './SignInScreen'
+import SignInScreen, { sessionEndedNotice, SIGNED_OUT } from './SignInScreen'
 import { endSessionState } from './lastPath'
+import { currentScreen, forgetSignedOut, forgetSignInError, navigation, noteSignedOut, signedOutBefore, signInError as signInErrorOf } from './navigation'
 
 export const SESSION_CHECK_MS = 60_000
 /** How often to look for a backend that could not be reached when the UI loaded. */
@@ -29,13 +30,25 @@ export const SessionContext = createContext(null)
 /**
  * Shows the sign-in screen when authentication is enabled and there is no
  * valid session; otherwise renders the application. The session is re-checked
- * periodically. The URL is left untouched, so after signing in (again) the
- * operator is on the screen they requested.
+ * periodically, and at once when the backend refuses a request for want of a
+ * session (after a restart, say). Signing in leaves for the identity provider's
+ * page, which returns to the screen the operator was on; signing out leaves for
+ * its sign-out page, which returns to XANA's start. A failed sign-in comes back
+ * as `?signin_error=<kind>`, read once and removed from the address.
  */
 export function SessionGate({ children, checkIntervalMs = SESSION_CHECK_MS }) {
-  const [state, setState] = useState({ phase: 'loading', authConfig: null, session: null, error: null })
+  // `ended`: why the session ended by itself, `{ reason, afterS }`, which the sign-in screen tells.
+  const [state, setState] = useState({ phase: 'loading', authConfig: null, session: null, error: null, ended: null })
   const [attempt, setAttempt] = useState(0)
   const [signOutError, setSignOutError] = useState(null)
+  // Read when the page loads, then forgotten: why the sign-in at the identity provider failed, and whether the operator
+  // signed out.
+  const [signInError, setSignInError] = useState(signInErrorOf)
+  const [signedOut, setSignedOut] = useState(signedOutBefore)
+  useEffect(() => {
+    forgetSignInError()
+    forgetSignedOut()
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -45,7 +58,7 @@ export function SessionGate({ children, checkIntervalMs = SESSION_CHECK_MS }) {
         const current = await sessionApi.getSession()
         if (cancelled) return
         const signedIn = !authConfig.enabled || current.valid
-        setState({ phase: signedIn ? 'ready' : 'signin', authConfig, session: current, error: null })
+        setState({ phase: signedIn ? 'ready' : 'signin', authConfig, session: current, error: null, ended: current.ended ?? null })
       } catch (error) {
         if (!cancelled) setState({ phase: 'error', authConfig: null, session: null, error })
       }
@@ -80,7 +93,7 @@ export function SessionGate({ children, checkIntervalMs = SESSION_CHECK_MS }) {
     const id = setInterval(async () => {
       try {
         const current = await sessionApi.getSession()
-        setState((s) => ({ ...s, phase: current.valid ? s.phase : 'signin', session: current }))
+        setState((s) => ({ ...s, phase: current.valid ? s.phase : 'signin', session: current, ended: current.valid ? null : current.ended ?? null }))
       } catch {
         // A failed check is not proof of expiry; keep working and check again later.
       }
@@ -88,19 +101,59 @@ export function SessionGate({ children, checkIntervalMs = SESSION_CHECK_MS }) {
     return () => clearInterval(id)
   }, [state.phase, authEnabled, checkIntervalMs])
 
-  const signIn = useCallback(async (credentials) => {
-    const current = await sessionApi.signIn(credentials)
-    setState((s) => ({ ...s, phase: 'ready', session: current }))
+  // A request refused with 401: the session may have ended (a missing role is a 403, shown where it happened). One
+  // check at a time decides.
+  const checking = useRef(false)
+  useEffect(() => {
+    if (state.phase !== 'ready' || !authEnabled) return undefined
+    let active = true
+    const stop = onDataEvent(SESSION_REFUSED, async (details) => {
+      if (checking.current) return
+      checking.current = true
+      try {
+        const current = await sessionApi.getSession()
+        // The refusal cleared the cookie, so the status may no longer know why the session ended; the refusal did.
+        const ended = current.ended ?? (details?.reason ? details : null)
+        if (active && !current.valid) setState((s) => ({ ...s, phase: 'signin', session: current, ended }))
+      } catch {
+        // A failed check is not proof of expiry; the periodic check goes on.
+      } finally {
+        checking.current = false
+      }
+    })
+    return () => { active = false; stop() }
+  }, [state.phase, authEnabled])
+
+  const signIn = useCallback(async () => {
+    const result = await sessionApi.signIn({ returnTo: currentScreen() })
+    if (result?.redirect) {
+      navigation.assign(result.redirect) // the identity provider's page; it returns to this screen
+      return
+    }
+    setSignInError(null)
+    setSignedOut(false)
+    setState((s) => ({ ...s, phase: 'ready', session: result?.session ?? null, ended: null }))
   }, [])
 
   const signOut = useCallback(async () => {
     setSignOutError(null)
+    let result
     try {
-      await sessionApi.signOut()
-      setState((s) => ({ ...s, phase: 'signin', session: null }))
+      result = await sessionApi.signOut()
     } catch (error) {
       setSignOutError(error) // the session may still be active, so the sign-in screen would mislead
+      return
     }
+    if (result?.endSessionUrl) {
+      noteSignedOut()
+      // The identity provider ends its session too, then returns to XANA. The address holds the ID token: kept
+      // nowhere (no state, no storage, no log) and replacing this history entry.
+      navigation.replace(result.endSessionUrl)
+      return
+    }
+    setSignInError(null)
+    setSignedOut(true)
+    setState((s) => ({ ...s, phase: 'signin', session: null, ended: null }))
   }, [])
 
   if (state.phase === 'loading') {
@@ -114,7 +167,8 @@ export function SessionGate({ children, checkIntervalMs = SESSION_CHECK_MS }) {
     )
   }
   if (state.phase === 'signin') {
-    return <SignInScreen provider={state.authConfig?.provider} onSignIn={signIn} />
+    const notice = sessionEndedNotice(state.ended) ?? (signedOut ? SIGNED_OUT : null)
+    return <SignInScreen provider={state.authConfig?.provider} onSignIn={signIn} notice={notice} error={signInError} />
   }
 
   return (

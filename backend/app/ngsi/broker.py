@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-"""The explorer's calls to the context broker: `NGSI_URL`, with the session's token.
+"""The explorer's calls to the context broker: `NGSI_URL`, with the requesting operator's token.
 
 Every address comes from the configuration. Identifiers from a caller go into a path only
 percent-encoded, and into a query only as parameters.
@@ -236,7 +236,7 @@ class ContextBroker:
     async def _editing(self, entity_id: str) -> AsyncIterator[None]:
         """One read-then-write at a time per entity, as the broker can't say that a write came too late.
 
-        This covers this process, which is the only one in a deployment while the session is per process.
+        This covers this process, which is the only one in a deployment while sessions live in its memory.
         Another writer can still change an attribute between the read and the write.
         """
         lock, users = self._entity_locks.get(entity_id, (asyncio.Lock(), 0))

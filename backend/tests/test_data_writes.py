@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from app.api import errors, ngsi
 
 ID = "urn:ngsi-ld:Machine:m1"
+HEADER = {"X-XANA-Request": "1"}
 WRITES = [
     ("patch", f"/api/ngsi/entities/{ID}/attrs", {"json": {"a": {"type": "Property", "value": 1}}}),
     ("post", f"/api/ngsi/entities/{ID}/attrs", {"json": {"a": {"type": "Property", "value": 1}}}),
@@ -47,17 +48,27 @@ class Broker:
 def app_for(*, enabled=True, writes=False):
     app = FastAPI()
 
+    class Operator:
+        subject, username = "id-operator", "operator"
+
+        def client_roles(self):
+            return ["Factory-Admin" if writes else "Factory-Reader"]
+
+        def realm_roles(self):
+            return []
+
     class Session:
+        """Every request is the signed-in operator's: an administrator, or a reader."""
+
         client_id = "scorpio"
+        https = False
+        session_cookie = "xana_session"
 
         def __init__(self):
             self.enabled = enabled
 
-        def may_write_data(self):
-            return writes
-
-        def write_role(self):
-            return "Factory-Admin on client scorpio"
+        def resolve(self, cookie, active=True):
+            return Operator()
 
         def status(self):
             return {"user": {"username": "operator"}}
@@ -72,12 +83,10 @@ def app_for(*, enabled=True, writes=False):
 @pytest.mark.parametrize(("method", "url", "kwargs"), WRITES)
 def test_an_operator_who_may_not_change_the_data_is_refused_before_the_broker(method, url, kwargs):
     app = app_for(writes=False)
-    answer = getattr(TestClient(app), method)(url, **kwargs)
+    answer = getattr(TestClient(app, headers=HEADER), method)(url, **kwargs)
     assert answer.status_code == 403
     assert answer.json()["error"]["kind"] == "unauthorized"
-    assert answer.json()["error"]["message"] == (
-        "Only an operator with Factory-Admin on client scorpio can change the factory's data."
-    )
+    assert answer.json()["error"]["message"] == "Only an operator with Factory-Admin on client scorpio can do this."
     assert app.state.broker.calls == []
 
 
@@ -85,7 +94,7 @@ def test_an_operator_who_may_not_change_the_data_is_refused_before_the_broker(me
 @pytest.mark.parametrize(("method", "url", "kwargs"), WRITES)
 def test_a_factory_admin_or_a_backend_without_sign_in_changes_the_data(method, url, kwargs, enabled, writes):
     app = app_for(enabled=enabled, writes=writes)
-    answer = getattr(TestClient(app), method)(url, **kwargs)
+    answer = getattr(TestClient(app, headers=HEADER), method)(url, **kwargs)
     assert answer.status_code < 300
     assert len(app.state.broker.calls) == 1
 

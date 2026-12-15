@@ -16,7 +16,7 @@
 
 /** Run operations served by the backend (`/api/agent/…`), and the live run stream. */
 import { DataError } from '../../errors'
-import { basePath, request, seg } from './http'
+import { basePath, NO_SESSION_CLOSE, request, seg, sessionRefused } from './http'
 import { fromBackend, outboundFiles, toBackend } from './map'
 
 const AREA = 'runs'
@@ -83,6 +83,9 @@ export function subscribeRun(runId, onEvent) {
       if (ended) return
       if (closeEvent.code === UNKNOWN_RUN) {
         end('not_found', `Run ${runId} is no longer active.`)
+      } else if (closeEvent.code === NO_SESSION_CLOSE) {
+        end('unauthorized', 'Sign in first: the run stream needs a valid session.')
+        sessionRefused()
       } else if (!live) {
         end('unavailable', 'The live connection to the backend could not be opened.')
       } else {

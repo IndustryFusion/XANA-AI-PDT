@@ -219,11 +219,7 @@ describe('coming back', () => {
 
   test('when the session ends, the Alerts area forgets its view', async () => {
     const user = userEvent.setup()
-    const signIn = async () => {
-      await user.type(await screen.findByLabelText('Username'), 'operator')
-      await user.type(screen.getByLabelText('Password'), 'operator')
-      await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    }
+    const signIn = async () => user.click(await screen.findByRole('button', { name: 'Sign in' }))
     renderApp({ path: `${paths.alerts()}?environment=Production` })
     await signIn()
     await waitFor(async () => expect((await rows()).length).toBeGreaterThan(1))

@@ -67,7 +67,6 @@ const ARGS = {
   'kms.getAction': (f) => [f.body.job],
   'session.getAuthConfig': () => [],
   'session.getSession': () => [],
-  'session.signIn': () => [{ username: 'operator', password: 'operator' }],
   'session.signOut': () => [],
   'session.getFactory': () => [],
   'dataspace.resolveNames': () => [['urn:example:xana-builder']],
@@ -129,9 +128,10 @@ function replay(fixture) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('backend source matches the documented shapes (recorded backend)', () => {
-  test('every operation the backend serves has a recording, except the streams and a save, refused without a call', () => {
+  test('every operation the backend serves has a recording, except the streams, a save refused without a call and the sign-in, a navigation', () => {
     const served = Object.entries(backend.SERVED).flatMap(([area, ops]) => ops.map((op) => `${area}.${op}`))
-    const expected = served.filter((op) => !['runs.subscribeRun', 'entities.subscribeEntities', 'system.saveServiceSettings'].includes(op)).sort()
+    const unrecorded = ['runs.subscribeRun', 'entities.subscribeEntities', 'system.saveServiceSettings', 'session.signIn']
+    const expected = served.filter((op) => !unrecorded.includes(op)).sort()
     expect(Object.keys(ARGS).sort()).toEqual(expected)
     for (const op of expected) expect(fixtures[op], op).toBeDefined()
   })
@@ -152,6 +152,20 @@ describe('backend source matches the documented shapes (recorded backend)', () =
       kind: 'conflict',
       message: fixture.body.error.message,
     })
+  })
+
+  test('session.signIn: a navigation to the backend\'s sign-in with the screen to return to, without a request', async () => {
+    const methods = replay(fixtures['session.getSession'])
+    const answer = await bindArea('session', backend.session).signIn({ returnTo: '/explorer?type=Machine#a' })
+    expect(methods).toEqual([])
+    expect(checkShape(answer, SHAPES.session.signIn)).toEqual([])
+    expect(answer).toEqual({ redirect: '/api/auth/login?return_to=%2Fexplorer%3Ftype%3DMachine%23a', session: null })
+  })
+
+  test('session.signOut: the identity provider\'s end-session page, recorded with a placeholder for the ID token', async () => {
+    replay(fixtures['session.signOut'])
+    const { endSessionUrl } = await bindArea('session', backend.session).signOut()
+    expect(new URL(endSessionUrl).searchParams.get('id_token_hint')).toBe('ID-TOKEN-PLACEHOLDER')
   })
 
   test('a recorded run carries steps of every analysis node and the state data the run view reads', async () => {

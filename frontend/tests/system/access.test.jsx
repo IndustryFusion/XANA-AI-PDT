@@ -21,6 +21,7 @@ import { renderAppWith, signInMock } from '../helpers'
 // degraded.
 const openAs = (path, controls) => renderAppWith(signInMock, { path, controls: { authEnabled: true, ...controls } })
 const accessRow = (id) => document.querySelector(`[data-access="${id}"]`)
+const checkRow = (id) => document.querySelector(`.health-table tr[data-check="${id}"]`)
 
 async function accessSection() {
   const section = await screen.findByRole('region', { name: 'Your access' })
@@ -46,7 +47,17 @@ describe('access of the signed-in operator', () => {
     await accessSection()
     expect(within(accessRow('broker_read')).getByText('Allowed')).toBeVisible()
     expect(within(accessRow('broker_write')).getByText('No access (role missing)')).toBeVisible()
-    expect(within(accessRow('machine_events')).getByText('No access (role missing)')).toBeVisible()
+  })
+
+  test('machine events are not the operator\'s access, as they run on the service identity: health only', async () => {
+    openAs(paths.system(), { noWriteRole: true })
+    const section = await accessSection()
+    expect(accessRow('broker_read')).toBeInTheDocument()
+    expect(accessRow('machine_events')).toBeNull()
+    expect(within(section).queryByText(/Machine events/)).not.toBeInTheDocument()
+    const health = screen.getByRole('region', { name: 'Dependency health' })
+    expect(within(health).getByText('Machine events')).toBeVisible()
+    expect(within(checkRow('machine_events')).getByText('OK')).toBeVisible()
   })
 
   test('a role the broker refuses is an access problem, a warning on the access line only', async () => {

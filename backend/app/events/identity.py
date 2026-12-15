@@ -13,10 +13,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-"""A token of the backend's own, for what runs with nobody signed in.
+"""A token of the backend's own, for what runs without an operator asking.
 
-Only the subscription and triggered runs use it. Nothing under `/api` does, as until sign-in protects those
-routes, nothing there says who is calling. See `gh-30-machine-event-runs`'s design.
+Only the machine watch, triggered runs and the live-updates subscription use it, and with sign-in on nothing else
+stands in for it. Nothing under `/api` does: a request there carries its operator's token. See
+`gh-30-machine-event-runs`' and `gh-36-operator-sessions`' designs.
 """
 
 from __future__ import annotations
@@ -25,10 +26,12 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
+from typing import Any
 
 import httpx
 
 from app.config import Settings
+from app.tokens import ACCESS_TOKEN, KeyCache, KeysUnavailable, TokenRejected, TokenVerifier, certs_url, realm_issuers
 
 log = logging.getLogger(__name__)
 
@@ -44,8 +47,11 @@ class ServiceIdentity:
         transport: httpx.AsyncBaseTransport | None = None,
         clock: Callable[[], float] = time.time,
         retry_s: float = RETRY_S,
+        verifier: TokenVerifier | None = None,
     ) -> None:
         self._url = None
+        self._client_id = settings.keycloak_service_client_id or ""
+        self._verifier = verifier
         if settings.keycloak_url and settings.keycloak_service_client_id and settings.keycloak_service_client_secret:
             base = settings.keycloak_url.rstrip("/")
             self._url = f"{base}/realms/{settings.keycloak_realm}/protocol/openid-connect/token"
@@ -55,9 +61,15 @@ class ServiceIdentity:
                 "client_secret": settings.keycloak_service_client_secret.get_secret_value(),
             }
         self._transport = transport
+        self._http: httpx.AsyncClient | None = None
+        if self._url is not None and self._verifier is None and settings.keycloak_url:
+            keys = KeyCache(certs_url(settings.keycloak_url, settings.keycloak_realm), self.http, clock)
+            issuers = realm_issuers(settings.keycloak_url, settings.keycloak_public_url, settings.keycloak_realm)
+            self._verifier = TokenVerifier(keys, issuers)
         self._clock = clock
         self._retry_s = retry_s
         self._access: str | None = None
+        self._claims: dict[str, Any] = {}
         self._expires_at = 0.0
         self._task: asyncio.Task[None] | None = None
         self.problem: str | None = None
@@ -66,9 +78,19 @@ class ServiceIdentity:
     def configured(self) -> bool:
         return self._url is not None
 
+    def http(self) -> httpx.AsyncClient:
+        """The client for the identity provider: certificates are always verified."""
+        if self._http is None or self._http.is_closed:
+            self._http = httpx.AsyncClient(timeout=TIMEOUT_S, transport=self._transport)
+        return self._http
+
     def token(self) -> str | None:
         """The current token, or None if there is none, or it has run out."""
         return self._access if self._access and self._expires_at > self._clock() else None
+
+    def claims(self) -> dict[str, Any]:
+        """The verified claims of the current token; none without one."""
+        return self._claims if self.token() else {}
 
     def start(self) -> None:
         if self.configured and self._task is None:
@@ -79,6 +101,8 @@ class ServiceIdentity:
         if task is not None:
             task.cancel()
             await asyncio.wait({task})
+        if self._http is not None:
+            await self._http.aclose()
 
     async def _keep_fresh(self) -> None:
         while True:
@@ -88,8 +112,7 @@ class ServiceIdentity:
     async def renew(self) -> float | None:
         """Requests a token. The seconds it lasts, or None after saying why, naming no value."""
         try:
-            async with httpx.AsyncClient(timeout=TIMEOUT_S, transport=self._transport) as client:
-                response = await client.post(self._url, data=self._form)
+            response = await self.http().post(self._url, data=self._form)
             if response.status_code != 200:
                 return self._failed(f"The identity provider answered HTTP {response.status_code}.")
             answer = response.json()
@@ -100,9 +123,21 @@ class ServiceIdentity:
             return self._failed(f"The identity provider could not be reached ({type(error).__name__}).")
         except (ValueError, KeyError, TypeError):
             return self._failed("The identity provider sent an unexpected answer.")
-        self._access, self._expires_at = access, self._clock() + lifetime
+        try:
+            # A token that fails its checks is not used: the service identity counts as having none.
+            claims = await self._verified(access)
+        except TokenRejected as rejected:
+            self._access, self._claims = None, {}
+            return self._failed(f"The identity provider's token failed a check: {rejected}.")
+        except KeysUnavailable:
+            return self._failed("The identity provider's keys could not be fetched to check its token.")
+        self._access, self._claims, self._expires_at = access, claims, self._clock() + lifetime
         self.problem = None
         return lifetime
+
+    async def _verified(self, access: str) -> dict[str, Any]:
+        assert self._verifier is not None  # configured only with KEYCLOAK_URL
+        return await self._verifier.verify(access, typ=ACCESS_TOKEN, azp=self._client_id)
 
     def _failed(self, problem: str) -> None:
         if problem != self.problem:

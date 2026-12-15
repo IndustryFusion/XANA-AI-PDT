@@ -70,6 +70,21 @@ class Settings(BaseSettings):
     factory_id: str | None = None
     keycloak_service_client_id: str | None = None
     keycloak_service_client_secret: SecretStr | None = None
+    # Sign-in: operators sign in on the identity provider's page (authorization code flow with PKCE) through this
+    # confidential client of their own; keycloak_client_id stays the platform's client whose roles are read.
+    keycloak_operator_client_id: str = Field("xana-operator", min_length=1)
+    keycloak_operator_client_secret: SecretStr | None = None
+    # XANA as browsers reach it: the sign-in's redirect address is <public_url>/api/auth/callback. And the identity
+    # provider as browsers reach it, by default keycloak_url, which may be an address only the backend reaches.
+    public_url: str | None = None
+    keycloak_public_url: str | None = None
+    # Plain http to the identity provider (KEYCLOAK_URL, KEYCLOAK_PUBLIC_URL): only where the network is trusted, such
+    # as a local environment. Without it, both must be https; certificates are always verified.
+    keycloak_allow_http: bool = False
+    # How long an operator's session lasts without activity, and at most, in seconds: the platform realm's SSO session
+    # limits, which don't reach XANA's sessions by themselves (the backend refreshes them in the background).
+    session_idle_timeout_s: int = Field(28800, gt=0)
+    session_max_lifespan_s: int = Field(86400, gt=0)
 
     callback_base_url: str | None = None
     event_webhook_secret: SecretStr | None = None
@@ -177,6 +192,26 @@ class Settings(BaseSettings):
     def _http_address(cls, value: str | None) -> str | None:
         return value and with_scheme(value, "http")
 
+    @field_validator("public_url", "keycloak_public_url")
+    @classmethod
+    def _browser_address(cls, value: str | None) -> str | None:
+        """An address browsers are sent to: only http and https, with a host, and without a query or fragment, as
+        paths are added to it. Kept without a trailing slash."""
+        if not value:
+            return None
+        parts = urlsplit(value)
+        if (
+            parts.scheme.lower() not in ("http", "https")
+            or not parts.hostname
+            or parts.query
+            or parts.fragment
+            or "?" in value
+            or "#" in value
+            or any(c.isspace() for c in value)
+        ):
+            raise ValueError("must be an http or https address without a query, for example https://xana.example.org")
+        return value.rstrip("/")
+
     @field_validator("mqtt_broker_url", "mqtt_broker_notify_url")
     @classmethod
     def _mqtt_address(cls, value: str | None) -> str | None:
@@ -228,6 +263,32 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _sign_in_is_complete(self) -> Settings:
+        if self.keycloak_url and not self.keycloak_operator_client_secret:
+            raise ValueError("KEYCLOAK_OPERATOR_CLIENT_SECRET is required when KEYCLOAK_URL is set")
+        if self.keycloak_url and not self.public_url:
+            raise ValueError("PUBLIC_URL is required when KEYCLOAK_URL is set")
+        if self.keycloak_public_url and not self.keycloak_url:
+            raise ValueError("KEYCLOAK_URL is required when KEYCLOAK_PUBLIC_URL is set")
+        if not self.keycloak_allow_http:
+            for name, value in (("KEYCLOAK_URL", self.keycloak_url), ("KEYCLOAK_PUBLIC_URL", self.keycloak_public_url)):
+                if value and urlsplit(value).scheme.lower() != "https":
+                    raise ValueError(f"{name} must be an https address unless KEYCLOAK_ALLOW_HTTP is true")
+        return self
+
+    @model_validator(mode="after")
+    def _session_limits_fit(self) -> Settings:
+        if self.session_idle_timeout_s > self.session_max_lifespan_s:
+            raise ValueError("SESSION_IDLE_TIMEOUT_S must not be greater than SESSION_MAX_LIFESPAN_S")
+        return self
+
+    @property
+    def keycloak_browser_url(self) -> str | None:
+        """The identity provider as browsers reach it: KEYCLOAK_PUBLIC_URL, else KEYCLOAK_URL. None without sign-in."""
+        address = self.keycloak_public_url or self.keycloak_url
+        return address.rstrip("/") if address else None
+
+    @model_validator(mode="after")
     def _tracing_keys_come_together(self) -> Settings:
         if bool(self.langfuse_public_key) != bool(self.langfuse_secret_key):
             raise ValueError("LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY must be set together")
@@ -271,10 +332,32 @@ class Settings(BaseSettings):
                 self.settings_encryption_key and self.settings_encryption_key.get_secret_value(),
                 self.event_webhook_secret and self.event_webhook_secret.get_secret_value(),
                 self.keycloak_service_client_secret and self.keycloak_service_client_secret.get_secret_value(),
+                self.keycloak_operator_client_secret and self.keycloak_operator_client_secret.get_secret_value(),
                 url_password(self.timescale_db_url.get_secret_value()),
                 url_password(self.postgres_memory_url.get_secret_value()),
             ]
         )
+
+
+def plain_http_warnings(settings: Settings) -> list[str]:
+    """What the backend warns about at every start with sign-in on: plain http to the identity provider (allowed by
+    KEYCLOAK_ALLOW_HTTP), and an http PUBLIC_URL (design decision 17). Names no value but the setting."""
+    if not settings.keycloak_url:
+        return []
+    warnings = []
+    addresses = (("KEYCLOAK_URL", settings.keycloak_url), ("KEYCLOAK_PUBLIC_URL", settings.keycloak_public_url))
+    to_provider = [name for name, value in addresses if value and urlsplit(value).scheme.lower() == "http"]
+    if to_provider:
+        warnings.append(
+            f"{' and '.join(to_provider)} use plain http (KEYCLOAK_ALLOW_HTTP is true): the client secret and tokens "
+            "cross the network unencrypted. For local environments only."
+        )
+    if (settings.public_url or "").lower().startswith("http://"):
+        warnings.append(
+            "PUBLIC_URL uses plain http: the session cookie and the sign-in code are not encrypted on their way. "
+            "For local environments only."
+        )
+    return warnings
 
 
 def with_scheme(address: str, scheme: str) -> str:

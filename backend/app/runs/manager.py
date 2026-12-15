@@ -32,6 +32,8 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
+from app.audit import SERVICE, audit
+from app.auth import OperatorSession, acting_as, current_operator
 from app.errors import Refused, conflict, invalid, not_found, unavailable
 from app.memory.migrate import MigrationError, Migrator
 from app.memory.store import IncidentStore, RunStore, StoreRefused, StoreUnavailable
@@ -193,7 +195,8 @@ class RunManager:
             for rec, work in restored:
                 self._runs[rec.state.run_id] = rec
                 if work:
-                    self._launch(rec, work)
+                    # Whoever started the round, their session ended with the restart.
+                    self._launch(rec, work, restored=True)
             self._ready = True
             if restored:
                 log.info("Restored %d runs", len(restored))
@@ -693,8 +696,11 @@ class RunManager:
 
     # ── Rounds ───────────────────────────────────────────────────────────────
 
-    def _launch(self, rec: RunRecord, work: Work) -> None:
-        task = asyncio.create_task(self._round(rec, work), name=f"run {rec.state.run_id} {work}")
+    def _launch(self, rec: RunRecord, work: Work, restored: bool = False) -> None:
+        """Starts a round. An operator's round carries the token of the operator whose request starts it (start,
+        clarify, confirm, reopen) while their session lasts; a triggered run's, and a restored one's, no operator's."""
+        started_by = None if restored or rec.state.source != OPERATOR else current_operator()
+        task = asyncio.create_task(self._round(rec, work, started_by), name=f"run {rec.state.run_id} {work}")
         rec.task = task
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -708,7 +714,21 @@ class RunManager:
         if self._model_problem is not None and (problem := await self._model_problem()):
             raise unavailable(problem)
 
-    async def _round(self, rec: RunRecord, work: Work) -> None:
+    async def _round(self, rec: RunRecord, work: Work, started_by: OperatorSession | None = None) -> None:
+        # The audit record names who the round runs for: the operator whose request started it, or the service
+        # identity for a triggered run (design 16).
+        who = started_by if rec.state.source == OPERATOR else SERVICE
+        run_id = rec.state.run_id
+        audit("round", who, run_id=run_id, outcome="started")
+        outcome = "cancelled"
+        try:
+            with acting_as(started_by):
+                await self._run_round(rec, work)
+            outcome = rec.state.status
+        finally:
+            audit("round", who, run_id=run_id, outcome=outcome)
+
+    async def _run_round(self, rec: RunRecord, work: Work) -> None:
         task = asyncio.current_task()
         try:
             async with self._slots:

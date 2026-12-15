@@ -86,7 +86,7 @@ describe('mock source matches the documented shapes', () => {
   const escalated = (scenario, more = []) => () => addRun({ scenario, actions: [['escalate'], ...more] })
   /** Arguments per operation; functions arrange the mock state first. */
   const args = {
-    session: { signIn: () => [{ username: 'operator', password: 'operator' }] },
+    session: { signIn: () => [{ returnTo: '/' }] },
     runs: {
       startRun: () => [{ machineId: 'press-brake-01', issue: 'Back gauge noise' }],
       getRun: () => ['run-1003'],
@@ -177,8 +177,10 @@ describe('mock source matches the documented shapes', () => {
     for (const area of Object.keys(OPERATIONS)) expect(Object.keys(SHAPES[area]).sort()).toEqual(OPERATIONS[area].filter((op) => !op.startsWith('subscribe')).sort())
   })
 
-  test('wrong credentials are rejected as unauthorized', async () => {
-    await expect(areas.session.signIn({ username: 'operator', password: 'nope' })).rejects.toMatchObject({ kind: 'unauthorized' })
+  test('the mock signs in in place, without an identity provider to go to, and signs out without an end-session page', async () => {
+    const signedIn = await areas.session.signIn({ returnTo: '/alerts' })
+    expect(signedIn).toMatchObject({ redirect: null, session: { valid: true } })
+    expect(await areas.session.signOut()).toEqual({ endSessionUrl: null })
   })
 })
 

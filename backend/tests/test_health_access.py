@@ -20,7 +20,8 @@ import aiomqtt
 import httpx
 import pytest
 
-from app.events.subscription import ACTIVE, FAILED, REFUSED
+from app.auth import acting_as
+from app.events.subscription import ACTIVE, FAILED, NO_SERVICE_CLIENT, NOT_CONFIGURED, WAITING
 from app.health import HealthService
 from app.memory.migrate import Migrator
 from tests.conftest import make_settings
@@ -252,62 +253,79 @@ async def test_access_returns_to_ok_once_the_broker_accepts_the_token():
 class Watch:
     """The machine watch as the health report reads it."""
 
-    def __init__(self, state, detail="d", by_operator=True):
-        self.state, self.detail, self.by_operator = state, detail, by_operator
+    def __init__(self, state, detail="d"):
+        self.state, self.detail = state, detail
 
 
-def with_watch(state, rights, by_operator=True):
+def with_watch(state, rights, detail="The context broker answered HTTP 403; trying again.", token=TOKEN):
     s = make_settings(ngsi_url="http://scorpio:9090", keycloak_url="http://keycloak")
     checks = HealthService(
-        s, Migrator(""), transport=httpx.MockTransport(Broker()), token=lambda: TOKEN, rights=lambda: rights,
-        mqtt_client=Mqtt,
-        machine_watch=Watch(state, "The context broker answered HTTP 403; trying again.", by_operator),
+        s, Migrator(""), transport=httpx.MockTransport(Broker()), token=lambda: token, rights=lambda: rights,
+        mqtt_client=Mqtt, machine_watch=Watch(state, detail),
     )  # fmt: skip
     checks._probes = {"machine_events": checks._machine_events_check}
     return checks
 
 
-async def test_machine_events_refused_to_the_operator_are_access_not_an_outage():
-    for rights, expected in ((NO_ROLE, "no_role"), (READER, "no_role"), (ADMIN, "refused")):
-        report = await with_watch(REFUSED, rights).report(fresh=True)
-        assert report["overall"] == "ok"
-        check = next(c for c in report["checks"] if c["id"] == "machine_events")
-        assert check["status"] == "unknown"
-        events = entry(report, "machine_events")
-        assert events["status"] == expected
-        if expected == "no_role":
-            assert "Factory-Admin on client scorpio" in events["detail"]
+def events_check(report):
+    return next(c for c in report["checks"] if c["id"] == "machine_events")
 
 
-async def test_active_machine_events_are_allowed_and_a_failure_is_still_an_outage():
-    report = await with_watch(ACTIVE, ADMIN).report(fresh=True)
-    assert (report["overall"], entry(report, "machine_events")["status"]) == ("ok", "ok")
-    report = await with_watch(FAILED, ADMIN).report(fresh=True)
-    assert report["overall"] == "error"
-    assert entry(report, "machine_events")["status"] == "unknown"
+async def test_access_lists_no_machine_events_entry_whatever_the_subscription():
+    """The subscription never uses an operator's identity: whether it works is not the operator's access."""
+    for state in (ACTIVE, FAILED, WAITING, NOT_CONFIGURED):
+        for rights in (NO_ROLE, READER, ADMIN, None):
+            report = await with_watch(state, rights, token=TOKEN if rights else None).report(fresh=True)
+            assert "machine_events" not in {a["id"] for a in report["access"]}, (state, rights)
 
 
-async def test_without_a_machine_watch_there_is_no_machine_events_access():
-    report = await service(Broker(), ADMIN, probes={}).report(fresh=True)
-    assert "machine_events" not in {a["id"] for a in report["access"]}
-
-
-async def test_machine_events_count_again_once_the_subscription_is_accepted():
-    checks = with_watch(REFUSED, ADMIN)
-    report = await checks.report(fresh=True)
-    assert next(c for c in report["checks"] if c["id"] == "machine_events")["status"] == "unknown"
-    checks._machine_watch.state = ACTIVE
-    report = await checks.report(fresh=True)
-    assert next(c for c in report["checks"] if c["id"] == "machine_events")["status"] == "ok"
-    assert entry(report, "machine_events")["status"] == "ok"
-
-
-async def test_machine_events_with_the_service_identity_are_not_the_operators_access():
+async def test_a_refused_subscription_shows_only_in_the_machine_events_check():
+    detail = (
+        "The context broker answered HTTP 403; trying again. The service identity lacks access to it: "
+        "it needs Factory-Reader and Subscriber, or Factory-Admin, on client scorpio."
+    )
     for rights in (NO_ROLE, READER, ADMIN):
-        report = await with_watch(ACTIVE, rights, by_operator=False).report(fresh=True)
-        assert entry(report, "machine_events")["status"] == "ok"
-        assert "service identity" in entry(report, "machine_events")["detail"]
-    report = await with_watch(FAILED, READER, by_operator=False).report(fresh=True)
-    assert next(c for c in report["checks"] if c["id"] == "machine_events")["status"] == "error"
-    assert report["overall"] != "ok"
-    assert entry(report, "machine_events")["status"] == "unknown"
+        report = await with_watch(FAILED, rights, detail).report(fresh=True)
+        assert (events_check(report)["status"], events_check(report)["detail"]) == ("error", detail)
+        assert report["overall"] == "error"
+
+
+async def test_active_machine_events_are_ok():
+    report = await with_watch(ACTIVE, ADMIN, "Subscribed.").report(fresh=True)
+    assert (report["overall"], events_check(report)["status"]) == ("ok", "ok")
+
+
+async def test_without_a_service_client_under_sign_in_machine_events_are_off_and_do_not_count():
+    detail = NO_SERVICE_CLIENT
+    for rights in (NO_ROLE, READER, ADMIN, None):
+        report = await with_watch(NOT_CONFIGURED, rights, detail, token=TOKEN if rights else None).report(fresh=True)
+        assert (events_check(report)["status"], events_check(report)["detail"]) == ("ok", detail)
+        assert report["overall"] == "ok"
+
+
+async def test_two_operators_asking_within_the_cache_time_each_see_their_own_access():
+    from tests.session_support import ADMIN as ADMIN_CLAIMS
+    from tests.session_support import NOBODY, Realm, sign_in, store
+
+    sessions = store(Realm(alice=ADMIN_CLAIMS, carol=NOBODY))
+    alice = await sign_in(sessions, "alice")
+    carol = await sign_in(sessions, "carol")
+    broker = Broker()
+    s = make_settings(ngsi_url="http://scorpio:9090", keycloak_url="http://keycloak", health_cache_s=60)
+    checks = HealthService(
+        s, Migrator(""), probes={}, transport=httpx.MockTransport(broker), token=sessions.token,
+        rights=sessions.data_rights, mqtt_client=Mqtt,
+    )  # fmt: skip
+    for _ in range(2):
+        with acting_as(alice):
+            admins = await checks.report()
+        with acting_as(carol):
+            others = await checks.report()
+        assert (entry(admins, "broker_read")["status"], entry(admins, "broker_write")["status"]) == ("ok", "ok")
+        assert (entry(others, "broker_read")["status"], entry(others, "broker_write")["status"]) == (
+            "no_role",
+            "no_role",
+        )
+    # The broker saw alice's token only; carol's never, as she has no read role.
+    assert {auth for path, auth in broker.seen if path == "/ngsi-ld/v1/types"} == {f"Bearer {alice.token()}"}
+    await sessions.close()

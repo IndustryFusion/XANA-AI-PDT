@@ -33,6 +33,22 @@ data:
   {{- if .Values.backend.postgresCredential.caSecret }}
   POSTGRES_SSLROOTCERT: {{ include "xana-pdt.databaseCaPath" . | quote }}
   {{- end }}
+  {{- $r := include "xana-pdt.resolved" . | fromJson }}
+  {{- $signInOnly := list "KEYCLOAK_OPERATOR_CLIENT_ID" "KEYCLOAK_PUBLIC_URL" }}
   {{- range $key, $value := .Values.backend.config }}
+  {{- if and (or $r.signIn (not (has $key $signInOnly))) (ne $key "PUBLIC_URL") }}
   {{ $key }}: {{ $value | toString | quote }}
+  {{- end }}
+  {{- end }}
+  {{- with $r.publicUrl }}
+  PUBLIC_URL: {{ . | quote }}
+  {{- end }}
+  {{- /* Plain http to Keycloak, allowed with allowHttp only (the checks stop the render otherwise). */}}
+  {{- $c := .Values.backend.config | default dict }}
+  {{- $httpKeycloak := or (hasPrefix "http://" (lower ($c.KEYCLOAK_URL | default "" | toString))) (hasPrefix "http://" (lower ($c.KEYCLOAK_PUBLIC_URL | default "" | toString))) }}
+  {{- if and $r.signIn .Values.allowHttp $httpKeycloak }}
+  KEYCLOAK_ALLOW_HTTP: "true"
+  {{- end }}
+  {{- with (include "xana-pdt.resolved" . | fromJson).serviceClientId }}
+  KEYCLOAK_SERVICE_CLIENT_ID: {{ . | quote }}
   {{- end }}

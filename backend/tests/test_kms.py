@@ -44,13 +44,6 @@ BASE = "http://xana-pdt-backend.xana-pdt.svc.cluster.local:8000"
 DEPLOYER = "system:serviceaccount:iff:kms-deployer"
 
 
-def jwt(claims: dict) -> str:
-    def part(value):
-        return base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=").decode()
-
-    return f"{part({'alg': 'none'})}.{part(claims)}.sig"
-
-
 def package(name="example", version="1.0.0", fmt=1, *, tamper=False, without=(), extra=None) -> bytes:
     members = {
         "kms.yaml": f"name: {name}\nversion: {version}\nformat: {fmt}\n",
@@ -112,20 +105,21 @@ class Session:
     def __init__(self, roles=("kms-admin",), client_roles=(), user="alex", enabled=True):
         self.enabled = enabled
         self.client_id = "scorpio"
-        self._token = (
-            jwt(
-                {
-                    "preferred_username": user,
-                    "realm_access": {"roles": list(roles)},
-                    "resource_access": {"scorpio": {"roles": list(client_roles)}},
-                }
-            )
+        self._claims = (
+            {
+                "preferred_username": user,
+                "realm_access": {"roles": list(roles)},
+                "resource_access": {"scorpio": {"roles": list(client_roles)}},
+            }
             if user
-            else None
+            else {}
         )
 
     def token(self):
-        return self._token
+        return "token" if self._claims else None
+
+    def claims(self):
+        return self._claims
 
 
 class Kube:
@@ -411,7 +405,7 @@ def test_upload_refused_without_the_role(token_dir):
     store = MemoryKmsStore()
     c = client(make(token_dir=token_dir, session=Session(roles=()), store=store))
     response = c.post("/api/kms/packages", json={"name": "x.kms.zip", "data_url": data_url(package())})
-    assert response.status_code == 401
+    assert response.status_code == 403
     assert "Factory-Admin or kms-admin" in response.json()["error"]["message"]
     assert store.uploads == {}
 
@@ -537,7 +531,7 @@ def test_a_factory_admin_may_not_touch_the_validation(token_dir):
     kube = Kube()
     c = client(make(kube=kube, token_dir=token_dir, session=Session(roles=(), client_roles=("Factory-Admin",))))
     response = c.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"})
-    assert response.status_code == 401
+    assert response.status_code == 403
     assert "kms-admin" in response.json()["error"]["message"]
     assert not kube.jobs
 
@@ -548,7 +542,7 @@ def test_import_refused_without_either_role(token_dir):
     digest = uploaded(client(make(kube=kube, token_dir=token_dir, store=store)))
     c = client(make(kube=kube, token_dir=token_dir, store=store, session=Session(roles=("Factory-Viewer",))))
     response = c.post("/api/kms/actions", json={"target": "model", "action": "import", "digest": digest})
-    assert response.status_code == 401
+    assert response.status_code == 403
     assert "Factory-Admin or kms-admin" in response.json()["error"]["message"]
     assert not kube.jobs
 
@@ -557,7 +551,7 @@ def test_action_refused_without_the_role(token_dir):
     kube = Kube()
     c = client(make(kube=kube, token_dir=token_dir, session=Session(roles=())))
     response = c.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"})
-    assert response.status_code == 401
+    assert response.status_code == 403
     assert not kube.jobs
 
 
@@ -901,7 +895,7 @@ def test_removing_needs_the_upload_role(token_dir):
     response = client(make(token_dir=token_dir, store=store, session=Session(roles=()))).delete(
         f"/api/kms/packages/{digest}"
     )
-    assert response.status_code == 401
+    assert response.status_code == 403
     assert asyncio_package(store, digest) is not None
 
 
@@ -1163,7 +1157,7 @@ def test_verify_again_is_an_action_for_whoever_may_upload(token_dir):
     assert len(verify_jobs(kube)) == 2
     nobody = client(make(kube=kube, token_dir=token_dir, store=store, session=Session(roles=())))
     refused = nobody.post("/api/kms/actions", json={"target": "package", "action": "verify", "digest": digest})
-    assert refused.status_code == 401
+    assert refused.status_code == 403
 
 
 def test_an_upload_still_succeeds_when_the_verify_job_cannot_start(token_dir):
@@ -1768,3 +1762,29 @@ def test_the_watch_waits_one_interval_before_its_first_round(token_dir):
         return early
 
     assert asyncio.run(run()) == 0
+
+
+def test_two_reads_after_a_job_ended_record_its_outcome_once_and_reach_only_reads(token_dir):
+    """The one GET with an effect (gh-36-operator-sessions, decision 4): reading the KMS area records the outcome of
+    a Job that has already ended, the same whoever reads, and asks the platform nothing but reads."""
+    kube = Kube()
+    store = MemoryKmsStore()
+    finished = []
+    record = store.finish_action
+
+    async def counted(job, outcome, exit_code, result):
+        finished.append(job)
+        await record(job, outcome, exit_code, result)
+
+    store.finish_action = counted
+    admin = client(make(kube=kube, token_dir=token_dir, store=store))
+    reader = client(make(kube=kube, token_dir=token_dir, store=store, session=Session(roles=(), user="robin")))
+    job = admin.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"}).json()["job"]
+    kube.finish(job, 0, {"contract": 1, "outcome": "succeeded"})
+    kube.requests.clear()
+    first = {a["job"]: a for a in admin.get("/api/kms").json()["actions"]}[job]
+    second = reader.get(f"/api/kms/actions/{job}").json()
+    assert finished == [job]
+    assert first["outcome"] == second["outcome"] == "succeeded"
+    assert store.records[job]["requested_by"] == "alex"  # whoever read it later
+    assert {r.method for r in kube.requests} <= {"GET"}

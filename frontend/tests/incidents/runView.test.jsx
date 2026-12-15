@@ -15,6 +15,7 @@
 //
 
 import { screen, waitFor, within } from '@testing-library/react'
+import { vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { reduceRunEvent } from '../../src/data/useRun'
 import { writeControls } from '../../src/data/sources/mock/controls'
@@ -22,7 +23,7 @@ import { paths } from '../../src/app/router'
 import StepFeed from '../../src/features/incidents/StepFeed'
 import { DecisionCard, HypothesisList } from '../../src/features/incidents/Analysis'
 import { OutcomePanel } from '../../src/features/incidents/panels'
-import { addRun, findRun, renderApp, renderAppWith, renderWithRouter } from '../helpers'
+import { addRun, findRun, renderApp, renderAppWith, renderWithRouter, signInMock } from '../helpers'
 import { KNOWLEDGE_BASE_ENABLED } from '../../src/data/interface'
 import { dataspace } from '../../src/data'
 import { DataError } from '../../src/data/errors'
@@ -395,5 +396,22 @@ describe('delivery of an escalation', () => {
     expect(view.getByText('The receiver is away')).toBeVisible()
     expect(spy).toHaveBeenCalledWith('r')
     spy.mockRestore()
+  })
+})
+
+describe('a missing role is not a missing session', () => {
+  test('a reader who confirms a resolution is told in the run that only Factory-Admin may, and stays signed in', async () => {
+    const { runs } = await import('../../src/data')
+    const message = 'Only an operator with Factory-Admin on client scorpio can do this.'
+    const refused = vi.spyOn(runs, 'confirmResolution').mockRejectedValue(new DataError('runs', 'unauthorized', message))
+    const user = userEvent.setup()
+    renderAppWith(() => { signInMock(); return 'run-1004' }, { controls: { ...controls, authEnabled: true } })
+    const p = await panel('Confirm the proposed resolution')
+    await user.click(within(p).getByRole('button', { name: 'Confirm resolution' }))
+    expect(await within(p).findByRole('alert')).toHaveTextContent(message)
+    expect(refused).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
+    expect(window.location.pathname).toBe(paths.run('run-1004'))
+    refused.mockRestore()
   })
 })

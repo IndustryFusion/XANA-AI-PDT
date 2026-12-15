@@ -22,6 +22,7 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 
+from app.api.operator import READ, WRITE
 from app.dataspace.connection import GatewayConnection
 from app.dataspace.gateway import GatewayClient
 
@@ -59,68 +60,68 @@ def gateway(request: Request) -> GatewayClient:
     return request.app.state.gateway
 
 
-@router.get("/config")
+@router.get("/config", dependencies=[READ])
 async def config(request: Request) -> dict[str, Any]:
     return connection(request).config()
 
 
-@router.get("/status")
+@router.get("/status", dependencies=[READ])
 async def status(request: Request) -> dict[str, Any]:
     return await connection(request).status()
 
 
-@router.post("/connect")
+@router.post("/connect", dependencies=[WRITE])
 async def connect(request: Request, body: Connect | None = None) -> dict[str, Any]:
     return await connection(request).connect(body.secret if body else None)
 
 
-@router.post("/disconnect", status_code=204)
+@router.post("/disconnect", status_code=204, dependencies=[WRITE])
 async def disconnect(request: Request) -> Response:
     await connection(request).disconnect()
     return Response(status_code=204)
 
 
-@router.get("/token-claims")
+@router.get("/token-claims", dependencies=[READ])
 async def token_claims(request: Request) -> dict[str, Any]:
     return connection(request).claims()
 
 
-@router.get("/peers")
+@router.get("/peers", dependencies=[READ])
 async def peers(request: Request) -> list[dict[str, Any]]:
     return await gateway(request).peers()
 
 
-@router.get("/peers/{peer_id:path}/capabilities")
+@router.get("/peers/{peer_id:path}/capabilities", dependencies=[READ])
 async def peer_capabilities(peer_id: str, request: Request) -> dict[str, Any]:
     return await gateway(request).peer_capabilities(peer_id)
 
 
-@router.get("/access-levels")
+@router.get("/access-levels", dependencies=[READ])
 async def access_levels(request: Request) -> dict[str, Any]:
     return await gateway(request).access_levels()
 
 
-@router.get("/policies")
+@router.get("/policies", dependencies=[READ])
 async def policies(request: Request) -> list[dict[str, Any]]:
     return await gateway(request).policies()
 
 
-@router.get("/capabilities/requests")
+@router.get("/capabilities/requests", dependencies=[READ])
 async def capability_requests(request: Request, status: str | None = None) -> list[dict[str, Any]]:
     return await gateway(request).capability_requests(status)
 
 
-@router.post("/capabilities/requests", status_code=202)
+@router.post("/capabilities/requests", status_code=202, dependencies=[WRITE])
 async def new_capability_request(body: NewRequest, request: Request) -> dict[str, Any]:
     optional = {"conversation_id": body.conversation_id, "purpose": body.purpose, "note": body.note}
     return await gateway(request).request_capability(body.provider_participant, body.capability, **optional)
 
 
-@router.patch("/capabilities/requests/{request_id}")
+@router.patch("/capabilities/requests/{request_id}", dependencies=[WRITE])
 async def decide(request_id: str, body: Decision, request: Request) -> dict[str, Any]:
     return await gateway(request).decide_request(request_id, body.action, body.note)
 
 
-@router.post("/capabilities/policy")
+@router.post("/capabilities/policy", dependencies=[WRITE])
 async def set_policy(body: Policy, request: Request) -> dict[str, Any]:
     return await gateway(request).set_policy(body.consumer_id, body.capability, body.action)

@@ -88,8 +88,8 @@ export const CONNECTION_STATES = ['connected', 'expired', 'disconnected', 'not_c
 export const ALERT_STATUSES = ['open', 'ack', 'shelved', 'closed', 'expired', 'blackout', 'unknown']
 export const ALERT_ACTIONS = ['ack', 'unack', 'shelve', 'unshelve', 'close', 'open']
 
-/** Health of live entity updates, and per-entity results of an import. */
-export const LIVE_UPDATE_STATES = ['ok', 'unavailable']
+/** Health of live entity updates (`not_configured`: sign-in is on and no service client is set), and per-entity results of an import. */
+export const LIVE_UPDATE_STATES = ['ok', 'unavailable', 'not_configured']
 export const IMPORT_RESULTS = ['created', 'updated', 'failed']
 // `not_configured`: the installation has no such service set up -- neutral, never part of the overall health.
 export const HEALTH_STATES = ['ok', 'degraded', 'error', 'unknown', 'not_configured']
@@ -302,6 +302,11 @@ export const INGEST_STATES = ['queued', 'processing', 'done', 'failed']
  */
 
 const user = { username: 'string', name: 'string', email: 'string' }
+// What the operator may do with the factory's data, and which roles may; optional for older backends.
+const sessionRights = {
+  mayReadData: { $optional: '?boolean' }, readRole: { $optional: '?string' }, mayWriteData: { $optional: '?boolean' }, writeRole: { $optional: '?string' },
+}
+const sessionResult = { valid: 'boolean', user: { $optional: user }, factoryId: '?string', companyId: '?string', tokenExpiresInS: '?number', ...sessionRights }
 
 /**
  * The contexts an imported entity may name: `core`, `built_in`, `deployment` (configuration) or `added` here,
@@ -396,9 +401,12 @@ const kmsAction = {
 export const SHAPES = {
   session: {
     getAuthConfig: { enabled: 'boolean', provider: 'string' },
-    getSession: { valid: 'boolean', user: { $optional: user }, factoryId: '?string', companyId: '?string', tokenExpiresInS: '?number', mayReadData: { $optional: '?boolean' }, readRole: { $optional: '?string' }, mayWriteData: { $optional: '?boolean' }, writeRole: { $optional: '?string' } },
-    signIn: { valid: 'boolean', user: { $optional: user }, factoryId: '?string', companyId: '?string', tokenExpiresInS: '?number', mayReadData: { $optional: '?boolean' }, readRole: { $optional: '?string' }, mayWriteData: { $optional: '?boolean' }, writeRole: { $optional: '?string' } },
-    signOut: { $optional: {} },
+    getSession: sessionResult,
+    // `redirect`: where the browser goes to sign in (the backend's, then the identity provider's page); `session`: the
+    // session, where the source signed in at once (the mock).
+    signIn: { redirect: '?string', session: { $optional: sessionResult } },
+    // `endSessionUrl`: the identity provider's end-session page, where the browser goes next; null with none.
+    signOut: { endSessionUrl: '?string' },
     getFactory: { id: 'string', name: 'string', owner: '?string', location: { $optional: { city: 'string', country: 'string' } } },
   },
   runs: {

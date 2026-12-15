@@ -30,6 +30,7 @@ from typing import Any
 
 import httpx
 
+from app.auth import subscription_roles
 from app.config import Settings
 from app.redact import mask_url
 
@@ -48,10 +49,13 @@ WAITING = "waiting_for_identity"
 ACTIVE = "active"
 DELIVERY_FAILING = "delivery_failing"
 FAILED = "failed"
-# The broker refused the identity the subscription is made with: a matter of the operator's access, not an outage.
-REFUSED = "identity_refused"
 TENANT_LIMIT = "no_delivery_in_tenant"
 BROKER_UNREACHABLE = "broker_unreachable"
+# With sign-in on, the subscription is made with the service identity only, never an operator's.
+NO_SERVICE_CLIENT = (
+    "Machine events need the service client: set KEYCLOAK_SERVICE_CLIENT_ID and KEYCLOAK_SERVICE_CLIENT_SECRET. "
+    "An operator's sign-in doesn't stand in for it."
+)
 
 
 class MachineWatch:
@@ -62,7 +66,7 @@ class MachineWatch:
         identity_required: bool,
         transport: httpx.AsyncBaseTransport | None = None,
         identity_problem: Callable[[], str | None] = lambda: None,
-        by_operator: Callable[[], bool] = lambda: True,
+        identity_configured: bool = True,
         clock: Callable[[], float] = time.monotonic,
         tick_s: float = TICK_S,
     ) -> None:
@@ -70,9 +74,8 @@ class MachineWatch:
         self._token = token
         self._identity_required = identity_required
         self._identity_problem = identity_problem
-        self._by_operator = by_operator
-        # Whether the last try used the signed-in operator's identity, not a service identity.
-        self.by_operator = by_operator()
+        # With sign-in on, the token is the service identity's: without one configured, nothing is subscribed.
+        self._identity_missing = identity_required and not identity_configured
         self._transport = transport
         self._clock = clock
         self._tick_s = tick_s
@@ -81,15 +84,25 @@ class MachineWatch:
         self._verified_at = 0.0
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
-        self.state = WAITING if self.configured else NOT_CONFIGURED
-        self.detail = "Waiting for an identity." if self.configured else "CALLBACK_BASE_URL is not set."
+        self.state = WAITING if self._can_run else NOT_CONFIGURED
+        self.detail = (
+            "Waiting for an identity."
+            if self._can_run
+            else NO_SERVICE_CLIENT
+            if self.configured
+            else "CALLBACK_BASE_URL is not set."
+        )
 
     @property
     def configured(self) -> bool:
         return bool(self._s.callback_base_url and self._s.event_webhook_secret)
 
+    @property
+    def _can_run(self) -> bool:
+        return self.configured and not self._identity_missing
+
     def start(self) -> None:
-        if self.configured and self._task is None:
+        if self._can_run and self._task is None:
             self._task = asyncio.create_task(self._run(), name="machine watch")
 
     async def stop(self) -> None:
@@ -117,13 +130,14 @@ class MachineWatch:
 
     async def check(self) -> None:
         """One step towards a subscription that exists and delivers."""
+        if not self._can_run:
+            return
         token = self._token()
-        self.by_operator = self._by_operator()
         if self._identity_required and not token:
             if not self._ensured:
                 problem = self._identity_problem()
                 reason = f" The service identity failed: {problem}" if problem else ""
-                self._set(WAITING, f"Waiting for a service identity or a signed-in operator; trying again.{reason}")
+                self._set(WAITING, f"Waiting for the service identity's token; trying again.{reason}")
             return  # one that exists goes on delivering, and needs no token for that
         try:
             async with httpx.AsyncClient(timeout=TIMEOUT_S, transport=self._transport) as client:
@@ -224,14 +238,11 @@ class MachineWatch:
 
     def _refused(self, status: int) -> None:
         self._ensured = False
-        if status in (401, 403) and self.by_operator:
-            detail = f"The context broker answered HTTP {status}; trying again. The identity lacks access to it."
-            self._set(REFUSED, detail)
-            return
         if status in (401, 403):
             # A service identity that lacks access is an outage of machine events for everyone.
             detail = (
-                f"The context broker answered HTTP {status}; trying again. The service identity lacks access to it."
+                f"The context broker answered HTTP {status}; trying again. The service identity lacks access to it: "
+                f"it needs {subscription_roles(self._s.keycloak_client_id)}."
             )
             self._set(FAILED, detail)
             return

@@ -19,7 +19,7 @@
  * that hold them skip the key mapping.
  */
 import { DataError } from '../../errors'
-import { request, seg } from './http'
+import { NO_SESSION_CLOSE, request, seg, sessionRefused } from './http'
 import { socketUrl } from './runs'
 
 const AREA = 'entities'
@@ -160,10 +160,10 @@ function subscribeEntities({ type, ids } = {}, onEvent) {
   const query = params.toString()
   const socket = new WebSocket(socketUrl(`/api/ngsi/ws${query ? `?${query}` : ''}`))
   let ended = false
-  const end = (message) => {
+  const end = (message, kind = 'unavailable') => {
     if (ended) return
     ended = true
-    onEvent({ type: 'error', error: new DataError(AREA, 'unavailable', message) })
+    onEvent({ type: 'error', error: new DataError(AREA, kind, message) })
   }
   socket.onmessage = (event) => {
     if (ended) return
@@ -174,9 +174,16 @@ function subscribeEntities({ type, ids } = {}, onEvent) {
       return
     }
     if (message.type === 'update') onEvent({ type: 'update', entityId: message.entity_id, attributes: message.attributes })
+    // Refused, such as for want of a read role: the backend says why, then closes the stream.
+    else if (message.type === 'error') end(message.error?.message ?? 'Live updates were refused.', message.error?.kind ?? 'unavailable')
   }
   socket.onerror = () => end('Live updates cannot be reached.')
-  socket.onclose = () => end('The live updates connection was lost.')
+  socket.onclose = (closeEvent) => {
+    if (closeEvent?.code === NO_SESSION_CLOSE && !ended) {
+      end('Sign in first: live updates need a valid session.', 'unauthorized')
+      sessionRefused()
+    } else end('The live updates connection was lost.')
+  }
   return () => {
     ended = true
     socket.close()

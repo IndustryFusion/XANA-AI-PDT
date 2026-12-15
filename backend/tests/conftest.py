@@ -35,7 +35,20 @@ def _no_ambient_env(monkeypatch):
         monkeypatch.delenv(name.upper(), raising=False)
 
 
+# With sign-in on, the operator client's secret and XANA's address (TestClient's) are required.
+OPERATOR_SECRET = "operator-client-secret-for-tests"
+PUBLIC_URL = "http://testserver"
+
+
 def make_settings(**overrides) -> Settings:
+    if overrides.get("keycloak_url"):
+        overrides.setdefault("keycloak_operator_client_secret", OPERATOR_SECRET)
+        overrides.setdefault("public_url", PUBLIC_URL)
+        # The fake identity providers speak plain http, as the local one does; tests of the https rule say so.
+        if any(
+            str(overrides.get(name) or "").startswith("http://") for name in ("keycloak_url", "keycloak_public_url")
+        ):
+            overrides.setdefault("keycloak_allow_http", True)
     values = {
         "postgres_memory_url": CLOSED_PG,
         "timescale_db_url": CLOSED_PG.replace("/memory", "/tsdb"),

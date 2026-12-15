@@ -23,7 +23,7 @@ import react from '@vitejs/plugin-react'
 const backend = process.env.XANA_BACKEND_URL || 'http://localhost:8000'
 const proxy = {
   '/api': { target: backend, ws: true, changeOrigin: false },
-  '/ws': { target: backend, ws: true, changeOrigin: true },
+  '/ws': { target: backend, ws: true, changeOrigin: false },
 }
 
 export default defineConfig({

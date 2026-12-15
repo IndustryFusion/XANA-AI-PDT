@@ -48,7 +48,10 @@
   (list "decisionConfidenceThreshold" "DECISION_CONFIDENCE_THRESHOLD") (list "maxConcurrentRounds" "MAX_CONCURRENT_ROUNDS")
   (list "autoArchiveAfterS" "AUTO_ARCHIVE_AFTER_S")
   (list "keycloakUrl" "KEYCLOAK_URL") (list "keycloakRealm" "KEYCLOAK_REALM") (list "keycloakClientId" "KEYCLOAK_CLIENT_ID")
+  (list "keycloakOperatorClientId" "KEYCLOAK_OPERATOR_CLIENT_ID") (list "publicUrl" "PUBLIC_URL")
+  (list "keycloakPublicUrl" "KEYCLOAK_PUBLIC_URL")
   (list "factoryId" "FACTORY_ID") (list "keycloakServiceClientId" "KEYCLOAK_SERVICE_CLIENT_ID")
+  (list "sessionIdleTimeoutS" "SESSION_IDLE_TIMEOUT_S") (list "sessionMaxLifespanS" "SESSION_MAX_LIFESPAN_S")
   (list "callbackBaseUrl" "CALLBACK_BASE_URL") (list "machineWatchType" "MACHINE_WATCH_TYPE")
   (list "machineWatchAttributes" "MACHINE_WATCH_ATTRIBUTES")
   (list "gatewayUrl" "GATEWAY_URL") (list "gatewayKeycloakUrl" "GATEWAY_KEYCLOAK_URL")
@@ -71,6 +74,7 @@
   (list "anthropicApiKey" "ANTHROPIC_API_KEY") (list "openaiApiKey" "OPENAI_API_KEY")
   (list "langfusePublicKey" "LANGFUSE_PUBLIC_KEY") (list "langfuseSecretKey" "LANGFUSE_SECRET_KEY")
   (list "keycloakServiceClientSecret" "KEYCLOAK_SERVICE_CLIENT_SECRET") (list "eventWebhookSecret" "EVENT_WEBHOOK_SECRET")
+  (list "keycloakOperatorClientSecret" "KEYCLOAK_OPERATOR_CLIENT_SECRET")
   (list "gatewayClientSecret" "GATEWAY_CLIENT_SECRET") (list "settingsEncryptionKey" "SETTINGS_ENCRYPTION_KEY")
   (list "alertaApiKey" "ALERTA_API_KEY") (list "timescaleDbUrl" "TIMESCALE_DB_URL") (list "postgresMemoryUrl" "POSTGRES_MEMORY_URL") }}
 {{- /* The platform's Secrets are read in platformNamespace; it changes no address. */}}
@@ -87,6 +91,7 @@ own env files name it either way. Two different addresses stop the render, as th
 {{- $_ := set $values "langfuseHost" . }}
 {{- end }}
 platformNamespace: {{ $ns | quote }}
+allowHttp: {{ .Values.allowHttp | default false }}
 imageRegistry: {{ .Values.imageRegistry | quote }}
 imageTag: {{ .Values.imageTag | quote }}
 imagePullPolicy: {{ .Values.imagePullPolicy | quote }}

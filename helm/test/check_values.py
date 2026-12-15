@@ -41,7 +41,10 @@ SETTINGS = {
     "decisionConfidenceThreshold": "DECISION_CONFIDENCE_THRESHOLD", "maxConcurrentRounds": "MAX_CONCURRENT_ROUNDS",
     "autoArchiveAfterS": "AUTO_ARCHIVE_AFTER_S", "keycloakUrl": "KEYCLOAK_URL", "keycloakRealm": "KEYCLOAK_REALM",
     "keycloakClientId": "KEYCLOAK_CLIENT_ID", "factoryId": "FACTORY_ID",
+    "keycloakOperatorClientId": "KEYCLOAK_OPERATOR_CLIENT_ID", "publicUrl": "PUBLIC_URL",
+    "keycloakPublicUrl": "KEYCLOAK_PUBLIC_URL",
     "keycloakServiceClientId": "KEYCLOAK_SERVICE_CLIENT_ID", "callbackBaseUrl": "CALLBACK_BASE_URL",
+    "sessionIdleTimeoutS": "SESSION_IDLE_TIMEOUT_S", "sessionMaxLifespanS": "SESSION_MAX_LIFESPAN_S",
     "machineWatchType": "MACHINE_WATCH_TYPE", "machineWatchAttributes": "MACHINE_WATCH_ATTRIBUTES",
     "gatewayUrl": "GATEWAY_URL", "gatewayKeycloakUrl": "GATEWAY_KEYCLOAK_URL",
     "gatewayKeycloakRealm": "GATEWAY_KEYCLOAK_REALM", "gatewayClientId": "GATEWAY_CLIENT_ID",
@@ -63,6 +66,7 @@ SECRETS = {
     "anthropicApiKey": "ANTHROPIC_API_KEY", "openaiApiKey": "OPENAI_API_KEY",
     "langfusePublicKey": "LANGFUSE_PUBLIC_KEY", "langfuseSecretKey": "LANGFUSE_SECRET_KEY",
     "keycloakServiceClientSecret": "KEYCLOAK_SERVICE_CLIENT_SECRET", "eventWebhookSecret": "EVENT_WEBHOOK_SECRET",
+    "keycloakOperatorClientSecret": "KEYCLOAK_OPERATOR_CLIENT_SECRET",
     "gatewayClientSecret": "GATEWAY_CLIENT_SECRET", "settingsEncryptionKey": "SETTINGS_ENCRYPTION_KEY",
     "alertaApiKey": "ALERTA_API_KEY", "timescaleDbUrl": "TIMESCALE_DB_URL", "postgresMemoryUrl": "POSTGRES_MEMORY_URL",
 }
@@ -80,7 +84,8 @@ PLATFORM = {
 # The sections of default.yaml, as the design lists them.
 SECTION_HEADERS = ("# 1. FILLED IN FOR YOU", "# 2. FILL IN FOR YOUR CLUSTER", "# 3. SECRETS")
 SECTION_2 = {
-    "ingressHost", "ingressClassName", "ingressTlsSecret", "keycloakUrl", "factoryId", "keycloakServiceClientId",
+    "ingressHost", "ingressClassName", "ingressTlsSecret", "keycloakUrl", "allowHttp", "publicUrl", "keycloakPublicUrl", "factoryId",
+    "keycloakServiceClientId",
     "llmProvider", "llmModel", "llmProviderName", "ollamaUrl", "openaiBaseUrl", "gatewayUrl", "gatewayKeycloakUrl",
     "gatewayClientId", "ifricUrl", "fusekiGraphBase", "langfuseHost",
 }
@@ -93,6 +98,7 @@ DATABASE = {
 CHART = {
     "namespace", "platformNamespace", "imageRegistry", "imageTag", "imagePullPolicy", "secretLookups",
     "ingressEnabled", "ingressHost", "ingressClassName", "ingressTlsSecret", "platformReaderEnabled", "kmsDeployEnabled",
+    "allowHttp",
 }
 OLD_VARIABLES = {
     **{f"XANA_{name}": name for name in (
@@ -177,7 +183,10 @@ def check_each_setting_reaches_its_variable(helm_dir: Path) -> None:
     # marked settings need come from the shell.
     marks = {key: f"mark{n}" for n, key in enumerate(SETTINGS)}
     marks["alertaUrl"] = "http://mark/api"
-    needed = {"KEYCLOAK_SERVICE_CLIENT_SECRET": "x", "EVENT_WEBHOOK_SECRET": "x", "OPENAI_API_KEY": "x",
+    marks["publicUrl"] = "https://mark-xana"
+    marks["keycloakPublicUrl"] = "https://mark-keycloak"
+    needed = {"KEYCLOAK_SERVICE_CLIENT_SECRET": "x", "KEYCLOAK_OPERATOR_CLIENT_SECRET": "x",
+              "EVENT_WEBHOOK_SECRET": "x", "OPENAI_API_KEY": "x",
               "ANTHROPIC_API_KEY": "x", "SETTINGS_ENCRYPTION_KEY": "r8kO0dYd9Oq6K3WkLz8m2N1pQ4sT7vX0yB5cE8fH2jA="}
     rendered = documents(helmfile(helm_dir, "default", values=marks, env=needed))
     config = rendered["ConfigMap/xana-pdt-backend"]["data"]
@@ -197,7 +206,8 @@ def secret_value(prefix: str, key: str, n: int) -> str:
 def check_secrets_file_and_shell(helm_dir: Path) -> None:
     from_file = {key: secret_value("file", key, n) for n, key in enumerate(SECRETS)}
     # The service client's secret needs its ID and Keycloak, as the backend checks.
-    from_file |= {"keycloakServiceClientId": "xana-events", "keycloakUrl": "https://keycloak.example.org/auth"}
+    from_file |= {"keycloakServiceClientId": "xana-events", "keycloakUrl": "https://keycloak.example.org/auth",
+                  "publicUrl": "https://xana.example.org"}
     rendered = documents(helmfile(helm_dir, "default", values=from_file))
     secret = rendered["Secret/xana-pdt-backend"]["stringData"]
     for key, variable in SECRETS.items():
@@ -279,6 +289,7 @@ NO_KEY = {
     "KMS_IMPORT_ROLE": "set by the chart from kmsDeploy.importRole",
     "KMS_DEPLOYER_SERVICE_ACCOUNT": "set by the chart from kmsDeploy.deployerServiceAccount",
     "KMS_JOB_TEMPLATE": "set by the chart from kmsDeploy.jobTemplate",
+    "KEYCLOAK_ALLOW_HTTP": "set by the chart from allowHttp, when a Keycloak address is http",
 }
 
 

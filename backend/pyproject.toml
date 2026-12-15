@@ -34,6 +34,8 @@ dependencies = [
   "aiomqtt>=2.3",
   "google-re2>=1.1",
   "cryptography>=42",
+  # Verifies the identity provider's signed tokens (RS256); MIT. Its crypto extra uses cryptography above.
+  "PyJWT[crypto]>=2.10",
   "aiokafka>=0.11",
   "pyyaml>=6",
 ]

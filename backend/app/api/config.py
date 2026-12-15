@@ -17,6 +17,7 @@
 
 from fastapi import APIRouter, Request
 
+from app.api.operator import READ
 from app.config import Settings
 from app.redact import mask_url
 
@@ -51,6 +52,6 @@ def service_settings(s: Settings) -> list[dict[str, object]]:
     ]
 
 
-@router.get("/config")
+@router.get("/config", dependencies=[READ])
 async def config(request: Request) -> list[dict[str, object]]:
     return service_settings(request.app.state.settings)

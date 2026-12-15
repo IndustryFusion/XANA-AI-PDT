@@ -24,14 +24,15 @@ export const RECONNECT_MS = [1000, 2000, 5000, 10_000]
 
 /**
  * The indicator's state for the backend's health answer: working while it is
- * `active`, connecting while it is being set up (also while it still waits
- * for the sign-in this UI already has), and unavailable otherwise. Without a
- * `state`, the `status` decides.
+ * `active`, connecting while it is being set up (also while the backend's
+ * service identity has no token yet), and unavailable otherwise, such as
+ * `not_configured` (no service client) or `stopped`, with the backend's
+ * reason. Without a `state`, the `status` decides.
  */
 export function healthState(health) {
   const state = health?.state
   if (state === 'active') return 'ok'
-  if (state === 'connecting' || state === 'waiting_for_sign_in') return 'connecting'
+  if (state === 'connecting' || state === 'waiting_for_identity') return 'connecting'
   if (state) return 'unavailable'
   return health?.status === 'ok' ? 'ok' : 'unavailable'
 }

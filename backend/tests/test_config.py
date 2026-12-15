@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+import logging
 import os
 import re
 import subprocess
@@ -21,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from app.config import ConfigError, Settings, get_llm, load_settings
+from app.config import ConfigError, Settings, get_llm, load_settings, plain_http_warnings
 
 BACKEND = Path(__file__).resolve().parents[1]
 
@@ -236,3 +237,152 @@ def test_a_server_without_a_key_gets_a_placeholder():
     llm = get_llm(Settings(_env_file=None, llm_provider="openai", llm_model="m", openai_base_url="http://ovms/v3"))
     assert llm.openai_api_key.get_secret_value() == "not-needed"
     assert llm.openai_api_base == "http://ovms/v3"
+
+
+# Sign-in on the identity provider's page (gh-36-operator-sessions, decision 9) ---------------------------------------
+
+OPERATOR_SECRET = "xana-operator-s3cret"
+SIGN_IN = {"keycloak_url": "https://k/auth", "keycloak_operator_client_secret": OPERATOR_SECRET}
+
+
+def test_the_operator_client_settings_have_defaults():
+    s = load_settings(_env_file=None)
+    assert s.keycloak_operator_client_id == "xana-operator"
+    assert (s.keycloak_operator_client_secret, s.public_url, s.keycloak_public_url) == (None, None, None)
+    assert s.keycloak_browser_url is None
+
+
+def test_sign_in_needs_the_operator_clients_secret():
+    with pytest.raises(ConfigError) as error:
+        load_settings(_env_file=None, keycloak_url="http://k/auth", public_url="https://xana.example.org")
+    assert "KEYCLOAK_OPERATOR_CLIENT_SECRET is required when KEYCLOAK_URL is set" in str(error.value)
+
+
+def test_sign_in_needs_xanas_address():
+    with pytest.raises(ConfigError) as error:
+        load_settings(_env_file=None, **SIGN_IN)
+    assert "PUBLIC_URL is required when KEYCLOAK_URL is set" in str(error.value)
+    assert OPERATOR_SECRET not in str(error.value)
+
+
+def test_complete_sign_in_settings():
+    s = load_settings(
+        _env_file=None,
+        **SIGN_IN,
+        public_url="https://xana.example.org/",
+        keycloak_public_url="https://login.example.org/auth/",
+        keycloak_operator_client_id="my-operators",
+    )
+    assert s.public_url == "https://xana.example.org"
+    assert s.keycloak_browser_url == "https://login.example.org/auth"
+    assert s.keycloak_operator_client_id == "my-operators"
+
+
+def test_the_provider_as_browsers_reach_it_is_by_default_the_backends():
+    s = load_settings(_env_file=None, **SIGN_IN, public_url="http://xana.local")
+    assert s.keycloak_browser_url == "https://k/auth"
+
+
+@pytest.mark.parametrize("name", ["public_url", "keycloak_public_url"])
+@pytest.mark.parametrize(
+    "value", ["javascript:alert(1)", "xana.example.org", "ftp://x/a", "https://x/?a=b", "https://x/#a", "https://"]
+)
+def test_browser_addresses_must_be_web_addresses_without_a_query(name, value):
+    values = {**SIGN_IN, "public_url": "https://xana.example.org", name: value}
+    with pytest.raises(ConfigError) as error:
+        load_settings(_env_file=None, **values)
+    assert f"{name.upper()}: must be an http or https address" in str(error.value)
+
+
+def test_the_providers_browser_address_needs_an_identity_provider():
+    with pytest.raises(ConfigError) as error:
+        load_settings(_env_file=None, keycloak_public_url="https://login.example.org")
+    assert "KEYCLOAK_URL is required when KEYCLOAK_PUBLIC_URL is set" in str(error.value)
+
+
+def test_the_operator_clients_secret_is_never_printed_and_is_redacted(monkeypatch):
+    monkeypatch.setenv("KEYCLOAK_URL", "http://keycloak:8080")
+    monkeypatch.setenv("KEYCLOAK_OPERATOR_CLIENT_SECRET", OPERATOR_SECRET)
+    monkeypatch.setenv("PUBLIC_URL", "http://localhost:5173")
+    monkeypatch.setenv("KEYCLOAK_PUBLIC_URL", "http://localhost:8081")
+    monkeypatch.setenv("KEYCLOAK_ALLOW_HTTP", "true")
+    s = load_settings(_env_file=None)
+    assert s.keycloak_operator_client_secret.get_secret_value() == OPERATOR_SECRET
+    assert (s.public_url, s.keycloak_browser_url) == ("http://localhost:5173", "http://localhost:8081")
+    assert OPERATOR_SECRET not in repr(s) and OPERATOR_SECRET not in str(s)
+    assert OPERATOR_SECRET not in s.redactor()(f"client_secret={OPERATOR_SECRET}")
+
+
+# The identity provider over HTTPS, XANA's address over plain HTTP (decisions 10 and 17) ----------------------------
+
+
+def test_plain_http_to_the_provider_without_the_flag_refuses_to_start():
+    with pytest.raises(ConfigError) as error:
+        load_settings(
+            _env_file=None,
+            keycloak_url="http://keycloak:8080",
+            keycloak_operator_client_secret=OPERATOR_SECRET,
+            public_url="https://xana.example.org",
+        )
+    assert "KEYCLOAK_URL must be an https address unless KEYCLOAK_ALLOW_HTTP is true" in str(error.value)
+    assert OPERATOR_SECRET not in str(error.value)
+
+
+def test_the_browsers_address_of_the_provider_over_plain_http_refuses_to_start():
+    with pytest.raises(ConfigError) as error:
+        load_settings(_env_file=None, **SIGN_IN, public_url="https://x.example", keycloak_public_url="http://login.x")
+    assert "KEYCLOAK_PUBLIC_URL must be an https address unless KEYCLOAK_ALLOW_HTTP is true" in str(error.value)
+    assert "KEYCLOAK_URL must" not in str(error.value)
+
+
+def test_the_local_environment_without_the_flag_names_both_settings(monkeypatch):
+    monkeypatch.setenv("KEYCLOAK_URL", "http://keycloak:8080")
+    monkeypatch.setenv("KEYCLOAK_OPERATOR_CLIENT_SECRET", OPERATOR_SECRET)
+    monkeypatch.setenv("PUBLIC_URL", "http://localhost:5173")
+    with pytest.raises(ConfigError) as error:
+        load_settings(_env_file=None)
+    assert "KEYCLOAK_URL" in str(error.value) and "KEYCLOAK_ALLOW_HTTP" in str(error.value)
+
+
+def test_plain_http_with_the_flag_starts_and_warns():
+    s = load_settings(
+        _env_file=None,
+        keycloak_url="http://keycloak:8080",
+        keycloak_public_url="http://localhost:8081",
+        keycloak_allow_http=True,
+        keycloak_operator_client_secret=OPERATOR_SECRET,
+        public_url="https://xana.example.org",
+    )
+    [warning] = plain_http_warnings(s)
+    assert "KEYCLOAK_URL and KEYCLOAK_PUBLIC_URL use plain http" in warning
+    assert "client secret and tokens cross the network unencrypted" in warning
+
+
+def test_https_everywhere_gives_no_warning_and_needs_no_flag():
+    s = load_settings(_env_file=None, **SIGN_IN, public_url="https://xana.example.org")
+    assert s.keycloak_allow_http is False
+    assert plain_http_warnings(s) == []
+
+
+def test_an_http_public_url_warns_at_every_start():
+    s = load_settings(_env_file=None, **SIGN_IN, public_url="http://localhost:5173")
+    [warning] = plain_http_warnings(s)
+    assert "PUBLIC_URL uses plain http" in warning
+    assert "session cookie and the sign-in code are not encrypted" in warning
+
+
+def test_without_sign_in_nothing_is_warned():
+    assert plain_http_warnings(load_settings(_env_file=None, public_url="http://localhost:5173")) == []
+
+
+def test_the_warnings_reach_the_log_at_start(caplog):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from tests.conftest import make_settings
+
+    settings = make_settings(keycloak_url="http://keycloak:8080", llm_provider="scripted")
+    with caplog.at_level(logging.WARNING), TestClient(create_app(settings)):
+        pass
+    assert "PUBLIC_URL uses plain http" in caplog.text
+    assert "KEYCLOAK_URL use" in caplog.text

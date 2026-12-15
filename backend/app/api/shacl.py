@@ -17,15 +17,17 @@
 
 from fastapi import APIRouter, Request
 
+from app.api.operator import READ
+
 router = APIRouter(prefix="/api/shacl", tags=["explorer"])
 
 
-@router.get("/hints")
+@router.get("/hints", dependencies=[READ])
 async def hints(request: Request, entity_type: str, attribute: str) -> dict:
     return await request.app.state.ontology.hints(entity_type, attribute)
 
 
-@router.get("/units")
+@router.get("/units", dependencies=[READ])
 async def units(request: Request) -> dict:
     """The unit codes to offer for `unitCode`: the knowledge's, else common UN/CEFACT codes."""
     return await request.app.state.ontology.units()

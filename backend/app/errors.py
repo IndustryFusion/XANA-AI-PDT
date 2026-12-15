@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-Kind = Literal["not_found", "conflict", "invalid", "unavailable", "unauthorized"]
+Kind = Literal["not_found", "conflict", "invalid", "unavailable", "unauthorized", "forbidden"]
 
 HTTP_STATUS: dict[Kind, int] = {
     "not_found": 404,
@@ -27,6 +27,8 @@ HTTP_STATUS: dict[Kind, int] = {
     "invalid": 422,
     "unavailable": 503,
     "unauthorized": 401,
+    # A request the UI would have sent differently, such as a change without its request header.
+    "forbidden": 403,
 }
 
 
@@ -42,6 +44,8 @@ class Refused(Exception):
         self.details = details
         # What the service behind answered, when it answered: 403 becomes `unauthorized`, which is 401 here.
         self.upstream_status: int | None = None
+        # A refusal for want of a session whose cookie names none: the answer clears the cookie.
+        self.clear_session_cookie = False
 
     @property
     def http_status(self) -> int:
@@ -68,6 +72,10 @@ def invalid(message: str, details: dict[str, Any] | None = None) -> Refused:
 
 def unauthorized(message: str, details: dict[str, Any] | None = None) -> Refused:
     return Refused("unauthorized", message, details=details)
+
+
+def forbidden(message: str) -> Refused:
+    return Refused("forbidden", message)
 
 
 def unavailable(message: str, details: dict[str, Any] | None = None) -> Refused:

@@ -30,7 +30,7 @@ describe('health', () => {
   test('all dependencies OK by default, with latency and the address in use', async () => {
     const health = await system.getHealth()
     expect(health.overall).toBe('ok')
-    expect(health.checks.map((c) => c.id)).toEqual(['context-broker', 'timeseries', 'memory', 'alerts', 'message-broker', 'llm', 'gateway', ...(KNOWLEDGE_BASE_ENABLED ? ['knowledge-base'] : [])])
+    expect(health.checks.map((c) => c.id)).toEqual(['context-broker', 'timeseries', 'memory', 'alerts', 'message-broker', 'llm', 'gateway', 'machine_events', ...(KNOWLEDGE_BASE_ENABLED ? ['knowledge-base'] : [])])
     expect(health.checks.every((c) => c.status === 'ok' && c.latencyMs > 0)).toBe(true)
     expect(await check('message-broker')).toMatchObject({ detail: 'Reached at mqtt://message-broker.example.org:1883' })
   })

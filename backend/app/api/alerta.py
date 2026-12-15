@@ -20,6 +20,8 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 
+from app.api.operator import READ, WRITE
+
 router = APIRouter(prefix="/api/alerta", tags=["alerts"])
 
 
@@ -32,12 +34,12 @@ def _statuses(status: str | None) -> list[str] | None:
     return [item for item in (status or "").split(",") if item] or None
 
 
-@router.get("/config")
+@router.get("/config", dependencies=[READ])
 async def config(request: Request) -> dict:
     return {"refresh_interval_s": request.app.state.alerta.refresh_interval_s}
 
 
-@router.get("/alerts")
+@router.get("/alerts", dependencies=[READ])
 async def alerts(
     request: Request,
     status: str | None = None,
@@ -61,26 +63,26 @@ async def alerts(
     )
 
 
-@router.get("/alerts/count")
+@router.get("/alerts/count", dependencies=[READ])
 async def count(request: Request, status: str | None = None) -> dict:
     return await request.app.state.alerta.count(_statuses(status))
 
 
-@router.get("/alert/{alert_id}")
+@router.get("/alert/{alert_id}", dependencies=[READ])
 async def alert(alert_id: str, request: Request) -> dict:
     return await request.app.state.alerta.alert(alert_id)
 
 
-@router.put("/alert/{alert_id}/action")
+@router.put("/alert/{alert_id}/action", dependencies=[WRITE])
 async def action(alert_id: str, body: Action, request: Request) -> dict:
     return await request.app.state.alerta.apply_action(alert_id, body.action, body.text)
 
 
-@router.get("/environments")
+@router.get("/environments", dependencies=[READ])
 async def environments(request: Request) -> list[str]:
     return await request.app.state.alerta.environments()
 
 
-@router.get("/services")
+@router.get("/services", dependencies=[READ])
 async def services(request: Request) -> list[str]:
     return await request.app.state.alerta.services()

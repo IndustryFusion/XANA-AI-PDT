@@ -21,8 +21,11 @@
  * loaded, `getAuthConfig` says so with `backendUnreachable`: the app opens, each area shows its
  * own state, and the session gate checks again until the backend answers. Once the backend has
  * answered, a failed read stays a failure, as it is no proof that sign-in is off or has expired.
+ *
+ * Signing in is a navigation, not a request: to the backend's `/api/auth/login`, which sends the browser on to the
+ * identity provider's page (the authorization code flow with PKCE) and takes it back to `returnTo`.
  */
-import { request } from './http'
+import { basePath, request } from './http'
 
 const PROVIDER = 'Keycloak'
 const NO_SESSION = { valid: false, user: null, factoryId: null, companyId: null, tokenExpiresInS: null }
@@ -48,7 +51,14 @@ export const session = {
       throw error
     }
   },
-  signIn: ({ username, password } = {}) => request('session', 'POST', '/api/auth/connect', { body: { username, password } }),
-  signOut: () => request('session', 'POST', '/api/auth/logout'),
+  signIn: async ({ returnTo = '/' } = {}) => ({
+    redirect: `${basePath()}/api/auth/login?${new URLSearchParams({ return_to: returnTo })}`,
+    session: null,
+  }),
+  // The identity provider's end-session page, where the browser goes next; none with sign-in off.
+  signOut: async () => {
+    const answer = await request('session', 'POST', '/api/auth/logout')
+    return { endSessionUrl: answer?.endSessionUrl ?? null }
+  },
   getFactory: () => request('session', 'GET', '/api/ifric/factory'),
 }

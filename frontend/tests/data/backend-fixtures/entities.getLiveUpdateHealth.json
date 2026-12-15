@@ -3,10 +3,10 @@
   "path": "/api/ngsi/subscription-health",
   "status": 200,
   "body": {
-    "status": "unavailable",
-    "state": "waiting_for_sign_in",
-    "detail": "Live updates start after sign-in.",
-    "expires_at": null,
-    "delivery": "none"
+    "status": "ok",
+    "state": "active",
+    "detail": "Connected and subscribed. No change has arrived yet, so delivery isn't confirmed.",
+    "expires_at": "2026-12-11T23:04:22.000146+00:00",
+    "delivery": "unconfirmed"
   }
 }

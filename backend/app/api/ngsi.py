@@ -28,19 +28,21 @@ import asyncio
 import contextlib
 from typing import Annotated, Any
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, BackgroundTasks, Body, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 from starlette.background import BackgroundTask
 
 from app.api.errors import refused_response
+from app.api.operator import ADMIN, READ, WRITE
+from app.api.stream_session import while_the_operator_reads
 from app.errors import Refused, invalid
 from app.ngsi.broker import check_document
 from app.ngsi.contexts import ADMIN_ROLE, change_role
 from app.ngsi.deletions import DeletionLog
 from app.ngsi.fetch import fetch_document
 from app.ngsi.live import Watcher
-from app.ngsi.stream import drop_connection, origin_allowed
+from app.ngsi.stream import drop_connection
 from app.ngsi.timeshift import TimeShift
 
 router = APIRouter(prefix="/api/ngsi", tags=["explorer"])
@@ -51,6 +53,10 @@ SEND_TIMEOUT_S = 10
 DISCONNECT_POLL_S = 0.5
 OVERFLOW_CODE = 1013
 ORIGIN_REFUSED_CODE = 4403
+# After an error message naming the roles that may read.
+NO_READ_ROLE_CODE = 4403
+# The operator's session ended (sign-out, failed refreshes): the UI signs in again.
+SESSION_ENDED_CODE = 4401
 
 
 class ImportUrl(BaseModel):
@@ -97,12 +103,12 @@ def _attributes(body: Any) -> dict[str, Any]:
     return body
 
 
-@router.get("/types")
+@router.get("/types", dependencies=[READ])
 async def types(request: Request) -> list[str]:
     return await request.app.state.broker.types()
 
 
-@router.get("/attributes")
+@router.get("/attributes", dependencies=[READ])
 async def attributes(request: Request) -> list[str]:
     return await request.app.state.broker.attributes()
 
@@ -130,32 +136,17 @@ def _only_admins(request: Request) -> None:
         )
 
 
-def _only_writers(request: Request) -> None:
-    """A change to the factory's data needs the broker's write role; refused here, before the broker, with the role
-    named. Without sign-in the backend acts as itself and the broker decides."""
-    session = request.app.state.session
-    if session.enabled and not session.may_write_data():
-        raise Refused(
-            "unauthorized",
-            f"Only an operator with {session.write_role()} can change the factory's data.",
-            status=403,
-        )
-
-
-WRITES = [Depends(_only_writers)]
-
-
 async def _listed(request: Request) -> dict:
     return await request.app.state.contexts.entries(_may_change_contexts(request), _change_role(request))
 
 
-@router.get("/contexts")
+@router.get("/contexts", dependencies=[READ])
 async def allowed_contexts(request: Request) -> dict:
     """The contexts an imported entity may name: the core, built-in, deployment and added ones."""
     return await _listed(request)
 
 
-@router.get("/contexts/risks")
+@router.get("/contexts/risks", dependencies=[READ])
 async def context_risks(request: Request, url: str) -> dict:
     """What allowing the context would risk, beyond trusting whoever controls it: for admins only, as
     it tells whether a name resolves inside the network."""
@@ -163,7 +154,7 @@ async def context_risks(request: Request, url: str) -> dict:
     return {"risks": await request.app.state.contexts.risks(url)}
 
 
-@router.post("/contexts")
+@router.post("/contexts", dependencies=[ADMIN])
 async def allow_context(body: ContextToAllow, request: Request) -> dict:
     _only_admins(request)
     user = (request.app.state.session.status().get("user") or {}).get("username") or None
@@ -171,25 +162,25 @@ async def allow_context(body: ContextToAllow, request: Request) -> dict:
     return await _listed(request)
 
 
-@router.delete("/contexts")
+@router.delete("/contexts", dependencies=[ADMIN])
 async def remove_context(request: Request, url: str) -> dict:
     _only_admins(request)
     await request.app.state.contexts.remove(url)
     return await _listed(request)
 
 
-@router.get("/prefixes")
+@router.get("/prefixes", dependencies=[READ])
 async def prefixes(request: Request) -> dict:
     """The configured context's prefixes. The caller's parameters are ignored: no context is named here."""
     return await request.app.state.prefixes.prefixes()
 
 
-@router.get("/stats")
+@router.get("/stats", dependencies=[READ])
 async def stats(request: Request) -> dict:
     return await request.app.state.broker.stats()
 
 
-@router.get("/entities")
+@router.get("/entities", dependencies=[READ])
 async def query_entities(
     request: Request,
     type: str | None = None,
@@ -225,7 +216,7 @@ def _at_path(name: str | None, path: list[str], body: Any) -> Any:
     return body[name]
 
 
-@router.patch("/entities/{entity_id:path}/attrs", status_code=204, dependencies=WRITES)
+@router.patch("/entities/{entity_id:path}/attrs", status_code=204, dependencies=[WRITE])
 async def update_attributes(
     entity_id: str,
     body: Annotated[Any, Body()],
@@ -247,7 +238,7 @@ async def update_attributes(
     return Response(status_code=204)
 
 
-@router.post("/entities/{entity_id:path}/attrs", status_code=204, dependencies=WRITES)
+@router.post("/entities/{entity_id:path}/attrs", status_code=204, dependencies=[WRITE])
 async def append_attributes(
     entity_id: str,
     body: Annotated[Any, Body()],
@@ -267,7 +258,7 @@ async def append_attributes(
     return Response(status_code=204)
 
 
-@router.delete("/entities/{entity_id:path}/attrs", status_code=204, dependencies=WRITES)
+@router.delete("/entities/{entity_id:path}/attrs", status_code=204, dependencies=[WRITE])
 async def delete_attribute(
     entity_id: str,
     request: Request,
@@ -291,7 +282,7 @@ async def delete_attribute(
     return Response(status_code=204)
 
 
-@router.get("/referenced-by")
+@router.get("/referenced-by", dependencies=[READ])
 async def referenced_by(request: Request, entity_id: str) -> Any:
     """The entities that refer to `entity_id`, each with the places it refers from."""
     search = asyncio.ensure_future(request.app.state.broker.referrers(entity_id))
@@ -305,24 +296,24 @@ async def referenced_by(request: Request, entity_id: str) -> Any:
         search.cancel()
 
 
-@router.post("/entities-by-id")
+@router.post("/entities-by-id", dependencies=[READ])
 async def entities_by_id(body: EntityIds, request: Request) -> dict:
     """The entities of `ids` that exist, by ID, read together; an ID without an entity is left out."""
     return await request.app.state.broker.entities_by_id(body.ids)
 
 
-@router.get("/entities/{entity_id:path}")
+@router.get("/entities/{entity_id:path}", dependencies=[READ])
 async def get_entity(entity_id: str, request: Request) -> dict:
     return await request.app.state.broker.entity(entity_id)
 
 
-@router.delete("/entities/{entity_id:path}", status_code=204, dependencies=WRITES)
+@router.delete("/entities/{entity_id:path}", status_code=204, dependencies=[WRITE])
 async def delete_entity(entity_id: str, request: Request) -> Response:
     await request.app.state.broker.delete_entity(entity_id)
     return Response(status_code=204)
 
 
-@router.post("/count-by-types")
+@router.post("/count-by-types", dependencies=[READ])
 async def count_by_types(body: TypeNames, request: Request) -> dict:
     """What a deletion of these types would delete, read before the operator confirms it."""
     return await request.app.state.broker.count_types(body.types)
@@ -339,7 +330,7 @@ def _deletions(request: Request) -> DeletionLog:
     return getattr(request.app.state, "deletions", None) or DeletionLog(None)
 
 
-@router.post("/delete-by-types", dependencies=WRITES)
+@router.post("/delete-by-types", dependencies=[WRITE])
 async def delete_by_types(body: TypeDeletion, request: Request, later: BackgroundTasks) -> Any:
     """Deletes every entity of the types, and records who did it and how many went. The answer never waits for
     the record's row: the log line is written at once, the row after the answer."""
@@ -372,13 +363,13 @@ async def delete_by_types(body: TypeDeletion, request: Request, later: Backgroun
     return [{**item, "expected": expected.get(item["type"])} for item in counts]
 
 
-@router.get("/deletions")
+@router.get("/deletions", dependencies=[READ])
 async def deletions(request: Request) -> dict:
     """The latest bulk deletions, newest first."""
     return await _deletions(request).recent()
 
 
-@router.post("/import", dependencies=WRITES)
+@router.post("/import", dependencies=[WRITE])
 async def import_entities(body: Annotated[Any, Body()], request: Request) -> JSONResponse:
     if not isinstance(body, list):
         raise invalid("Import expects a list of NGSI-LD entities.")
@@ -388,12 +379,12 @@ async def import_entities(body: Annotated[Any, Body()], request: Request) -> JSO
     return JSONResponse(results, status_code=207 if partial else 200)
 
 
-@router.post("/import/fetch")
+@router.post("/import/fetch", dependencies=[WRITE])
 async def import_fetch(body: ImportUrl) -> dict:
     return await fetch_document(body.url)
 
 
-@router.get("/history")
+@router.get("/history", dependencies=[READ])
 async def history(
     request: Request,
     entity_id: str,
@@ -408,23 +399,23 @@ async def history(
     return _answer(found)
 
 
-@router.get("/attr-status")
+@router.get("/attr-status", dependencies=[READ])
 async def attribute_status(request: Request, entity_id: str) -> dict:
     return await request.app.state.attribute_history.status(entity_id)
 
 
-@router.post("/attr-status-by-id")
+@router.post("/attr-status-by-id", dependencies=[READ])
 async def attribute_statuses(body: EntityIds, request: Request) -> dict:
     """The latest recorded state per attribute of each entity of `ids`, by ID."""
     return await request.app.state.attribute_history.statuses(body.ids)
 
 
-@router.get("/timeshift/types")
+@router.get("/timeshift/types", dependencies=[READ])
 async def timeshift_types(request: Request, at: str) -> list[str]:
     return await TimeShift(request.app.state.attribute_history).types(at)
 
 
-@router.get("/timeshift/entities")
+@router.get("/timeshift/entities", dependencies=[READ])
 async def timeshift_entities(
     request: Request,
     at: str,
@@ -439,18 +430,17 @@ async def timeshift_entities(
     )
 
 
-@router.get("/subscription-health")
+@router.get("/subscription-health", dependencies=[READ])
 async def subscription_health(request: Request) -> dict:
     return request.app.state.live.health()
 
 
-@router.websocket("/ws")
+@router.websocket("/ws", dependencies=[READ])
 async def changes(websocket: WebSocket, type: str | None = None, ids: str | None = None) -> None:
-    """Changes as they happen. A client that falls behind or stops reading is closed, and reconnects."""
-    settings = websocket.app.state.settings
-    if not origin_allowed(websocket.headers.get("origin"), websocket.headers.get("host"), settings.ws_allowed_origins):
-        await websocket.close(code=ORIGIN_REFUSED_CODE)
-        return
+    """Changes as they happen. A client that falls behind or stops reading is closed, and reconnects.
+
+    The route's class has checked the page's origin, the session and the read role before the handshake is accepted;
+    with sign-in on, the stream lasts only while the operator's session and read role do."""
     await websocket.accept()
     live = websocket.app.state.live
     watcher = live.watch(type, [i for i in (ids or "").split(",") if i])
@@ -459,7 +449,7 @@ async def changes(websocket: WebSocket, type: str | None = None, ids: str | None
     sender = asyncio.create_task(_send(websocket, watcher, keepalive, send_timeout))
     receiver = asyncio.create_task(_receive(websocket))
     try:
-        await asyncio.wait({sender, receiver}, return_when=asyncio.FIRST_COMPLETED)
+        await while_the_operator_reads(websocket, sender, receiver, send_timeout)
     finally:
         live.unwatch(watcher)
         for task in (sender, receiver):

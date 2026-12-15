@@ -38,6 +38,8 @@ OTHER_MACHINE = "urn:ngsi-ld:Machine:press-02"
 GATED = "urn:ngsi-ld:Machine:gated"
 LATHE = "urn:ngsi-ld:Machine:lathe-01"
 FAIL = "FAIL-THIS-ROUND"
+# The UI's request header: needed for changes with sign-in on, harmless without.
+HEADER = {"X-XANA-Request": "1"}
 
 
 class Script(StepScript):
@@ -160,7 +162,7 @@ def release(app: FastAPI) -> None:
 
 
 async def start(client: httpx.AsyncClient, machine_id: str = MACHINE, issue: str = "Spindle vibration") -> str:
-    response = await client.post("/api/agent/run", json={"machine_id": machine_id, "issue": issue})
+    response = await client.post("/api/agent/run", json={"machine_id": machine_id, "issue": issue}, headers=HEADER)
     assert response.status_code == 202, response.text
     return response.json()["run_id"]
 
@@ -194,12 +196,12 @@ async def to_confirmation(client: httpx.AsyncClient, machine_id: str = MACHINE, 
 
 
 async def clarify(client: httpx.AsyncClient, run_id: str, text: str = "The filter was changed yesterday") -> None:
-    response = await client.post(f"/api/agent/clarify/{run_id}", json={"text": text})
+    response = await client.post(f"/api/agent/clarify/{run_id}", json={"text": text}, headers=HEADER)
     assert response.status_code == 200, response.text
 
 
 async def confirm(client: httpx.AsyncClient, run_id: str) -> dict[str, Any]:
-    response = await client.post(f"/api/agent/confirm-resolution/{run_id}", json={"confirmed": True})
+    response = await client.post(f"/api/agent/confirm-resolution/{run_id}", json={"confirmed": True}, headers=HEADER)
     assert response.status_code == 200, response.text
     return await until(client, run_id, "completed", "failed")
 
