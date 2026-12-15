@@ -43,6 +43,24 @@ The UI SHALL show each user's role sets by their names, Factory-Admin, Factory-R
 - **WHEN** a user holds `Factory-Admin` on `scorpio` but not on `fuseki`
 - **THEN** the user's Factory-Admin is shown as partial, saying "missing: Factory-Admin on fuseki"
 
+### Requirement: Roles from a group
+The UI SHALL show the roles a user has only through a group or another role apart from the user's own role sets, in the list and in the roles dialog, saying there that they are changed in Keycloak.
+
+#### Scenario: In the list
+- **WHEN** a user has Factory-Reader only through a group
+- **THEN** the user's Factory-Reader says "through a group or another role" with the roles, and the roles dialog doesn't show it as chosen
+
+### Requirement: A change with a notice
+When the backend's answer to a change holds a notice, the UI SHALL show it where the change was made, together with its result.
+
+#### Scenario: A group still gives a role
+- **WHEN** the superuser saves no role sets for a user whose group gives Factory-Reader
+- **THEN** the dialog says that the role sets are saved and that a group or another role still gives Factory-Reader
+
+#### Scenario: Sessions not ended
+- **WHEN** a user is disabled or their password reset, and the identity provider didn't end their sessions
+- **THEN** the user's row, or the dialog with the temporary password, says so
+
 ### Requirement: Create a user
 The UI SHALL offer *New user…* with username, first name, last name and e-mail, all required, and the three role sets to choose from, and after creating it SHALL show the temporary password once, with a way to copy it and the note that the user sets a new password at their first sign-in.
 

@@ -131,9 +131,11 @@ assigning only the `scorpio` roles (users would lack the knowledge base's roles 
   realm included, the user is deleted again, so a half-made user is not left behind; the record says `failed`.
 - **Temporary password**: 20 characters from Python's `secrets` over letters and digits, returned once in the answer
   and dropped; it is never part of a log line, record or exception text.
-- **Disable / enable**: `PUT /users/{id}` with `enabled`; disabling also ends the user's Keycloak sessions
-  (`POST /users/{id}/logout`), so a running XANA session of that user fails its next refresh.
-- **Reset**: a new temporary credential plus `UPDATE_PASSWORD`, and the user's sessions are ended.
+- **Disable / enable**: `PUT /users/{id}` with `enabled`; disabling also ends the user's sessions: those of XANA at once, streams
+  included, since the backend knows each session's `sub`, and Keycloak's (`POST /users/{id}/logout`), so that other
+  applications don't go on either. When Keycloak fails at the latter, the change stands and the answer carries a
+  `notice`, which is also the record's message: undoing a disable would be worse than a session left over.
+- **Reset**: a new temporary credential plus `UPDATE_PASSWORD`, and the user's sessions are ended in the same way.
 - **Delete**: `DELETE /users/{id}` only when the body's `confirm` equals the username.
 - **List**: `GET /users?first&max&search&briefRepresentation=false` plus, per listed user, its realm and the two
   clients' role mappings — bounded by the page size (default 25, at most 100). Keycloak's own count
@@ -259,8 +261,11 @@ Alternatives:
   a stable API] → the only way `manage-users` alone finds them; verified on Keycloak 25, and the fake Keycloak of
   the unit tests answers as it does. The platform's end-to-end tests make the same look-ups, and XANA's run the
   area against a real Keycloak, so an upgrade that changes them shows there first.
-- [A disabled user keeps a valid access token until it expires] → their Keycloak sessions are ended, so XANA's next
-  refresh fails and the session ends (at most one token lifetime).
+- [A disabled user keeps a valid access token until it expires] → XANA's sessions of that user end at once and their
+  tokens are dropped; a token some other application holds lives on for at most one token lifetime. The same holds in
+  XANA for a removed role, since roles are read from the token.
+- [With more than one backend replica, only the replica asked ends its sessions at once] → the backend runs as one
+  replica (`gh-36-operator-sessions`); Keycloak's sessions are ended in any case, so another one's next refresh fails.
 
 ## Migration Plan
 

@@ -75,7 +75,7 @@ The backend SHALL find a role it assigns among the roles the identity provider l
 - **THEN** only `Factory-Admin` on `fuseki` is mapped, and nothing is refused
 
 ### Requirement: Role sets held
-For each listed user the backend SHALL say, per role set, whether the user holds all of its roles, some of them (partial, naming the missing ones), or none. Roles outside the sets SHALL be neither listed nor changed.
+For each listed user the backend SHALL say, per role set, whether the user holds all of its roles by their own mappings, some of them (partial, naming the missing ones), or none. Roles outside the sets SHALL be neither listed nor changed.
 
 #### Scenario: Partial
 - **WHEN** a user holds `Factory-Admin` on `scorpio` but not on `fuseki`
@@ -84,6 +84,25 @@ For each listed user the backend SHALL say, per role set, whether the user holds
 #### Scenario: Other roles kept
 - **WHEN** a user with `Factory-Writer` gets *Factory-Reader*
 - **THEN** the user holds both role sets' roles and still holds `Factory-Writer`
+
+### Requirement: Roles held through a group
+For each role set the backend SHALL name apart (`inherited`) those of its roles the user has only through a group, one of its parents or another role, since XANA can't take them away. When roles not chosen still reach the user that way after a change of roles, the change SHALL stand, and its answer and its record SHALL name them. When that can't be read after the change, both SHALL say so.
+
+#### Scenario: Listed as such
+- **WHEN** a user holds no role directly and their group holds `Factory-Admin` on `scorpio` and `fuseki`
+- **THEN** the user's *Factory-Admin* is none by their own mappings, and names both roles as inherited
+
+#### Scenario: A group still gives the role
+- **WHEN** a user holds *Factory-Reader* directly, their group holds `Factory-Reader` on `scorpio`, and the user's role sets are set to none
+- **THEN** their own roles are removed, and the answer and the record say that a group or another role still gives `Factory-Reader` on `scorpio`
+
+#### Scenario: Chosen anyway
+- **WHEN** a user whose group gives *Factory-Reader* is given *Factory-Reader*
+- **THEN** the user holds it directly too, and the answer holds no notice
+
+#### Scenario: Not readable after the change
+- **WHEN** the identity provider fails right after the roles were changed
+- **THEN** the change stands, and the answer says that it could not be checked whether a group still gives a role
 
 ### Requirement: List and search users
 `GET /api/users` SHALL list the realm's users with paging, at most 100 per page, optionally filtered by a search text over username, names and e-mail, each with id, username, names, e-mail, whether enabled, whether a password change is pending, whether it is a tenant superuser, whether XANA may change it (`readOnly`), and its role sets. Service accounts SHALL NOT be listed.
@@ -128,11 +147,11 @@ For each listed user the backend SHALL say, per role set, whether the user holds
 - **THEN** the user is deleted again, the request is refused as `conflict` saying that the realm lacks that role, and the record says `failed`
 
 ### Requirement: The temporary password
-The backend SHALL generate each temporary password itself, at least 16 characters from a cryptographically secure source, and SHALL give it only once, in the answer to the request that created or reset it. It SHALL NOT be logged, stored or recorded, and the user SHALL have to set a new password at the next sign-in, on the identity provider's sign-in page.
+The backend SHALL generate each temporary password itself, at least 16 characters from a cryptographically secure source, and SHALL give it only once, in the answer to the request that created or reset it. That answer SHALL carry `Cache-Control: no-store`. The password SHALL NOT be logged, stored or recorded, and the user SHALL have to set a new password at the next sign-in, on the identity provider's sign-in page.
 
 #### Scenario: Handed over once
 - **WHEN** a user is created
-- **THEN** the answer holds the temporary password, and no later answer, log line or record contains it
+- **THEN** the answer holds the temporary password and says `Cache-Control: no-store`, and no later answer, log line or record contains it
 
 #### Scenario: First sign-in
 - **WHEN** the new user signs in to XANA with the temporary password, on the identity provider's sign-in page
@@ -147,7 +166,7 @@ The backend SHALL generate each temporary password itself, at least 16 character
 
 #### Scenario: No roles
 - **WHEN** a user's role sets are set to none
-- **THEN** the user holds none of the three sets' roles, and stays enabled
+- **THEN** the user holds none of the three sets' roles by their own mappings, and stays enabled; what a group still gives is named as *Roles held through a group* requires
 
 ### Requirement: Disable and enable a user
 `POST /api/users/{id}/disable` SHALL disable the user, so that it can no longer sign in, keeping its roles; `POST /api/users/{id}/enable` SHALL enable it again.
@@ -166,6 +185,21 @@ The backend SHALL generate each temporary password itself, at least 16 character
 #### Scenario: Reset
 - **WHEN** a tenant superuser resets `anna`'s password
 - **THEN** her old password no longer works, the answer holds the new temporary one, and she must set her own at the next sign-in
+
+### Requirement: When access ends
+Disabling, resetting and deleting a user SHALL end their XANA sessions at once, their open streams included, and their sessions at the identity provider. A removed role SHALL take effect in XANA within one access-token lifetime. When the identity provider doesn't end the sessions after a disable or a reset, the change SHALL stand, and the answer and the record SHALL say so.
+
+#### Scenario: An open session
+- **WHEN** `anna` has XANA open with live updates in her browser, and a tenant superuser disables her, resets her password or deletes her
+- **THEN** her live updates end at once, her browser's next request answers 401, and the superuser's session goes on
+
+#### Scenario: A removed role
+- **WHEN** `anna` has XANA open and loses her only role set
+- **THEN** her session goes on until its next token, at most one access-token lifetime later, and from then on she is refused with 403
+
+#### Scenario: The sessions can't be ended
+- **WHEN** the identity provider disables `anna` but fails to end her sessions
+- **THEN** she is disabled, her XANA sessions have ended, the request succeeds, and the answer and the record say that her sessions at the identity provider could not be ended
 
 ### Requirement: Delete a user
 `DELETE /api/users/{id}` SHALL delete the user only when the request confirms its username; otherwise it SHALL refuse as `invalid` and delete nothing.
