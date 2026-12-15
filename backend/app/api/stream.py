@@ -31,7 +31,7 @@ from fastapi import APIRouter, WebSocket
 from starlette.websockets import WebSocketDisconnect
 
 from app.api.operator import READ
-from app.api.stream_session import while_the_operator_reads
+from app.api.stream_session import before_sending, while_the_operator_reads
 from app.errors import Refused
 from app.runs.stream import UNKNOWN_RUN, Close, Subscriber
 
@@ -66,18 +66,22 @@ async def run_stream(websocket: WebSocket, run_id: str) -> None:
 
 async def _send(websocket: WebSocket, snapshot: dict, sub: Subscriber, keepalive: float) -> None:
     with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+        await before_sending()
         await websocket.send_json({"type": "snapshot", "run": snapshot})
         while True:
             try:
                 event = await asyncio.wait_for(sub.get(), keepalive)
             except TimeoutError:
+                await before_sending()
                 await websocket.send_json({"type": "keepalive", "at": datetime.now(UTC).isoformat()})
                 continue
             if isinstance(event, Close):
                 if event.error:
+                    await before_sending()
                     await websocket.send_json({"type": "error", "error": event.error})
                 await websocket.close(event.code)
                 return
+            await before_sending()
             await websocket.send_json(event)
 
 

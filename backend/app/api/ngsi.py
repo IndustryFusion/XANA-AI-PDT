@@ -35,7 +35,7 @@ from starlette.background import BackgroundTask
 
 from app.api.errors import refused_response
 from app.api.operator import ADMIN, READ, WRITE
-from app.api.stream_session import while_the_operator_reads
+from app.api.stream_session import before_sending, while_the_operator_reads
 from app.errors import Refused, invalid
 from app.ngsi.broker import check_document
 from app.ngsi.contexts import ADMIN_ROLE, change_role
@@ -469,6 +469,7 @@ async def _send(websocket: WebSocket, watcher: Watcher, keepalive: float, send_t
                     message = await asyncio.wait_for(watcher.queue.get(), keepalive)
                 except TimeoutError:
                     message = {"type": "keepalive"}
+                await before_sending()
                 await asyncio.wait_for(websocket.send_json(message), send_timeout)
         except TimeoutError:
             # The socket is full and nothing reads it, so a close frame wouldn't get out either.

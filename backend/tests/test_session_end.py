@@ -26,7 +26,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from app.api.operator import NO_SESSION_CODE, REFUSED_CODE
-from app.auth import MAX_SESSIONS_PER_SUBJECT, SESSION_IDLE, SignInFailed, TokenRejected, acting_as
+from app.auth import MAX_SESSIONS_PER_SUBJECT, SESSION_IDLE, OperatorSession, SignInFailed, TokenRejected, acting_as
 from tests.session_support import ADMIN, NOBODY, READER, Realm, store
 from tests.session_support import sign_in as store_sign_in
 from tests.test_live_updates import ORIGIN, SERVICE, _next_change, notification, sign_in, signed_in_app
@@ -133,6 +133,31 @@ def test_a_stream_ends_with_its_operators_session_or_read_role_and_anothers_goes
                     assert streams.next(alices) != "urn:c"
             assert closed.value.code == code
             assert streams.next(bobs) == "urn:c"
+
+
+@pytest.mark.parametrize("stream", [RunStream, LiveStream])
+@pytest.mark.parametrize("what", [_refused_refresh, _read_role_taken_away])
+def test_a_message_that_arrives_before_the_stream_is_stopped_is_not_sent(stream, what, monkeypatch):
+    """Stopping a stream takes the event loop a few steps; here it takes longer, so the message is always first."""
+    stopped = OperatorSession.wait_no_longer_reading
+
+    async def late(self):
+        await stopped(self)
+        await asyncio.sleep(0.2)
+
+    monkeypatch.setattr(OperatorSession, "wait_no_longer_reading", late)
+    realm = Realm(alice=ADMIN)
+    app = signed_in_app(realm, **SERVICE)
+    with TestClient(app) as client:
+        streams, alice = stream(app), sign_in(client, "alice")
+        client.cookies.set("xana_session", alice)
+        with client.websocket_connect(streams.path, headers=ORIGIN) as socket:
+            streams.send(client, "urn:a")
+            assert streams.next(socket) == "urn:a"
+            client.portal.call(what, app, realm, app.state.session._sessions[alice])
+            streams.send(client, "urn:b")
+            with pytest.raises(WebSocketDisconnect):
+                streams.next(socket)
 
 
 def test_a_role_that_stays_keeps_the_stream_open_over_a_refresh():

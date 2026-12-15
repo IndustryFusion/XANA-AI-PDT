@@ -284,6 +284,11 @@ class OperatorSession:
     def ended(self) -> bool:
         return self._ended.is_set()
 
+    @property
+    def no_longer_reading(self) -> bool:
+        """The session has ended, or a refresh showed no read role any more."""
+        return self._ended.is_set() or self._reading_lost.is_set()
+
     async def wait_no_longer_reading(self) -> None:
         """Returns once the session has ended or a refresh shows no read role any more: what a stream lasts for."""
         waits = {asyncio.ensure_future(event.wait()) for event in (self._ended, self._reading_lost)}

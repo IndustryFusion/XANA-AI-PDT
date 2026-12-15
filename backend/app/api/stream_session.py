@@ -53,3 +53,11 @@ async def while_the_operator_reads(
     finally:
         if over is not None:
             over.cancel()
+
+
+async def before_sending() -> None:
+    """Awaited by a stream's sender right before each message. Returns while the operator is signed in and may read;
+    after that never, since stopping the sender takes the event loop a few steps, in which a message could arrive."""
+    operator = current_operator()
+    if operator is not None and operator.no_longer_reading:
+        await asyncio.Event().wait()  # until `while_the_operator_reads` cancels the sender
