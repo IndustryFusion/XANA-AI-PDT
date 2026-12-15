@@ -102,6 +102,10 @@ The backend SHALL delete its subscription on shutdown, and SHALL remove subscrip
 - **WHEN** an operator's session ends by sign-out or failed refreshes while their stream is open
 - **THEN** their stream is closed, and the other operators' streams go on
 
+#### Scenario: The read role is taken away while streaming
+- **WHEN** a refreshed token holds no read role any more while the operator's stream is open
+- **THEN** the stream closes with 4403, and the other operators' streams go on
+
 ### Requirement: State of live updates
 `/api/ngsi/subscription-health` SHALL report what the backend knows about delivery, the state and a readable reason. `ok` means that the backend is connected and subscribed, and that no change is known to have gone missing. The context broker reports nothing about MQTT failures, so the report SHALL say whether delivery has been confirmed by a change arriving. It SHALL NOT hold the endpoint or a token.
 

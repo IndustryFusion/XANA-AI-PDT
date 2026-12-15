@@ -423,7 +423,8 @@ through XANA what it can't read on the platform (a confused deputy). Each route 
 | `GET /api/config`, `GET /api/diagnostics` | read |
 | Explorer reads: `GET /api/ngsi/` `types`, `attributes`, `contexts`, `prefixes`, `stats`, `entities`, `entities/{id}`, `referenced-by`, `deletions`, `history`, `attr-status`, `timeshift/types`, `timeshift/entities`, `subscription-health`; `POST /api/ngsi/` `entities-by-id`, `count-by-types`, `attr-status-by-id`; `GET /api/shacl/hints`, `/api/shacl/units`; WebSocket `/api/ngsi/ws` | read |
 | Explorer changes: `PATCH`, `POST`, `DELETE /api/ngsi/entities/{id}/attrs`; `DELETE /api/ngsi/entities/{id}`; `POST /api/ngsi/delete-by-types`, `/api/ngsi/import`, `/api/ngsi/import/fetch` | write |
-| `GET /api/ngsi/contexts/risks`, `POST` and `DELETE /api/ngsi/contexts` | admin |
+| `POST` and `DELETE /api/ngsi/contexts` | admin |
+| `GET /api/ngsi/contexts/risks` | read, and the route's own Factory-Admin check (every GET is open, session or read) |
 | Run reads: `GET /api/agent/` `runs`, `status/{id}`, `escalate-preflight/{id}`, `outbox-status/{id}`, `message-files/{id}/{message}`; WebSocket `/ws/run/{id}` | read |
 | Diagnosis: `POST /api/agent/` `run`, `clarify/{id}`, `ask/{id}`, `refresh-conversation/{id}`; `POST /api/incidents/{id}/reopen` | read |
 | Run decisions: `POST /api/agent/` `confirm-resolution/{id}`, `stop/{id}`, `archive/{id}`, `reopen/{id}`, `escalate/{id}`, `conversation-act/{id}`, `approve-data-request/{id}`, `recommendation-reply/{id}`, `record-close/{id}` | write |
@@ -588,6 +589,9 @@ Alternatives:
 
 ## Risks / Trade-offs
 
+- [The dataspace connection reads its own token's claims without verifying them] → that token comes from the
+  dataspace realm over https with the gateway's own client credentials, not from an operator or the platform; it
+  names no XANA role. Verifying it against the dataspace realm's keys is a follow-up.
 - [A restart signs everyone out] → Documented; the UI shows the sign-in screen at the first 401 and returns to the
   screen. Same as today for the one session.
 - [Installs without the `xana` client lose machine events and live updates under sign-in] → The DigitalTwin chart

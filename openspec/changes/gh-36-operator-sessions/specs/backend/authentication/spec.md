@@ -35,7 +35,12 @@ An operator SHALL sign in at the identity provider's own sign-in page, through t
 
 #### Scenario: Signing in again in the same browser
 - **WHEN** a browser that holds a session starts a sign-in and completes it, as the same or another operator
-- **THEN** its earlier session ends, at the backend and at the provider, and only the new one is valid
+- **THEN** its earlier session ends, and only the new one is valid
+- **AND** the earlier one also ends at the provider, unless both belong to the provider's one session in that browser
+
+#### Scenario: The new sign-in outlives the one it replaces
+- **WHEN** an operator signs in again in the same browser and the provider answers from its session there, without its page
+- **THEN** the new session's tokens can still be refreshed
 
 ### Requirement: Session stays fresh
 The backend SHALL refresh each session's token at the operator client 60 seconds before it expires, while the session is within its limits, and SHALL keep the new access, refresh and ID tokens. A refusal by the provider SHALL end that session at once. A failure to reach the provider SHALL be retried every 12 seconds while the current access token is valid, and SHALL end the session when it expires. Other sessions SHALL NOT be affected.
@@ -454,7 +459,7 @@ Every role check of a request - reading and changing the factory's data, KMS dep
 - **THEN** it is refused, and no Job is created
 
 ### Requirement: Limits on sessions
-The backend SHALL hold at most 5 sessions per subject and 200 in all. A subject's sixth sign-in SHALL end that subject's least recently used session, at the backend and at the provider. A sign-in that would add a session while 200 exist SHALL be refused as `busy`, and no other subject's session SHALL end for it.
+The backend SHALL hold at most 5 sessions per subject and 200 in all. A subject's sixth sign-in SHALL end that subject's least recently used session. A sign-in that would add a session while 200 exist SHALL be refused as `busy`, and no other subject's session SHALL end for it.
 
 #### Scenario: The same person a sixth time
 - **WHEN** an operator holds 5 sessions, and signs in from a sixth browser
@@ -471,6 +476,35 @@ The backend SHALL hold at most 5 sessions per subject and 200 in all. A subject'
 #### Scenario: Accounts without roles
 - **WHEN** accounts without any role sign in until 200 sessions exist
 - **THEN** each account holds at most 5 of them, and the sessions of operators signed in earlier stay valid
+
+### Requirement: Ending a session at the provider
+A session that ends otherwise than by a sign-out, by a limit, a replacement or an eviction, SHALL end at the provider too, unless another live session of the backend belongs to the same session of the provider (the same `sid`), as the sessions of one browser do. A sign-out SHALL always end the provider's session.
+
+#### Scenario: Two tabs sign in at once
+- **WHEN** two tabs of one browser complete a sign-in each, and the session left without a page reaches its idle limit
+- **THEN** it ends at the backend only, and the session in use can still be refreshed
+
+#### Scenario: The last one
+- **WHEN** the last session that belongs to a session of the provider reaches a limit
+- **THEN** it ends at the provider too
+
+### Requirement: One user per session
+The ID token and the access token of a sign-in, and every refreshed token of a session, SHALL name the same user (`sub`).
+
+#### Scenario: A sign-in whose tokens name two users
+- **WHEN** the provider's answer to a sign-in holds an ID token and an access token with different `sub`
+- **THEN** no session starts, and the browser is sent back with `signin_error=failed`
+
+#### Scenario: A refresh for another user
+- **WHEN** a refresh answers a token whose `sub` isn't the session's
+- **THEN** the session ends, and the token isn't used
+
+### Requirement: The operator's own company
+Within a request, the backend SHALL use the requesting operator's company or none, never another operator's.
+
+#### Scenario: An operator without a company connects the dataspace
+- **WHEN** operator A, who has a company, is signed in, and operator B, who has none, connects the dataspace
+- **THEN** the connection uses the configured `GATEWAY_CLIENT_ID`, not A's company
 
 ### Requirement: Limits on a session's life
 With sign-in on, the backend SHALL end an operator's session after `SESSION_IDLE_TIMEOUT_S` seconds without activity (default 28800, 8 hours) and `SESSION_MAX_LIFESPAN_S` seconds after its sign-in (default 86400, 24 hours), whatever the identity provider would still grant, and SHALL do so when the limit is reached, whether or not a request arrives.
