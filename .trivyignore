@@ -1,0 +1,8 @@
+# Trivy misconfiguration ignores (trivy config .)
+
+# "ConfigMap with sensitive content": false positive. The *-configmap.yaml
+# templates render .Values.<component>.config, which only holds endpoints,
+# model names and tuning flags; all credentials (PG_CONNECTION_STRING,
+# *_API_KEY) go to the *-secret.yaml templates. Trivy flags the templated
+# data block generically.
+KSV-01010

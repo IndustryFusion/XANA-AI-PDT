@@ -2,3 +2,13 @@
 helm/helmfile
 # Settings of build.sh for this machine; see .env.example.
 .env
+
+# RAG tool: secrets, never commit (e.g. helm/charts/rag-tool/values-cloud.secrets.yaml)
+*.secrets.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.venv-*/
