@@ -223,8 +223,9 @@ def create_mcp() -> FastMCP:
             "to the knowledge base, using the default page-text pipeline (same "
             "multimodal pipeline as ingest_manual_path). Prefer "
             "'ingest_doc_structured_base64' instead for image/table-heavy "
-            "manuals. Provide 'filename' and 'pdf_base64'. Returns an "
-            "ingestion summary."
+            "manuals. Provide 'filename' and 'pdf_base64'. Works in the "
+            "background: returns a 'job_id', ask for its result with "
+            "'get_ingestion_job'."
         ),
     )
     def ingest_manual_base64(filename: str, pdf_base64: str) -> Dict[str, Any]:
@@ -265,10 +266,28 @@ def create_mcp() -> FastMCP:
             json={"folder_path": folder_path, "pattern": pattern},
         )
 
+    @mcp.tool(
+        name="get_ingestion_job",
+        description=(
+            "Ask whether an upload worked. Takes the 'job_id' that "
+            "'ingest_manual_base64' or 'ingest_doc_structured_base64' "
+            "returned; set 'structured' to true for the latter. Returns "
+            "{ status, progress, summary, error }, status being 'processing', "
+            "'completed' or 'failed'."
+        ),
+    )
+    def get_ingestion_job(job_id: str, structured: bool = False) -> Dict[str, Any]:
+        prefix = "/structured" if structured else ""
+        return _ingest_request("GET", f"{prefix}/jobs/{quote(job_id, safe='')}")
+
     # ---------------------------- Management ----------------------------- #
     @mcp.tool(
         name="list_manuals",
-        description="List the machine manuals currently in the knowledge base.",
+        description=(
+            "List the machine manuals currently in the knowledge base that "
+            "were ingested with 'ingest_manual_*' (default pipeline). See "
+            "'list_docs_structured' for those of the structured pipeline."
+        ),
     )
     def list_manuals() -> List[Dict[str, Any]]:
         return _ingest_request("GET", "/documents")
@@ -276,7 +295,11 @@ def create_mcp() -> FastMCP:
     @mcp.tool(
         name="delete_manual",
         auth=require_scopes(SCOPE_WRITE),
-        description="Remove a machine manual (all its records) from the knowledge base by filename.",
+        description=(
+            "Remove a machine manual (all its records) from the knowledge base "
+            "by filename, as 'list_manuals' names it. Use "
+            "'delete_doc_structured' for documents of the structured pipeline."
+        ),
     )
     def delete_manual(filename: str) -> Dict[str, Any]:
         # Encode as a single path segment so "/" or ".." in the name can't
@@ -362,7 +385,8 @@ def create_mcp() -> FastMCP:
             "(section-aware) pipeline. Prefer this over "
             "'ingest_manual_base64' whenever table/figure accuracy matters. "
             "Provide 'filename' (its extension selects the parser) and "
-            "'file_base64'."
+            "'file_base64'. Works in the background: returns a 'job_id', ask "
+            "for its result with 'get_ingestion_job' and 'structured' true."
         ),
     )
     def ingest_doc_structured_base64(filename: str, file_base64: str) -> Dict[str, Any]:
@@ -371,6 +395,27 @@ def create_mcp() -> FastMCP:
             "/structured/ingest/base64",
             json={"filename": filename, "file_base64": file_base64},
         )
+
+    @mcp.tool(
+        name="list_docs_structured",
+        description=(
+            "List the documents ingested via the structured pipeline "
+            "('ingest_doc_structured_*')."
+        ),
+    )
+    def list_docs_structured() -> List[Dict[str, Any]]:
+        return _ingest_request("GET", "/structured/documents")
+
+    @mcp.tool(
+        name="delete_doc_structured",
+        auth=require_scopes(SCOPE_WRITE),
+        description=(
+            "Remove a document (all its records) of the structured pipeline by "
+            "filename, as 'list_docs_structured' names it."
+        ),
+    )
+    def delete_doc_structured(filename: str) -> Dict[str, Any]:
+        return _ingest_request("DELETE", f"/structured/documents/{quote(filename, safe='')}")
 
     logger.info(
         "MCP knowledge tool ready -> ingestion=%s retrieval=%s (server '%s')",

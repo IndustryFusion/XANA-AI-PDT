@@ -24,7 +24,7 @@ from .retrieval.structured_pipeline import StructuredRetrievalPipeline
 
 logger = get_logger("retrieval.structured-api")
 
-router = APIRouter(prefix="/structured", tags=["Structured (experimental)"])
+router = APIRouter(prefix="/structured", tags=["Structured (recommended)"])
 
 _retrieval: StructuredRetrievalPipeline | None = None
 

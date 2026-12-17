@@ -52,6 +52,13 @@ appVersion. Usage: include "rag-tool.image" (dict "image" .Values.mcp.image "roo
 {{- end }}
 
 {{/*
+A user or password for a database address: percent-encoded, a space as %20.
+*/}}
+{{- define "rag-tool.dsnEscape" -}}
+{{- . | urlquery | replace "+" "%20" }}
+{{- end }}
+
+{{/*
 Name of the Secret holding the shared API_KEY.
 */}}
 {{- define "rag-tool.authSecretName" -}}

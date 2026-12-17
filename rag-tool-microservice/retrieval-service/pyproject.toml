@@ -21,6 +21,8 @@ tiktoken = "^0.8.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.3"
+# FastAPI's TestClient needs it.
+httpx = "^0.28.1"
 
 [tool.poetry.scripts]
 retrieval-service = "src.main:main"

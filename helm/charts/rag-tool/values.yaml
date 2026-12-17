@@ -59,7 +59,7 @@ networkPolicy:
 
 # API keys (see rag-tool-microservice/docs/kubernetes.md, "Network policies
 # and authentication"). ingestion, retrieval and mcp require a key on every
-# route except /health (X-API-Key or Authorization: Bearer):
+# route except /health and /ready (X-API-Key or Authorization: Bearer):
 #   API_KEY       full access, also what mcp sends upstream
 #   API_READ_KEY  queries and listing only; give this one to agents that
 #                 only need to answer questions

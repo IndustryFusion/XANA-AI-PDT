@@ -19,7 +19,7 @@ from common_lib.logger import get_logger, log_safe
 from common_lib.settings import settings
 
 # Routes reachable without an API key (liveness/readiness probes).
-PUBLIC_PATHS = frozenset({"/health"})
+PUBLIC_PATHS = frozenset({"/health", "/ready"})
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 SCOPE_WRITE = "write"
@@ -105,7 +105,7 @@ def log_auth_mode(logger: logging.Logger) -> None:
         logger.info("API key authentication enabled")
     else:
         logger.error(
-            "API_KEY is not set — all requests except /health are rejected. "
+            "API_KEY is not set — all requests except /health and /ready are rejected. "
             "Set API_KEY, or AUTH_DISABLED=true to run without authentication."
         )
 

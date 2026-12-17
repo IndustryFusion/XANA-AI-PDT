@@ -26,7 +26,7 @@ ingesting/querying through one never sees data from the other):
 | | Default (page-text) | **Structured (recommended default)** |
 |---|---|---|
 | Endpoints | `/ingest/*`, `/retrieve`, `/answer` | `/structured/ingest/*`, `/structured/retrieve`, `/structured/answer` |
-| MCP tools | `ingest_manual_*`, `answer_from_manuals`, `search_doc` | `ingest_doc_structured_*`, `answer_from_doc_structured`, `search_doc_structured` |
+| MCP tools | `ingest_manual_*`, `answer_from_manuals`, `search_doc`, `list_manuals`, `delete_manual` | `ingest_doc_structured_*`, `answer_from_doc_structured`, `search_doc_structured`, `list_docs_structured`, `delete_doc_structured` |
 | Input formats | PDF only | PDF, DOCX, Markdown |
 | Chunking | Raw page text blocks | Section/subsection-aware (heading-path), preserves table/heading structure |
 | Tables | `pdfplumber` grid detection | Docling **TableFormer** — clean markdown, merged cells/multi-line headers preserved |
@@ -65,7 +65,7 @@ docker compose up --build
 
 ## Access control
 
-Every service requires an **API key** on every route except `/health`, and
+Every service requires an **API key** on every route except `/health` and `/ready`, and
 refuses requests (the mcp gateway: refuses to start) when none is configured.
 There are two levels:
 
@@ -168,8 +168,23 @@ image/table-heavy documents**). `mcp` presents both as one unified tool
 surface to MCP clients (`ingest_manual_path`/`list_manuals`/
 `delete_manual` → ingestion-service; `answer_from_manuals`/`search_doc` →
 retrieval-service; `ingest_doc_structured_*`/`answer_from_doc_structured`/
-`search_doc_structured` → the structured pipeline). Full endpoint
+`search_doc_structured`/`list_docs_structured`/`delete_doc_structured` → the
+structured pipeline; `get_ingestion_job` tells whether a base64 upload to either
+pipeline worked). Full endpoint
 reference: [`docs/kubernetes.md`](docs/kubernetes.md#ingestion-service-api-reference).
+
+## Tests
+
+```bash
+# from this directory, in an environment with the service's `poetry install --no-root`
+python -m pytest ingestion-service/tests   # or retrieval-service/tests, mcp/tests; common_lib/tests runs with either service's
+```
+
+One run per service, as each has its own `src` package. The tests of a retry
+after a failed ingestion need a Postgres with pgvector, named by
+`TEST_PG_CONNECTION_STRING`, and those of the chart need `helm` (3.13 or later);
+without them they are skipped. CI runs all of them on every pull request
+(`.github/workflows/rag-tool.yml`) except one that downloads docling's models.
 
 ## Layout
 

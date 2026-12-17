@@ -25,6 +25,8 @@ READ_TOOLS = {
     "answer_from_manuals",
     "search_doc",
     "list_manuals",
+    "list_docs_structured",
+    "get_ingestion_job",
     "answer_from_doc_structured",
     "search_doc_structured",
 }

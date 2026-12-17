@@ -457,7 +457,9 @@ class PgVectorStore:
         claim/dedup logic itself, which is keyed on ``content_hash`` alone.
 
         A previously ``failed`` attempt is transparently reclaimed so retries
-        work as expected.
+        work as expected. What it stored before it failed is deleted: its rows
+        carry the ``content_hash``, so another document with the same filename
+        keeps its own.
         """
         conn = self._connect()
         try:
@@ -483,7 +485,8 @@ class PgVectorStore:
                        (now() - updated_at) > {_STALE_JOB_INTERVAL} AS stale
                 FROM {_INGESTIONS_TABLE}
                 WHERE collection_name = %s AND content_hash = %s
-                """,  # nosec B608
+                FOR UPDATE
+                """,  # nosec B608 - of several retries at once, the first one claims
                 (self.collection_name, content_hash),
             )
             status, existing_filename, summary, existing_storage_ref, stale = cur.fetchone()
@@ -500,6 +503,17 @@ class PgVectorStore:
                     """,  # nosec B608
                     (STATUS_PROCESSING, filename, storage_ref, self.collection_name, content_hash),
                 )
+                cur.execute(
+                    f"DELETE FROM {_TABLE} "
+                    f"WHERE collection_name = %s AND cmetadata @> %s::jsonb",  # nosec B608
+                    (self.collection_name, json.dumps({"content_hash": content_hash})),
+                )
+                if cur.rowcount:
+                    logger.info(
+                        "Deleted %d record(s) of an earlier attempt for %s",
+                        cur.rowcount,
+                        log_safe(filename),
+                    )
                 conn.commit()
                 return {"claimed": True}
 

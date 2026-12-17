@@ -133,7 +133,7 @@ class IngestionPipeline:
 
         try:
             parsed = parse_pdf(pdf_path)
-            summary = self._ingest_parsed(parsed)
+            summary = self._ingest_parsed(parsed, content_hash=content_hash)
         except Exception as exc:  # noqa: BLE001
             self.store.fail_ingestion(content_hash, public_error(exc))
             raise
@@ -306,6 +306,7 @@ class IngestionPipeline:
                         page_content=piece,
                         metadata={
                             "filename": parsed.filename,
+                            "content_hash": content_hash,
                             "source": parsed.metadata.get("source"),
                             "page": block.page,
                             "modality": "text",
@@ -372,6 +373,7 @@ class IngestionPipeline:
 
             base_metadata = {
                 "filename": parsed.filename,
+                "content_hash": content_hash,
                 "source": parsed.metadata.get("source"),
                 "page": block.page,
                 "pages": block.pages,

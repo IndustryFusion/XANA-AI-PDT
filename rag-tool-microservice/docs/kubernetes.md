@@ -259,7 +259,7 @@ unaffected. When installing mcp as a separate release, point
 `networkPolicy.mcpPeers` at its pods.
 
 **API keys** (`auth.enabled`, on by default). All three services require a key
-on every route except `/health` (`X-API-Key` header or `Authorization: Bearer`).
+on every route except `/health` and `/ready` (`X-API-Key` header or `Authorization: Bearer`).
 Without a valid key `/health` only reports liveness; with one it also lists the
 configured backends, and `?probe=true` makes a test call to the reranker.
 
@@ -355,9 +355,11 @@ curl -H "$AUTH" http://localhost:9801/documents   # -> []
 
 | Method & path | Purpose |
 |---|---|
-| `GET /health` | Health check |
+| `GET /health` | Liveness: `200` as long as the service runs; names the state of the database |
+| `GET /ready` | Readiness: `503` while the database is unreachable |
 | `POST /ingest/path` | Ingest a PDF by server-visible path inside `INGEST_ALLOWED_DIR` (`{"pdf_path": "..."}`; 403 if path ingestion is disabled) |
 | `POST /ingest/base64` | Ingest a base64-encoded PDF (`{"filename": "...", "pdf_base64": "..."}`) — no shared filesystem needed |
+| `GET /jobs/{job_id}` | State of a base64 upload: `processing`, `completed` or `failed` |
 | `POST /ingest/paths` | Ingest multiple PDFs by path (inside `INGEST_ALLOWED_DIR`) in one call (`{"pdf_paths": [...]}`) |
 | `POST /ingest/folder` | Ingest every PDF in a folder inside `INGEST_ALLOWED_DIR`, recursively (`{"folder_path": "...", "pattern": "*.pdf"}`) |
 | `GET /documents` | **List all ingested documents** — `[{"filename": "manual.pdf", "chunks": N}, ...]` |
@@ -370,6 +372,7 @@ Plus the structured (section-aware) pipeline's equivalents, mounted under
 |---|---|
 | `POST /structured/ingest/path` | Ingest a PDF/DOCX/Markdown by path via the structured pipeline |
 | `POST /structured/ingest/base64` | Ingest a base64 PDF/DOCX/Markdown via the structured pipeline |
+| `GET /structured/jobs/{job_id}` | State of a base64 upload: `processing`, `completed` or `failed` |
 | `GET /structured/documents` | List documents ingested via the structured pipeline |
 | `DELETE /structured/documents/{filename}` | Delete a structured-pipeline document |
 

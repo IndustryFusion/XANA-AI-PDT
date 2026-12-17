@@ -31,7 +31,7 @@ from .ingestion.uploads import resolve_ingest_path
 
 logger = get_logger("ingestion.structured-api")
 
-router = APIRouter(prefix="/structured", tags=["Structured (experimental)"])
+router = APIRouter(prefix="/structured", tags=["Structured (recommended)"])
 
 _ingestion: StructuredIngestionPipeline | None = None
 _store: PgVectorStore | None = None

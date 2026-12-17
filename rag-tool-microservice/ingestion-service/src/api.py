@@ -14,7 +14,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Any, Dict, List
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from common_lib.api_utils import (
@@ -149,27 +149,30 @@ class IngestFolderRequest(BaseModel):
 # --------------------------------------------------------------------------- #
 # Service
 # --------------------------------------------------------------------------- #
-@app.get("/health", tags=["Service"], summary="Health check")
-def health() -> Dict[str, Any]:
+def _pgvector_status() -> Dict[str, Any]:
     try:
-        store = PgVectorStore()
-        conn = store._connect()
-        cur = conn.cursor()
-        cur.execute("SELECT 1")
-        conn.close()
-        pgvector_ok = True
-        pgvector_error = None
-    except Exception as exc:
+        conn = PgVectorStore()._connect()
+        try:
+            conn.cursor().execute("SELECT 1")
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
         logger.warning("Health check: pgvector unreachable: %s", exc)
-        pgvector_ok = False
-        pgvector_error = "unreachable (see service log)"
-    result: Dict[str, Any] = {
-        "status": "healthy",
-        "pgvector": {"ok": pgvector_ok},
-    }
-    if pgvector_error:
-        result["pgvector"]["error"] = pgvector_error
-    return result
+        return {"ok": False, "error": "unreachable (see service log)"}
+    return {"ok": True}
+
+
+@app.get("/health", tags=["Service"], summary="Liveness: the service runs")
+def health() -> Dict[str, Any]:
+    return {"status": "healthy", "pgvector": _pgvector_status()}
+
+
+@app.get("/ready", tags=["Service"], summary="Readiness: 503 without the database")
+def ready(response: Response) -> Dict[str, Any]:
+    pgvector = _pgvector_status()
+    if not pgvector["ok"]:
+        response.status_code = 503
+    return {"status": "ready" if pgvector["ok"] else "not ready", "pgvector": pgvector}
 
 
 # --------------------------------------------------------------------------- #

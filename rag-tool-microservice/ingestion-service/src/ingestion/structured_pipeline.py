@@ -166,7 +166,10 @@ class StructuredIngestionPipeline:
             parsed = parse_document(doc_path)
             chunked = self.chunker.chunk(parsed)
             summary = self._ingest_chunked(
-                chunked, source=parsed.metadata.get("source"), converter=parsed.converter
+                chunked,
+                source=parsed.metadata.get("source"),
+                converter=parsed.converter,
+                content_hash=content_hash,
             )
         except Exception as exc:  # noqa: BLE001
             self.store.fail_ingestion(content_hash, public_error(exc))
@@ -328,6 +331,7 @@ class StructuredIngestionPipeline:
                     page_content=chunk.text,
                     metadata={
                         "filename": chunked.filename,
+                        "content_hash": content_hash,
                         "source": source,
                         "page": chunk.page,
                         "modality": "text",
@@ -387,6 +391,7 @@ class StructuredIngestionPipeline:
 
             base_metadata = {
                 "filename": chunked.filename,
+                "content_hash": content_hash,
                 "source": source,
                 "page": img.page,
                 "content_type": "figure",

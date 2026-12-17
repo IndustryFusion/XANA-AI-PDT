@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     # API authentication
     #
-    # Every route except /health requires a key, sent as ``X-API-Key: <key>``
+    # Every route except /health and /ready requires a key, sent as ``X-API-Key: <key>``
     # or ``Authorization: Bearer <key>``. API_KEY grants full access;
     # API_READ_KEY (optional) can query but not ingest, update or delete.
     # With no key configured all requests are rejected, unless AUTH_DISABLED
