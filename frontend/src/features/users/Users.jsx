@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useSession } from '../../app/session'
 import { users as usersApi, USERS_PAGE_SIZE } from '../../data'
 import { useData } from '../../data/useData'
@@ -56,12 +56,18 @@ function UserManagement() {
   const [dialog, setDialog] = useState(null)
   const searchId = useId()
 
-  // The search applies once typing pauses, from the first page.
+  // A changed search applies once typing pauses, from the first page. The pause also ran out
+  // when the area opened, and then took a page chosen meanwhile back to the first (#213).
+  const applied = useRef('')
+  // `force`: Enter applies the search also when it is unchanged, and goes back to the first page.
+  const applySearch = (text, { force = false } = {}) => {
+    if (text === applied.current && !force) return
+    applied.current = text
+    setSearch(text)
+    setFirst(0)
+  }
   useEffect(() => {
-    const id = setTimeout(() => {
-      setSearch(typed.trim())
-      setFirst(0)
-    }, SEARCH_DELAY_MS)
+    const id = setTimeout(() => applySearch(typed.trim()), SEARCH_DELAY_MS)
     return () => clearTimeout(id)
   }, [typed])
 
@@ -82,7 +88,7 @@ function UserManagement() {
         <DataView result={result} errorTitle="Could not load the users" loadingLabel="Loading users…">
           {(answer) => (answer.configured ? (
             <div className="stack">
-              <form className="form-row" role="search" aria-label="Users" onSubmit={(e) => { e.preventDefault(); setSearch(typed.trim()); setFirst(0) }}>
+              <form className="form-row" role="search" aria-label="Users" onSubmit={(e) => { e.preventDefault(); applySearch(typed.trim(), { force: true }) }}>
                 <div className="field">
                   <label className="field__label" htmlFor={searchId}>Search users</label>
                   <input id={searchId} type="search" value={typed} autoComplete="off" placeholder="Username, name or e-mail" onChange={(e) => setTyped(e.target.value)} />
