@@ -19,6 +19,7 @@ import { users } from '../../src/data'
 import { writeControls } from '../../src/data/sources/mock/controls'
 import { NO_DATABASE, PROVIDER_DOWN, SESSIONS_LEFT } from '../../src/data/sources/mock/usersArea'
 import { PasswordHandover } from '../../src/features/users/UserDialogs'
+import { SEARCH_DELAY_MS } from '../../src/features/users/Users'
 import { actionText, noRightText, notConfiguredText, setsText } from '../../src/features/users/roleSets'
 import { renderApp, renderAppWith, signInMock } from '../helpers'
 
@@ -92,6 +93,25 @@ describe('Users area', () => {
     await user.clear(screen.getByRole('searchbox', { name: 'Search users' }))
     await user.type(screen.getByRole('searchbox', { name: 'Search users' }), 'nobody{Enter}')
     expect(await screen.findByText('No user matches.')).toBeVisible()
+  })
+
+  // #213: the search's pause, started when the area opened, set the first page again once it ran out,
+  // so a page chosen before took the user back. Only a changed search starts from the first page.
+  test('a page chosen before the search pause runs out stays, and a changed search starts from the first page', async () => {
+    const user = userEvent.setup()
+    openAs()
+    await row('installer')
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(await screen.findByText('Users 26–31 of 31')).toBeVisible()
+    await act(() => new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY_MS + 200)))
+    expect(screen.getByText('Users 26–31 of 31')).toBeVisible()
+    await user.type(screen.getByRole('searchbox', { name: 'Search users' }), 'worker')
+    // the changed search starts from the first page: here the matches fit on it
+    await waitFor(() => expect(screen.queryByText('Users 26–31 of 31')).not.toBeInTheDocument(), { timeout: SEARCH_DELAY_MS + 2000 })
+    const table = screen.getByRole('table', { name: 'Users with their state and role sets' })
+    const names = within(table).getAllByRole('rowheader').map((h) => h.textContent)
+    expect(names.length).toBeGreaterThan(0)
+    expect(names.every((n) => n.includes('worker'))).toBe(true)
   })
 
   test('more than a page: the list offers the next page and back', async () => {
