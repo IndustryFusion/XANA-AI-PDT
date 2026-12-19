@@ -19,7 +19,7 @@ import userEvent from '@testing-library/user-event'
 import { store } from '../../src/data/sources/mock'
 import { writeControls } from '../../src/data/sources/mock/controls'
 import { REFRESH_KEY } from '../../src/features/dashboard/Dashboard'
-import { renderApp, resetMock } from '../helpers'
+import { renderApp, renderAppWith, resetMock } from '../helpers'
 import App from '../../src/App'
 import { dataspace } from '../../src/data'
 
@@ -43,6 +43,37 @@ test('shows the five tiles with their data', async () => {
 
   const health = await tile('System health')
   expect(await within(health).findByText('Overall: ok')).toBeVisible()
+})
+
+// A companion-specification type is longer than the tile is wide (#214).
+const LONG_TYPE = 'http://opcfoundation.org/UA/Machinery/MachineryItemState_StateMachineType'
+
+test('a long type is listed by its short name, with the full IRI on hover and for screen readers, and its count', async () => {
+  renderAppWith(() => {
+    store.update((s) => {
+      for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) s.entities.push({ id: `urn:ngsi-ld:state:${n}`, type: LONG_TYPE })
+      return s
+    })
+  }, { path: '/', controls: open.controls })
+  const data = await tile('Data overview')
+  const full = await within(data).findByText(LONG_TYPE)
+  expect(full).toHaveClass('visually-hidden')
+  const name = full.closest('.tile__type')
+  expect(name).toHaveAttribute('title', LONG_TYPE)
+  // the visible name is the short one, not the IRI
+  const shown = within(name).getByText(/:MachineryItemState_StateMachineType$/)
+  expect(shown).toHaveAttribute('aria-hidden', 'true')
+  expect(shown.textContent).not.toContain('http')
+  // the row's count, apart from the name
+  expect(within(full.closest('li')).getByText('9')).toHaveClass('tile__count')
+})
+
+test('a type without a shorter name is listed once, with itself on hover', async () => {
+  renderApp(open)
+  const data = await tile('Data overview')
+  const machine = await within(data).findByText('Machine')
+  expect(machine).toHaveAttribute('title', 'Machine')
+  expect(within(data).getAllByText('Machine')).toHaveLength(1)
 })
 
 test('a run from a machine event says so on its tile', async () => {

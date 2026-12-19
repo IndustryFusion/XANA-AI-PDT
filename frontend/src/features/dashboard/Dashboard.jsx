@@ -24,6 +24,7 @@ import { useDataAccess } from '../../app/session'
 import { Button, Card, DataView, EmptyState, StatusBadge } from '../../ui/components'
 import { triggeredBy } from '../../ui/format'
 import { SEVERITY_ORDER, toneOf } from '../../ui/status'
+import { useRegistry } from '../explorer/Iri'
 import './dashboard.css'
 
 export const REFRESH_KEY = 'xana.dashboard.refreshMs'
@@ -160,6 +161,7 @@ function DataTile({ opts }) {
 
 function DataOverview({ opts }) {
   const result = useData('entities', 'getStats', [], opts)
+  const names = useRegistry()
   return (
     <Card title={<TileTitle to={paths.explorer()}>Data overview</TileTitle>} className="tile">
       <DataView
@@ -174,8 +176,8 @@ function DataOverview({ opts }) {
             <ul className="tile__list">
               {stats.byType.slice(0, MAX_LISTED).map((t) => (
                 <li key={t.type} className="tile__item">
-                  <span>{t.type}</span>
-                  <span className="muted">{t.count}</span>
+                  <TypeName iri={t.type} names={names} />
+                  <span className="muted tile__count">{t.count}</span>
                 </li>
               ))}
             </ul>
@@ -183,6 +185,22 @@ function DataOverview({ opts }) {
         )}
       </DataView>
     </Card>
+  )
+}
+
+/**
+ * A type as the Data overview lists it: the short name where the context has a prefix, cut with an
+ * ellipsis where it is still too long for the tile; the full IRI on hover, and for screen readers
+ * when the name shown is not the IRI itself (#214).
+ */
+function TypeName({ iri, names }) {
+  const short = names.shorten(iri)
+  if (short === iri) return <span className="tile__type" title={iri}>{iri}</span>
+  return (
+    <span className="tile__type" title={iri}>
+      <span aria-hidden="true">{short}</span>
+      <span className="visually-hidden">{iri}</span>
+    </span>
   )
 }
 
