@@ -15,6 +15,8 @@
  */
 
 .dashboard-grid { align-items: start; }
+/* A grid item no narrower than its longest word would push past its column into the next tile (#214). */
+.dashboard-grid > * { min-width: 0; }
 
 .tile__figure { font-size: var(--text-sm); color: var(--text-muted); }
 .tile__figure strong { font-size: var(--text-xl); color: var(--text); margin-right: var(--space-1); }
@@ -38,6 +40,14 @@
 }
 
 .tile__item:first-child { border-top: 0; }
+.tile__item > * { min-width: 0; }
+.tile__type {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile__count { flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
 .tile__item--toned { padding-left: var(--space-2); padding-right: var(--space-2); border-radius: var(--radius); }
 
 .tile__item-main {
