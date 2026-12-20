@@ -10,8 +10,8 @@ authors = []
 packages = [{ include = "src" }, { include = "common_lib" }]
 
 [tool.poetry.dependencies]
-python = ">=3.10,<3.14"
-fastapi = "^0.115.0"
+python = ">=3.12,<3.14"
+fastapi = ">=0.133.0,<1.0.0"
 uvicorn = { version = "^0.32.0", extras = ["standard"] }
 pydantic = "^2.13.4"
 pydantic-settings = "^2.6.0"
@@ -23,7 +23,7 @@ pdfplumber = "^0.11.0"
 pypdfium2 = ">=4.30.0,<6"
 # Layout-aware text blocks; already pulled in by pdfplumber, pinned there.
 "pdfminer.six" = "*"
-pillow = "^10.4.0"
+pillow = ">=13.0.0"
 tiktoken = "^0.8.0"
 # Structured (section/subsection-aware) pipeline converter for PDF/DOCX/
 # PPTX/HTML — a core (required) dependency, not an optional install group.
