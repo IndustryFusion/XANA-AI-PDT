@@ -106,3 +106,35 @@ test('the scenario chosen in the mock data controls is followed by the next run'
   await page.getByRole('button', { name: 'Start analysis' }).click()
   await expectStatus(page, 'failed')
 })
+
+// #178: in a zone far east of UTC most closing times fall on the next local day. The history
+// shows the UTC day, labelled UTC, and its date filter finds an incident on the day it shows.
+test.describe('the incident history in a time zone 14 hours east of UTC', () => {
+  test.use({ timezoneId: 'Pacific/Kiritimati', locale: 'en-US' })
+
+  const utcDay = (iso) => new Date(iso).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const localDay = (iso) => new Date(iso).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Pacific/Kiritimati' })
+
+  test('each incident shows the UTC day of its closing time, and filtering on that day finds it', async ({ page }) => {
+    await page.goto('/history')
+    const times = page.getByRole('region', { name: 'Past incidents' }).locator('time')
+    await expect(times.first()).toBeVisible()
+    const shown = []
+    for (const time of await times.all()) {
+      const iso = await time.getAttribute('datetime')
+      await expect(time).toHaveText(`${utcDay(iso)} UTC`)
+      shown.push(iso)
+    }
+    // the zone matters: some incident's local day is not the UTC day shown
+    expect(shown.some((iso) => localDay(iso) !== utcDay(iso))).toBe(true)
+    const iso = shown.find((one) => localDay(one) !== utcDay(one))
+    const day = iso.slice(0, 10)
+    await page.getByLabel('Closed from (UTC)').fill(day)
+    await page.getByLabel('Closed until (UTC)').fill(day)
+    await expect(page.locator(`time[datetime="${iso}"]`)).toBeVisible()
+    // the filter has applied once every incident listed closed on that UTC day
+    const days = () => page.getByRole('region', { name: 'Past incidents' }).locator('time')
+      .evaluateAll((all) => [...new Set(all.map((t) => t.getAttribute('datetime').slice(0, 10)))])
+    await expect.poll(days).toEqual([day])
+  })
+})

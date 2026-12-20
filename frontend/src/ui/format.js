@@ -43,6 +43,21 @@ export function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
+/**
+ * A closing date as the incident history filters it: the UTC day, labelled UTC, so the day
+ * shown and the day the date filter matches are the same in every time zone (#178).
+ */
+export function formatUtcDate(iso) {
+  if (!iso) return ''
+  return `${new Date(iso).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })} UTC`
+}
+
+/** A time in UTC, labelled UTC: the incident history's start and close (#178). */
+export function formatUtcTime(iso) {
+  if (!iso) return ''
+  return `${new Date(iso).toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC`
+}
+
 /** Time since `iso`, e.g. "4 min", "3 h 10 min", "2 d". */
 export function formatAge(iso, now = Date.now()) {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000))

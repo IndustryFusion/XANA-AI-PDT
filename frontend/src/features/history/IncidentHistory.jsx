@@ -22,7 +22,7 @@ import { EntityRef, entityLabel } from '../../app/EntityRef'
 import { Link, paths, useRoute } from '../../app/router'
 import { Button, Card, DataView, EmptyState, ErrorState, LoadingState, StatusBadge } from '../../ui/components'
 import { ConfidenceMeter, ConfirmDialog } from '../../ui/structured'
-import { formatDate, formatTime, runSourceLabel, triggeredBy } from '../../ui/format'
+import { formatUtcDate, formatUtcTime, runSourceLabel, triggeredBy } from '../../ui/format'
 import { useRevealOnChange } from '../../app/reveal'
 import { INCIDENT_OUTCOME, toneOf } from '../../ui/status'
 import { MessageThread, threadEntries } from '../incidents/Conversation'
@@ -86,11 +86,11 @@ export function IncidentList({ selected, machine }) {
             </select>
           </div>
           <div className="field">
-            <label className="field__label" htmlFor={ids.from}>Closed from</label>
+            <label className="field__label" htmlFor={ids.from}>Closed from (UTC)</label>
             <input id={ids.from} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </div>
           <div className="field">
-            <label className="field__label" htmlFor={ids.to}>Closed until</label>
+            <label className="field__label" htmlFor={ids.to}>Closed until (UTC)</label>
             <input id={ids.to} type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
@@ -119,7 +119,7 @@ export function IncidentList({ selected, machine }) {
                     <span className="run-list__meta">
                       <span>#{i.number}</span>
                       <span>{entityLabel(i.machineId)}</span>
-                      <span><time dateTime={i.closedAt}>{formatDate(i.closedAt)}</time></span>
+                      <span><time dateTime={i.closedAt}>{formatUtcDate(i.closedAt)}</time></span>
                       {builders[i.machineId] && <span data-testid="incident-builder">Machine builder: {builders[i.machineId]}</span>}
                       {triggeredBy(i.source) && <span data-testid="run-source">{triggeredBy(i.source)}</span>}
                     </span>
@@ -188,8 +188,8 @@ export function IncidentDetail({ id }) {
         <dl className="details run-header__details">
           <dt>Machine</dt><dd>{machineName && <span data-testid="machine-name">{machineName} </span>}<EntityRef id={incident.machineId} /></dd>
           <dt>Started by</dt><dd data-testid="run-source">{runSourceLabel(incident.source)}</dd>
-          <dt>Started</dt><dd><time dateTime={incident.startedAt}>{formatTime(incident.startedAt)}</time></dd>
-          <dt>Closed</dt><dd><time dateTime={incident.closedAt}>{formatTime(incident.closedAt)}</time></dd>
+          <dt>Started</dt><dd><time dateTime={incident.startedAt}>{formatUtcTime(incident.startedAt)}</time></dd>
+          <dt>Closed</dt><dd><time dateTime={incident.closedAt}>{formatUtcTime(incident.closedAt)}</time></dd>
         </dl>
         {incident.reopenedRunId && (
           <p>Reopened as <Link to={paths.run(incident.reopenedRunId)}>{incident.reopenedRunId}</Link> in Active incidents.</p>

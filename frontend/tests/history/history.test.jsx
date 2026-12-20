@@ -19,6 +19,7 @@ import userEvent from '@testing-library/user-event'
 import { paths } from '../../src/app/router'
 import { store } from '../../src/data/sources/mock'
 import { renderApp, renderAppWith } from '../helpers'
+import { formatDate, formatUtcDate, formatUtcTime } from '../../src/ui/format'
 import { dataspace } from '../../src/data'
 import { DataError } from '../../src/data/errors'
 
@@ -65,7 +66,7 @@ describe('incident list', () => {
     open('/history')
     const first = (await rows())[0].querySelector('time').getAttribute('datetime')
     // The closing dates are UTC days (as the backend reads them), not the browser's local day.
-    await user.type(screen.getByLabelText('Closed from'), new Date(first).toISOString().slice(0, 10))
+    await user.type(screen.getByLabelText('Closed from (UTC)'), new Date(first).toISOString().slice(0, 10))
     await waitFor(async () => expect(await rows()).toHaveLength(1))
   })
 
@@ -89,6 +90,36 @@ describe('incident list', () => {
     await user.click(within(region).getByRole('button', { name: 'Clear filters' }))
     await waitFor(async () => expect(await rows()).toHaveLength(12))
     expect(window.location.search).toBe('')
+  })
+})
+
+// In a zone far east of UTC most closing times fall on the next local day: the list shows the
+// UTC day, the day the date filter matches (#178).
+describe('dates in UTC, in a time zone 14 hours east of UTC', () => {
+  const zone = process.env.TZ
+  beforeAll(() => { process.env.TZ = 'Pacific/Kiritimati' })
+  afterAll(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+
+  test('each incident shows the UTC day of its closing time, and the date filter says UTC', async () => {
+    open('/history')
+    const times = (await rows()).map((li) => li.querySelector('time'))
+    for (const time of times) expect(time).toHaveTextContent(formatUtcDate(time.getAttribute('datetime')))
+    // the zone matters: some local day differs from the UTC day shown
+    expect(times.some((time) => formatDate(time.getAttribute('datetime')) !== formatUtcDate(time.getAttribute('datetime')).replace(/ UTC$/, ''))).toBe(true)
+    expect(screen.getByLabelText('Closed from (UTC)')).toHaveAttribute('type', 'date')
+    expect(screen.getByLabelText('Closed until (UTC)')).toHaveAttribute('type', 'date')
+  })
+
+  test("an incident's start and close are shown in UTC", async () => {
+    const user = userEvent.setup()
+    open('/history')
+    await user.click(await within(await list()).findByRole('link', { name: /Coolant flow alarm/ }))
+    const incident = await screen.findByRole('article', { name: 'Incident #32' })
+    for (const label of ['Started', 'Closed']) {
+      const time = within(incident).getByText(label, { selector: 'dt' }).nextSibling.querySelector('time')
+      expect(time).toHaveTextContent(formatUtcTime(time.getAttribute('datetime')))
+      expect(time.textContent).toMatch(/ UTC$/)
+    }
   })
 })
 
