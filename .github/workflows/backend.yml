@@ -217,3 +217,43 @@ jobs:
         if: failure()
         run: docker compose -f compose.yaml logs --no-color --tail 300 backend sample-data broker pgrest emqx emqx-platform mqtt-auth keycloak fuseki sample-ontology alerta sample-alerts
 
+
+  # The real-broker suites against the platform's own context broker (#102), as the Process Data
+  # Twin deploys it (backend/tests/platform_broker.sh), with no way out to uri.etsi.org: the
+  # platform's broker brings the NGSI-LD core context with it. The integration job above runs
+  # against the upstream image.
+  platform-broker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: No way out to uri.etsi.org
+        run: |
+          echo "0.0.0.0 uri.etsi.org" | sudo tee -a /etc/hosts
+          ! curl -s -m 5 -o /dev/null https://uri.etsi.org/
+
+      - name: The platform's broker, with Kafka and Postgres
+        run: bash tests/platform_broker.sh up 9090 "$RUNNER_TEMP/broker-key"
+
+      - name: The real-broker suites against it
+        env:
+          TEST_BROKER_URL: http://127.0.0.1:9090
+        run: |
+          pip install -e ./agent -e ".[dev]"
+          TEST_TOKEN=$(bash tests/platform_broker.sh token "$RUNNER_TEMP/broker-key")
+          export TEST_TOKEN
+          pytest -rs tests/test_explorer_real.py tests/test_deletions_real.py tests/test_contexts_real.py \
+            tests/test_events_real.py tests/test_live_updates_real.py tests/test_streaming_real.py
+
+      - name: The broker's logs
+        if: failure()
+        run: docker logs --tail 300 xana-platform-broker-scorpio
+
+      - name: Remove the broker
+        if: always()
+        run: bash tests/platform_broker.sh down

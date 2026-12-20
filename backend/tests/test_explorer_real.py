@@ -691,7 +691,11 @@ def batch(api):
 
 def direct(params):
     """The broker's own answer to the same NGSI-LD query."""
-    response = httpx.get(f"{BROKER}/ngsi-ld/v1/entities", params=params, headers={"Accept": "application/json"})
+    headers = {"Accept": "application/json"}
+    # the platform's broker wants the same token as the explorer (#102)
+    if os.environ.get("TEST_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['TEST_TOKEN']}"
+    response = httpx.get(f"{BROKER}/ngsi-ld/v1/entities", params=params, headers=headers)
     response.raise_for_status()
     return response.json()
 
