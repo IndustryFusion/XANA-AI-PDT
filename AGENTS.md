@@ -35,7 +35,8 @@ Implementation → Verification → Merge → Archive
    that approval is pending and stop.
 6. **Implement** with `/opsx:apply` in the same Pull Request, working through
    `tasks.md` and ticking tasks as they are verified.
-   - Create or update tests that cover the spec scenarios.
+   - Create or update tests that cover the spec scenarios, as
+     [Tests](CONTRIBUTING.md#tests) describes.
    - Never change approved requirements to fit the implementation. If a
      requirement cannot be met as written, stop, describe the conflict, and
      change the spec only after maintainer agreement.
@@ -50,5 +51,8 @@ Implementation → Verification → Merge → Archive
 - Every Pull Request names its change ID and references its issue.
 - Do not add runtime dependencies or infrastructure that the approved spec and
   design do not call for.
+- Every change, with or without a specification, comes with a unit test and an
+  end-to-end test that fail without it, or its Pull Request says why one is not
+  applicable: [Tests](CONTRIBUTING.md#tests).
 - Do not invent architectural rules or test conventions that are not in
   `architecture.md`, `openspec/config.yaml` or an approved spec.
