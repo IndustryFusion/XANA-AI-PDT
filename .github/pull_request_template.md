@@ -1,3 +1,5 @@
+<!-- Pull Requests are accepted only from members of the IndustryFusion Foundation: https://github.com/IndustryFusion/XANA-AI-PDT/blob/main/CONTRIBUTING.md#who-can-contribute -->
+
 ## Summary
 
 <!-- What this PR does. -->
@@ -21,7 +23,13 @@ OpenSpec change: `openspec/changes/gh-<issue>-<summary>/`
 - [ ] Requirements are testable and architectural implications are stated
 - [ ] Implementation does not change approved requirements
 - [ ] Each spec scenario is verified (list results below)
-- [ ] Tests added or updated where code changed
+- [ ] A unit test and an end-to-end test fail without the change, or the section Tests says why one is not applicable
+
+## Tests
+
+<!-- Both fail without this change. If one is not applicable, say why: https://github.com/IndustryFusion/XANA-AI-PDT/blob/main/CONTRIBUTING.md#tests -->
+- Unit test:
+- End-to-end test:
 
 ## Verification results
 
