@@ -45,10 +45,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{/*
 Container image reference: repository + tag, the tag defaulting to the chart
-appVersion. Usage: include "rag-tool.image" (dict "image" .Values.mcp.image "root" .)
+version of the published images. Usage: include "rag-tool.image" (dict "image" .Values.mcp.image "root" .)
 */}}
 {{- define "rag-tool.image" -}}
-{{- printf "%s:%s" .image.repository (.image.tag | default .root.Chart.AppVersion | toString) }}
+{{- printf "%s:%s" .image.repository (.image.tag | default (printf "v%s" .root.Chart.AppVersion) | toString) }}
 {{- end }}
 
 {{/*

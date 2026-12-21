@@ -131,3 +131,29 @@ def test_the_ingestion_pod_gets_requests_only_when_it_is_ready(render):
     rendered = render("ingestion-deployment.yaml")
     paths = dict(re.findall(r"(\w+)Probe:\n +httpGet:\n +path: (\S+)", rendered))
     assert paths == {"liveness": "/health", "readiness": "/ready"}
+
+
+def _images(*settings: str) -> list[str]:
+    result = subprocess.run(
+        ["helm", "template", "rag", str(CHART), "--set", "postgresCredential.secret=", *settings],
+        capture_output=True, text=True, timeout=60,
+    )  # fmt: skip
+    assert result.returncode == 0, result.stderr
+    return sorted(re.findall(r'image: "?([^"\s]+)', result.stdout))
+
+
+def test_the_published_images_of_the_charts_version_are_the_default():
+    version = re.search(r'^appVersion: "?([^"\s]+)', (CHART / "Chart.yaml").read_text(), re.MULTILINE)[1]
+    assert _images() == [
+        f"ghcr.io/industryfusion/rag-tool-{name}:v{version}"
+        for name in ("ingestion-service", "mcp", "retrieval-service")
+    ]
+
+
+def test_an_own_registry_and_tag_win():
+    settings = [
+        text
+        for service in ("ingestion", "retrieval", "mcp")
+        for text in ("--set", f"{service}.image.repository=reg.test/{service}", "--set-string", f"{service}.image.tag=2")
+    ]
+    assert _images(*settings) == ["reg.test/ingestion:2", "reg.test/mcp:2", "reg.test/retrieval:2"]

@@ -37,6 +37,7 @@ on:
       - "build.sh"
       - ".env.example"
       - ".github/workflows/deployment.yml"
+      - ".github/scripts/release_version.py"
   push:
     branches: [main]
     paths:
@@ -58,6 +59,7 @@ on:
       - "build.sh"
       - ".env.example"
       - ".github/workflows/deployment.yml"
+      - ".github/scripts/release_version.py"
     tags: ["v*"]
 
 permissions:
@@ -67,7 +69,20 @@ env:
   IMAGE_PREFIX: ghcr.io/industryfusion/xana-ai-pdt
 
 jobs:
+  # First: a version tag names the version of its commit, or nothing is built or
+  # published. Without a tag: every place has the same version.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: The version, and the tag that names it
+        env:
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+        run: python3 .github/scripts/release_version.py check ${TAG:+"$TAG"}
+
   chart:
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,6 +103,7 @@ jobs:
 
   # The documented install on a local cluster, with stand-ins for the platform's services.
   install:
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -189,7 +205,7 @@ jobs:
           kubectl -n xana-pdt logs deploy/xana-pdt-backend --tail 200
 
   images:
-    needs: [chart, install]
+    needs: [version, chart, install]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -211,4 +227,14 @@ jobs:
           for image in backend frontend; do
             docker tag "$IMAGE_PREFIX-$image:ci" "$IMAGE_PREFIX-$image:$GITHUB_REF_NAME"
             docker push "$IMAGE_PREFIX-$image:$GITHUB_REF_NAME"
+          done
+      # A package can be private when it is first published: only an owner of the
+      # organization can make it public.
+      - name: Anyone can pull what was published
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          docker logout ghcr.io
+          for image in backend frontend; do
+            docker manifest inspect "$IMAGE_PREFIX-$image:$GITHUB_REF_NAME" > /dev/null \
+              || { echo "::error::$IMAGE_PREFIX-$image:$GITHUB_REF_NAME can't be pulled without a login"; exit 1; }
           done

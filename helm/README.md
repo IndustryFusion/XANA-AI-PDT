@@ -509,7 +509,9 @@ It pushes `<registry>/<path>/xana-ai-pdt-backend:1.2.3` and `<registry>/<path>/x
 - `./build.sh backend` or `./build.sh frontend` builds one image; `--no-push` builds without pushing; `--help` shows the usage. It prints the registry, tag and names first, builds every selected image before pushing any, and stops at the first failure, saying what failed.
 - A registry served over plain HTTP under another name than `localhost`, such as k3d's, has to be listed in Docker's `insecure-registries` first.
 
-CI builds both images with `./build.sh --no-push` on every related Pull Request. Publishing to `ghcr.io/industryfusion` happens only from a version tag.
+CI builds both images with `./build.sh --no-push` on every related Pull Request, and the RAG tool's three images when they change. Publishing all five to `ghcr.io/industryfusion` happens only from a version tag, such as `v1.0.0`.
+
+The tag has to name the version of its commit, or CI stops before it builds anything. To make a release, set the version everywhere with `python3 .github/scripts/release_version.py set v1.0.0`, merge that, then tag the merged commit. `release_version.py show` lists the places.
 
 ## Trying it on a local cluster
 

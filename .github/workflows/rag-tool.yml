@@ -22,12 +22,15 @@ on:
       - "rag-tool-microservice/**"
       - "helm/charts/rag-tool/**"
       - ".github/workflows/rag-tool.yml"
+      - ".github/scripts/release_version.py"
   push:
     branches: [main]
     paths:
       - "rag-tool-microservice/**"
       - "helm/charts/rag-tool/**"
       - ".github/workflows/rag-tool.yml"
+      - ".github/scripts/release_version.py"
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -37,7 +40,23 @@ defaults:
     working-directory: rag-tool-microservice
 
 jobs:
+  # First: a version tag names the version of its commit, or nothing is built or
+  # published. Without a tag: every place has the same version.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - name: The version, and the tag that names it
+        env:
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+        run: python3 .github/scripts/release_version.py check ${TAG:+"$TAG"}
+
   test:
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -91,3 +110,52 @@ jobs:
         run: >-
           python -m pytest -rs ${{ matrix.tests }}
           --deselect ingestion-service/tests/test_structured_vs_default_integration.py::test_structured_pipeline_section_awareness
+
+  # The tool's images, each in a job of its own: together they fill a runner's disk.
+  images:
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: rag-tool-ingestion-service
+            dockerfile: ingestion-service/Dockerfile
+            context: .
+          - name: rag-tool-retrieval-service
+            dockerfile: retrieval-service/Dockerfile
+            context: .
+          - name: rag-tool-mcp
+            dockerfile: mcp/Dockerfile
+            context: mcp
+    env:
+      IMAGE: ghcr.io/industryfusion/${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          CONTEXT: ${{ matrix.context }}
+        run: docker build -t "$IMAGE:ci" -f "$DOCKERFILE" "$CONTEXT"
+      - name: Check the image starts as non-root
+        run: docker run --rm "$IMAGE:ci" sh -c 'test "$(id -u)" != 0'
+      - name: Publish from a version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE:ci" "$IMAGE:$GITHUB_REF_NAME"
+          docker push "$IMAGE:$GITHUB_REF_NAME"
+      # A package can be private when it is first published: only an owner of the
+      # organization can make it public.
+      - name: Anyone can pull what was published
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          docker logout ghcr.io
+          docker manifest inspect "$IMAGE:$GITHUB_REF_NAME" > /dev/null \
+            || { echo "::error::$IMAGE:$GITHUB_REF_NAME can't be pulled without a login"; exit 1; }
