@@ -124,10 +124,10 @@ ingestion:
   enabled: true
 
   image:
-    # Placeholder: no images are published. Build them, push to your registry
-    # and set this (see docs/kubernetes.md). Same for retrieval and mcp below.
-    repository: registry.example.com/rag-tool-ingestion-service
-    tag: ""  # defaults to the chart appVersion; pin a version/digest, never "latest"
+    # Published from every version tag. To use your own, build them, push to your
+    # registry and set this (see docs/kubernetes.md). Same for retrieval and mcp below.
+    repository: ghcr.io/industryfusion/rag-tool-ingestion-service
+    tag: ""  # defaults to v<chart appVersion>; pin a version/digest, never "latest"
     pullPolicy: IfNotPresent
 
   replicaCount: 1
@@ -202,8 +202,8 @@ retrieval:
   enabled: true
 
   image:
-    repository: registry.example.com/rag-tool-retrieval-service  # placeholder
-    tag: ""  # defaults to the chart appVersion
+    repository: ghcr.io/industryfusion/rag-tool-retrieval-service
+    tag: ""  # defaults to v<chart appVersion>
     pullPolicy: IfNotPresent
 
   replicaCount: 1
@@ -261,8 +261,8 @@ mcp:
   enabled: true
 
   image:
-    repository: registry.example.com/rag-tool-mcp  # placeholder
-    tag: ""  # defaults to the chart appVersion
+    repository: ghcr.io/industryfusion/rag-tool-mcp
+    tag: ""  # defaults to v<chart appVersion>
     pullPolicy: IfNotPresent
 
   replicaCount: 1

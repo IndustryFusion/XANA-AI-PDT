@@ -51,12 +51,13 @@ corporate proxy.
 
 All paths below are relative to the repository root.
 
-**The image registry must be configured.** No images are published, and
-`values.yaml` only holds `registry.example.com/...` placeholders, which fail with
-`ImagePullBackOff`. Build the images, push them to your registry and set
-`ingestion.image.repository`, `retrieval.image.repository` and
-`mcp.image.repository`. `values-cloud.yaml` already sets them to the local
-registry below.
+**The images.** A version tag of this repository publishes
+`ghcr.io/industryfusion/rag-tool-ingestion-service`, `-retrieval-service` and
+`-mcp` with that tag. The chart uses them by default, with the tag
+`v<appVersion>` of the chart. For images of your own, push them to your registry
+with the same tag, or set `image.tag`, and set `ingestion.image.repository`,
+`retrieval.image.repository` and `mcp.image.repository`. `values-cloud.yaml`
+already sets them to the local registry below.
 
 ### 1. Build images into a local registry (default, for testing)
 
@@ -73,13 +74,13 @@ docker run -d --name local-registry -p 5000:5000 --restart=always registry:2
 
 # build (from rag-tool-microservice/) and push to it
 cd rag-tool-microservice
-docker build -f ingestion-service/Dockerfile -t localhost:5000/rag-tool-ingestion-service:0.1.0 .
-docker build -f retrieval-service/Dockerfile -t localhost:5000/rag-tool-retrieval-service:0.1.0 .
-docker build -t localhost:5000/rag-tool-mcp:0.1.0 ./mcp
+docker build -f ingestion-service/Dockerfile -t localhost:5000/rag-tool-ingestion-service:v0.1.0 .
+docker build -f retrieval-service/Dockerfile -t localhost:5000/rag-tool-retrieval-service:v0.1.0 .
+docker build -t localhost:5000/rag-tool-mcp:v0.1.0 ./mcp
 
-docker push localhost:5000/rag-tool-ingestion-service:0.1.0
-docker push localhost:5000/rag-tool-retrieval-service:0.1.0
-docker push localhost:5000/rag-tool-mcp:0.1.0
+docker push localhost:5000/rag-tool-ingestion-service:v0.1.0
+docker push localhost:5000/rag-tool-retrieval-service:v0.1.0
+docker push localhost:5000/rag-tool-mcp:v0.1.0
 
 curl -s http://localhost:5000/v2/_catalog   # verify all three are there
 ```
@@ -91,7 +92,7 @@ curl -s http://localhost:5000/v2/_catalog   # verify all three are there
 >   --build-arg http_proxy="$http_proxy" \
 >   --build-arg https_proxy="$https_proxy" \
 >   --build-arg no_proxy="$no_proxy" \
->   -t localhost:5000/rag-tool-ingestion-service:0.1.0 .
+>   -t localhost:5000/rag-tool-ingestion-service:v0.1.0 .
 > ```
 
 > **Multi-node cluster / real registry:** replace `localhost:5000` in
