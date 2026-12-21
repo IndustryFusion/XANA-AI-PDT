@@ -18,7 +18,7 @@ DigitalTwin scans with FOSSA. The maintainer decided on 2026-12-21 to use a scan
 
 ## Risks
 
-- Some packages bring no license text along. The list names their license and says that there is no text in the package.
+- Some packages bring no license text along. For npm packages the license section of the README counts too. The list marks what is still missing and links the general text of the license.
 - A license is what the package says about itself. FOSSA also searches the source code; this scan does not.
 - Python packages without a fixed version can change from one night to the next; then the open pull request is updated.
 - GitHub starts no checks for a pull request opened by a workflow; its text says how to start them.

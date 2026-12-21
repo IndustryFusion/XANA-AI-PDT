@@ -32,6 +32,10 @@ The scan SHALL fail when a package may only be used under the GPL or the AGPL, u
 ### Requirement: Generated third-party licenses
 `THIRD-PARTY-LICENSES.md` SHALL be generated from the packages that the scan finds, with the license texts that they bring along. The part between its two markers SHALL be maintained by hand and be carried over unchanged. A result that is missing, empty or incomplete SHALL fail the job, and no file SHALL be written.
 
+#### Scenario: A package without a license text
+- **WHEN** a package brings no license text along
+- **THEN** the file marks it and names its license
+
 #### Scenario: The part by hand
 - **WHEN** the file is generated again
 - **THEN** the part between the markers is the same, byte for byte
