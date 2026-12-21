@@ -1,3 +1,17 @@
+IndustryFusion XANA-AI-PDT
+Copyright 2026 IndustryFusion Foundation
+
+This product includes software developed by the
+IndustryFusion Foundation (https://industry-fusion.org).
+
+Portions Copyright 2026 Intel Corporation.
+
+The third-party software, with its copyright notices and license texts, is
+listed in THIRD-PARTY-LICENSES.md.
+
+The RAG tool (rag-tool-microservice, helm/charts/rag-tool, sbom) has this
+notice of its own:
+
 RAG Tool
 Copyright (C) 2026 Intel Corporation
 

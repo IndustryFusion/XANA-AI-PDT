@@ -111,7 +111,8 @@ which is the authoritative description of the system, and moves the change to
 - **Licence header:** every source file (JavaScript, CSS, HTML, Python, SQL,
   Dockerfiles, Compose and CI workflows) starts with the Apache-2.0 header of
   the IndustryFusion Foundation in that file type's comment style; copy it
-  from an existing file of the same type.
+  from an existing file of the same type. The `License headers`
+  workflow checks it. A file with the notice of another holder keeps that one.
 
 ## Working locally (optional)
 
