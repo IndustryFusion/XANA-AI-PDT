@@ -13,4 +13,4 @@
 
 ## 3. After the merge
 
-- [ ] 3.1 The first nightly scan runs on `main`
+- [x] 3.1 The first nightly scan runs on `main`
