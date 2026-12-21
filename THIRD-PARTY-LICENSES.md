@@ -115,7 +115,7 @@ SOFTWARE.
 | [distro](https://pypi.org/project/distro/1.9.0/) | 1.9.0 | python | Apache License, Version 2.0 | [958e28cd3f](#text-958e28cd3f) |
 | [dnspython](https://pypi.org/project/dnspython/2.9.2/) | 2.9.2 | python | ISC | [f9baea6464](#text-f9baea6464) |
 | [doclang](https://pypi.org/project/doclang/0.11.0/) | 0.11.0 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) |
-| [docling](https://pypi.org/project/docling/2.159.1/) | 2.159.1 | python | MIT | none in the package |
+| [docling](https://pypi.org/project/docling/2.159.1/) | 2.159.1 | python | MIT | none in the package; general text: [MIT](https://spdx.org/licenses/MIT.html) |
 | [docling-core](https://pypi.org/project/docling-core/2.110.0/) | 2.110.0 | python | MIT | [9ff8965764](#text-9ff8965764) |
 | [docling-ibm-models](https://pypi.org/project/docling-ibm-models/4.0.6/) | 4.0.6 | python | MIT | [9ff8965764](#text-9ff8965764) |
 | [docling-parse](https://pypi.org/project/docling-parse/7.29.1/) | 7.29.1 | python | MIT | [c6c34df041](#text-c6c34df041) [0508e062ef](#text-0508e062ef) |
@@ -130,7 +130,7 @@ SOFTWARE.
 | [fastapi](https://pypi.org/project/fastapi/0.168.3/) | 0.168.3 | python | MIT | [886585583f](#text-886585583f) |
 | [fastapi](https://pypi.org/project/fastapi/0.168.4/) | 0.168.4 | python | MIT | [886585583f](#text-886585583f) |
 | [fastmcp](https://pypi.org/project/fastmcp/3.4.10/) | 3.4.10 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) |
-| [fastmcp-slim](https://pypi.org/project/fastmcp-slim/3.4.10/) | 3.4.10 | python | Apache-2.0 | none in the package |
+| [fastmcp-slim](https://pypi.org/project/fastmcp-slim/3.4.10/) | 3.4.10 | python | Apache-2.0 | none in the package; general text: [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) |
 | [filelock](https://pypi.org/project/filelock/4.7.0/) | 4.7.0 | python | MIT | [b4974496c4](#text-b4974496c4) |
 | [filetype](https://pypi.org/project/filetype/1.2.0/) | 1.2.0 | python | MIT | [9222ae1e8a](#text-9222ae1e8a) |
 | [fsspec](https://pypi.org/project/fsspec/2026.9.0/) | 2026.9.0 | python | BSD-3-Clause | [5f215782a3](#text-5f215782a3) |
@@ -182,7 +182,7 @@ SOFTWARE.
 | [langgraph-prebuilt](https://pypi.org/project/langgraph-prebuilt/1.2.0/) | 1.2.0 | python | MIT | [b15042e093](#text-b15042e093) |
 | [langgraph-sdk](https://pypi.org/project/langgraph-sdk/0.4.17/) | 0.4.17 | python | MIT | [b15042e093](#text-b15042e093) |
 | [langsmith](https://pypi.org/project/langsmith/0.18.1/) | 0.18.1 | python | MIT | [3c893016d1](#text-3c893016d1) |
-| [latex2mathml](https://pypi.org/project/latex2mathml/3.81.1/) | 3.81.1 | python | MIT | none in the package |
+| [latex2mathml](https://pypi.org/project/latex2mathml/3.81.1/) | 3.81.1 | python | MIT | none in the package; general text: [MIT](https://spdx.org/licenses/MIT.html) |
 | [loose-envify](https://www.npmjs.com/package/loose-envify/v/1.4.0) | 1.4.0 | npm | MIT | [eea7cabed6](#text-eea7cabed6) |
 | [lxml](https://pypi.org/project/lxml/6.1.3/) | 6.1.3 | python | BSD-3-Clause | [7ba93437e4](#text-7ba93437e4) [ad8c603c45](#text-ad8c603c45) |
 | [mail-parser](https://pypi.org/project/mail-parser/4.8.0/) | 4.8.0 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) [2e398ee7b9](#text-2e398ee7b9) |
