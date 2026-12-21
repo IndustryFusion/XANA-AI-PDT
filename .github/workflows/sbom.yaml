@@ -18,15 +18,13 @@
 # of the repository, from GitHub's dependency graph or, where that is off, from
 # syft; and one of every image, from syft. Each is an artifact "sbom-<name>".
 # license-scan.yaml calls it every night. It only reads.
+# Where it builds an image with Python packages or Java libraries, it also writes
+# their licenses for the license scan, as an artifact "licenses-<name>".
 name: SBOM
 
 on:
   workflow_call:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/sbom.yaml"
-      - ".github/scripts/sbom.sh"
 
 permissions:
   contents: read
@@ -74,18 +72,22 @@ jobs:
           - name: xana-ai-pdt-backend
             context: backend
             dockerfile: backend/Dockerfile
+            licenses: python
           - name: xana-ai-pdt-frontend
             context: frontend
             dockerfile: frontend/Dockerfile
           - name: rag-ingestion-service
             context: rag-tool-microservice
             dockerfile: rag-tool-microservice/ingestion-service/Dockerfile
+            licenses: python
           - name: rag-retrieval-service
             context: rag-tool-microservice
             dockerfile: rag-tool-microservice/retrieval-service/Dockerfile
+            licenses: python
           - name: rag-mcp
             context: rag-tool-microservice/mcp
             dockerfile: rag-tool-microservice/mcp/Dockerfile
+            licenses: python
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -104,6 +106,22 @@ jobs:
         with:
           name: sbom-${{ matrix.name }}
           path: ${{ runner.temp }}/sbom
+          if-no-files-found: error
+      - name: Licenses of the packages in it
+        if: matrix.licenses
+        env:
+          KIND: ${{ matrix.licenses }}
+          SOURCE: ${{ matrix.licenses == 'python' && format('sbom/{0}', matrix.name) || matrix.context }}
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/licenses"
+          bash .github/scripts/collect-licenses.sh "$KIND" "$SOURCE" "$RUNNER_TEMP/licenses/${NAME}.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.licenses
+        with:
+          name: licenses-${{ matrix.name }}
+          path: ${{ runner.temp }}/licenses
           if-no-files-found: error
       - name: Say what failed
         if: failure()
