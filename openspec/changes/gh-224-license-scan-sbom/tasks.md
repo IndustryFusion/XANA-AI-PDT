@@ -7,10 +7,10 @@
 
 ## 2. Workflows
 
-- [x] 2.1 License scan with generator and pull request script (verified by `third-party-licenses.bats` and `third-party-licenses-pr.bats`)
-- [ ] 2.2 SBOMs of the repository and of every image (verified by the run of the SBOM workflow in the pull request)
-- [ ] 2.3 Header check on pull requests (verified by its run in the pull request)
+- [x] 2.1 License scan without a key, generator and pull request script (verified by `third-party-licenses.bats` and `third-party-licenses-pr.bats`)
+- [x] 2.2 SBOMs of the repository and of every image (verified by the run of the license scan in the pull request)
+- [x] 2.3 Header check on pull requests (verified by its run in the pull request)
 
 ## 3. After the merge
 
-- [ ] 3.1 `FOSSA_API_KEY` is set, and the first nightly scan proposes the generated `THIRD-PARTY-LICENSES.md`
+- [ ] 3.1 The first nightly scan runs on `main`

@@ -8,8 +8,8 @@ The licenses of this repository's dependencies are not checked regularly, nothin
 
 ## What Changes
 
-- A FOSSA license scan every night, on release tags and on demand.
-- `THIRD-PARTY-LICENSES.md`, generated from FOSSA's report. The scan proposes it in a pull request when it says something new.
+- A license scan every night, on release tags and on demand, with syft. It needs no key and no account. DigitalTwin uses FOSSA, which is not available for more repositories.
+- `THIRD-PARTY-LICENSES.md`, generated from the packages that the scan finds. The scan proposes it in a pull request when it says something new.
 - SPDX SBOMs of the repository and of each image, as artifacts of the nightly run.
 - A `NOTICE` that names the copyright holders.
 - A check on every pull request that each source file, Dockerfile and YAML file has a license header.
@@ -27,7 +27,7 @@ None.
 ## Impact
 
 - New: three workflows, scripts with their tests in `.github/scripts`, `NOTICE` and `THIRD-PARTY-LICENSES.md`.
-- Needs the secret `FOSSA_API_KEY`. Without it the license scan fails; the SBOMs and the header check don't need it.
+- No secret is needed. The scan asks Maven Central for the descriptions of public Java packages, where there are any.
 - One job may write: it pushes one fixed branch and opens a pull request. It never merges.
 - Affected sections of architecture.md: none.
 
