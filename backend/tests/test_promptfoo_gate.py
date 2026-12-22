@@ -53,7 +53,12 @@ def test_without_xana_promptfoo_the_suites_are_skipped():
 
 def test_every_suite_is_run(fake_promptfoo):
     fake_promptfoo(1)
-    assert gate.SUITES == ["promptfooconfig.yaml", "promptfooconfig_rag.yaml", "promptfooconfig_diagnosis.yaml"]
+    assert gate.SUITES == [
+        "promptfooconfig.yaml",
+        "promptfooconfig_prepare.yaml",
+        "promptfooconfig_rag.yaml",
+        "promptfooconfig_diagnosis.yaml",
+    ]
     for config in gate.SUITES:
         assert (gate.BACKEND / config).exists()
         assert gate.verdict(config, gate.run_suite(config), 0.99) is None

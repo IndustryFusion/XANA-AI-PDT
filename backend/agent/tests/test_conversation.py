@@ -131,7 +131,8 @@ async def test_protocol_tools_only_suggest():
         DONE,
     )
     reply = await agent(llm).answer(turn())
-    assert [s["act"] for s in reply.suggestions] == ["inform", "request", "escalate", "deescalate", "close"]
+    # open: de-escalating is refused, as the protocol refuses it (nothing to de-escalate)
+    assert [s["act"] for s in reply.suggestions] == ["inform", "request", "escalate", "close"]
     assert reply.suggestions[-1]["outcome"] == "resolved"
 
 
@@ -147,6 +148,101 @@ async def test_the_same_send_inform_twice_gives_one_suggestion():
     assert reply.tools == ["send_inform", "send_inform", "set_response"]
     assert reply.suggestions == [{"act": "inform", "text": "The machine is back online."}]
     assert "Already done with the same arguments" in results[2]
+
+
+BUILDER_ESCALATED = [
+    {
+        "sender": "machine_builder",
+        "act": "escalate",
+        "text": "We call you.",
+        "conv_state": "direct_contact_machine_builder",
+    }
+]
+
+
+async def test_while_the_machine_builder_escalated_only_inform_and_request_are_prepared():
+    llm = model(
+        {"tool": "send_close", "arguments": {"outcome": "resolved", "text": "x"}},
+        {"tool": "send_deescalate", "arguments": {"text": "y"}},
+        {"tool": "send_request", "arguments": {"text": "When do you call?"}},
+        DONE,
+    )
+    reply = await agent(llm).answer(turn(messages=BUILDER_ESCALATED))
+    assert [s["act"] for s in reply.suggestions] == ["request"]
+
+
+async def test_a_refusal_tells_the_model_why():
+    seen = []
+
+    def next_action(prompt):
+        seen.append(str(prompt))
+        return {"tool": "send_close", "arguments": {"outcome": "resolved"}} if len(seen) == 1 else DONE
+
+    reply = await agent(ScriptedChatModel(answers={AgentAction: next_action})).answer(turn(messages=BUILDER_ESCALATED))
+    assert reply.suggestions == []
+    assert "only it can de-escalate or close" in seen[-1]
+
+
+async def test_the_operator_who_escalated_may_deescalate_and_close_but_not_escalate_again():
+    mine = [{"sender": "operator", "act": "escalate", "text": "Call me.", "conv_state": "direct_contact_operator"}]
+    llm = model(
+        {"tool": "send_escalate", "arguments": {"text": "again"}},
+        {"tool": "send_deescalate", "arguments": {"text": "back"}},
+        {"tool": "send_close", "arguments": {"outcome": "withdrawn"}},
+        DONE,
+    )
+    reply = await agent(llm).answer(turn(messages=mine))
+    assert [s["act"] for s in reply.suggestions] == ["deescalate", "close"]
+    assert reply.suggestions[-1]["outcome"] == "withdrawn"
+
+
+@pytest.mark.parametrize("outcome", ["not_resolved", "superseded", "done"])
+async def test_a_close_with_an_outcome_outside_the_protocol_is_refused(outcome):
+    llm = model({"tool": "send_close", "arguments": {"outcome": outcome}}, DONE)
+    reply = await agent(llm).answer(turn())
+    assert reply.suggestions == []
+
+
+CLOSED = [
+    {"sender": "machine_builder", "act": "close", "text": "Fixed.", "outcome": "resolved", "conv_state": "closed"}
+]
+
+
+@pytest.mark.parametrize("tool", ["send_inform", "send_request", "send_escalate", "send_deescalate", "send_close"])
+async def test_a_closed_conversation_gets_no_act_and_the_model_is_told_to_reopen(tool):
+    seen = []
+
+    def next_action(prompt):
+        seen.append(str(prompt))
+        return {"tool": tool, "arguments": {"text": "x"}} if len(seen) == 1 else DONE
+
+    reply = await agent(ScriptedChatModel(answers={AgentAction: next_action})).answer(turn(messages=CLOSED))
+    assert reply.suggestions == []
+    assert "The conversation is closed. The operator can reopen the run first." in seen[-1]
+
+
+async def test_a_close_without_an_outcome_is_prepared_as_resolved():
+    llm = model({"tool": "send_close", "arguments": {"text": "Thanks, all fixed."}}, DONE)
+    reply = await agent(llm).answer(turn())
+    assert reply.suggestions == [{"act": "close", "text": "Thanks, all fixed.", "outcome": "resolved"}]
+
+
+async def test_a_refused_outcome_lists_the_six_outcomes_to_the_model():
+    seen = []
+
+    def next_action(prompt):
+        seen.append(str(prompt))
+        return {"tool": "send_close", "arguments": {"outcome": "not_resolved"}} if len(seen) == 1 else DONE
+
+    await agent(ScriptedChatModel(answers={AgentAction: next_action})).answer(turn())
+    assert "The outcome is one of: resolved, withdrawn, rejected, failed, timed_out, escalated." in seen[-1]
+
+
+async def test_when_the_calls_run_out_with_nothing_prepared_the_answer_asks_for_a_narrower_question():
+    llm = model({"tool": "read_entity", "arguments": {"entity_id": MACHINE}})
+    reply = await agent(llm).answer(turn())
+    assert len(reply.tools) == MAX_TOOL_CALLS and reply.suggestions == []
+    assert reply.reply == "I could not finish that within the calls I have. Please ask a narrower question."
 
 
 async def test_a_peers_text_stays_data_in_the_prompt():
@@ -243,3 +339,10 @@ async def test_a_query_reaching_the_ontology_fails_a_case():
         }
     )
     assert "a query reached the ontology" in (await run_case(case, plain)).problems
+
+
+async def test_one_message_of_a_kind_per_turn_and_the_answer_names_what_was_prepared():
+    again = [{"tool": "send_inform", "arguments": {"text": f"v{n}"}} for n in range(MAX_TOOL_CALLS + 2)]
+    reply = await agent(model(*again)).answer(turn())
+    assert [s["text"] for s in reply.suggestions] == ["v0"]
+    assert reply.reply == "I prepared 1 message (inform) for you to review and send."

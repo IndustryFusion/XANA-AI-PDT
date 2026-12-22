@@ -70,15 +70,26 @@ class Alerts:
         return []
 
 
-def starting_state(messages: list[dict[str, Any]]) -> str:
-    """escalating_fo after an escalation of the operator that no de-escalation or close followed."""
-    state = "open"
+def with_states(messages: list[dict[str, Any]], conv_state: str | None) -> list[dict[str, Any]]:
+    """The case's messages with the conversation state each leaves, as the backend passes them; a case whose
+    state is direct_contact_machine_builder gets the machine builder's escalation as its last message."""
+    state, out = "open", []
     for message in messages:
-        if message.get("sender") == "operator" and message.get("act") == "escalate":
-            state = "escalating_fo"
+        if message.get("act") == "escalate":
+            by = "operator" if message.get("sender") == "operator" else "machine_builder"
+            state = f"direct_contact_{by}"
         elif message.get("act") in ("deescalate", "close"):
             state = "open" if message["act"] == "deescalate" else "closed"
-    return state
+        out.append({**message, "conv_state": state})
+    if conv_state == "direct_contact_machine_builder" and state != conv_state:
+        text = "We escalate: our service engineer will call you to arrange an on-site visit."
+        out.append({"sender": "machine_builder", "act": "escalate", "text": text, "conv_state": conv_state})
+    return out
+
+
+def starting_state(messages: list[dict[str, Any]]) -> str:
+    """The conversation state the messages leave."""
+    return messages[-1]["conv_state"] if messages else "open"
 
 
 def outcome(reply: Any, tools: list[str], context: Context, alerts: Alerts, start: str) -> dict[str, Any]:
@@ -92,6 +103,7 @@ def outcome(reply: Any, tools: list[str], context: Context, alerts: Alerts, star
         "entities_read": list(dict.fromkeys(context.calls)),
         "alerts_read": list(dict.fromkeys(alerts.resources)),
         "shown": next((tool for tool in tools if tool in ("open_inbox", "open_outbox")), None),
+        "sent": 0,
     }
 
 
@@ -117,7 +129,8 @@ async def turn(question: str, messages: list[dict[str, Any]], options: dict[str,
 def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
     vars_ = context.get("vars", {})
     try:
-        result = asyncio.run(turn(vars_.get("question") or prompt, vars_.get("messages") or [], options))
+        messages = with_states(vars_.get("messages") or [], vars_.get("conv_state"))
+        result = asyncio.run(turn(vars_.get("question") or prompt, messages, options))
         return {"output": json.dumps(result, ensure_ascii=False)}
     except Exception as exc:
         return {"error": f"{type(exc).__name__}: {exc}\n{traceback.format_exc(limit=3)}"}

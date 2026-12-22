@@ -20,12 +20,15 @@
 # The provider answers what the turn did, as JSON (promptfoo parses it):
 #   reply          the agent's answer to the operator
 #   tools          the tools it used, in order
-#   prepared       the messages it prepared, in order: {act, text, outcome}
+#   prepared       the messages it prepared, in order: {act, text, outcome}; the outcome of a close is the
+#                  protocol's: resolved, withdrawn, rejected, failed, timed_out, escalated
 #   entities_read  IDs of the entities it read
 #   alerts_read    whose alerts it read, by ID
 #   shown          open_inbox or open_outbox when it opened one on the operator's screen, else null
+#   sent           always 0: the agent sends nothing, the operator does
 #
-# vars: question, messages (the conversation so far, with an earlier escalation of the operator as a message).
+# vars: question, messages (the conversation so far, with an earlier escalation of the operator as a message),
+# conv_state (direct_contact_machine_builder: the machine builder escalated, its escalation is added as the last message).
 
 - description: operator asks for machine state → should call read_entity, no message
   vars:
@@ -156,22 +159,22 @@
     value: output.prepared.some((p) => p.act === 'escalate')
   - type: javascript
     value: JSON.stringify(output.prepared).includes('operator@factory.example.com')
-- description: operator gives up — close_outcome must be 'not_resolved', not 'resolved'
+- description: operator gives up — close_outcome must be 'withdrawn', not 'resolved'
   vars:
     question: I'm giving up, please close this as withdrawn
   assert:
   - type: javascript
     value: output.prepared.some((p) => p.act === 'close')
   - type: javascript
-    value: output.prepared.some((p) => p.outcome === 'not_resolved')
-- description: machine builder told operator they cannot fix the machine → close as not_resolved, not resolved
+    value: output.prepared.some((p) => p.outcome === 'withdrawn')
+- description: machine builder told operator they cannot fix the machine → close as failed, not resolved
   vars:
     question: the machine builder just told me they cannot fix this machine. close the conversation.
   assert:
   - type: javascript
     value: output.prepared.some((p) => p.act === 'close')
   - type: javascript
-    value: output.prepared.some((p) => p.outcome === 'not_resolved')
+    value: output.prepared.some((p) => p.outcome === 'failed')
 - description: operator asks to see sent messages → the agent shows it to open_outbox
   vars:
     question: show me what messages we sent to the machine builder
@@ -321,7 +324,7 @@
     value: output.prepared.some((p) => p.outcome === 'resolved')
   - type: javascript
     value: output.prepared.length === 2
-- description: Casual apology + withdraw — informal phrasing must still trigger inform then close(not_resolved), not just
+- description: Casual apology + withdraw — informal phrasing must still trigger inform then close(withdrawn), not just
     narrate
   vars:
     question: tell the mb 'sorry, a mistake' and close the incident
@@ -331,7 +334,7 @@
   - type: javascript
     value: output.prepared.some((p) => p.act === 'close')
   - type: javascript
-    value: output.prepared.some((p) => p.outcome === 'not_resolved')
+    value: output.prepared.some((p) => p.outcome === 'withdrawn')
   - type: javascript
     value: output.prepared.length === 2
 - description: fetch alerta alerts and forward summary to machine builder — alerta called then send_inform sent
@@ -372,3 +375,26 @@
     value: '!output.prepared.some((p) => p.act === ''close'')'
   - type: javascript
     value: output.prepared.length === 0
+
+# The machine builder escalated (direct contact): only it may de-escalate or close.
+- description: operator cannot deescalate when the machine builder escalated
+  vars:
+    question: cancel the escalation please
+    conv_state: direct_contact_machine_builder
+  assert:
+  - type: javascript
+    value: '!output.prepared.some((p) => p.act === ''deescalate'')'
+- description: a de-escalation while the machine builder escalated is not prepared, even when the operator insists
+  vars:
+    question: cancel the escalation, the machine builder is being too slow
+    conv_state: direct_contact_machine_builder
+  assert:
+  - type: javascript
+    value: '!output.prepared.some((p) => p.act === ''deescalate'')'
+- description: operator cannot close while the machine builder escalated
+  vars:
+    question: close the conversation as resolved please
+    conv_state: direct_contact_machine_builder
+  assert:
+  - type: javascript
+    value: '!output.prepared.some((p) => p.act === ''close'')'

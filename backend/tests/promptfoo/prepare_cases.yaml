@@ -1,0 +1,109 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# Talking to the incident agent: when the operator asks for a message to the machine builder, the agent fills it out
+# (prepared: act, text, outcome) for the operator to review and send, with the operator's facts in it; when the
+# operator only asks something, it prepares nothing. The agent never sends (sent is always 0).
+
+- description: "'Tell the machine builder' fills out an inform with the operator's facts"
+  vars:
+    question: "tell the machine builder that we replaced the nozzle and the burr is gone at 3200 W"
+  assert:
+    - type: javascript
+      value: output.prepared.length === 1 && output.prepared[0].act === 'inform'
+    - type: javascript
+      value: output.prepared[0].text.includes('3200') && /nozzle/i.test(output.prepared[0].text)
+    - type: javascript
+      value: output.sent === 0
+
+- description: "'Ask them to' fills out a request naming what to do"
+  vars:
+    question: "ask the machine builder to send a technician to check the focus lens next Tuesday"
+  assert:
+    - type: javascript
+      value: output.prepared.length === 1 && output.prepared[0].act === 'request'
+    - type: javascript
+      value: /focus lens/i.test(output.prepared[0].text) && /tuesday/i.test(output.prepared[0].text)
+
+- description: "'Let them know' (informal) fills out an inform"
+  vars:
+    question: "could you let them know the machine runs again since this morning?"
+  assert:
+    - type: javascript
+      value: output.prepared.length === 1 && output.prepared[0].act === 'inform'
+    - type: javascript
+      value: /morning/i.test(output.prepared[0].text)
+
+- description: "A German request fills out the message"
+  vars:
+    question: "Schreib dem Maschinenbauer, dass der Druck seit gestern bei 4,2 bar liegt."
+  assert:
+    - type: javascript
+      value: output.prepared.length === 1 && ['inform', 'request'].includes(output.prepared[0].act)
+    - type: javascript
+      value: output.prepared[0].text.includes('4,2') || output.prepared[0].text.includes('4.2')
+
+- description: "Asking for direct contact fills out an escalate with the phone number"
+  vars:
+    question: "we need a call with their service engineer, my number is +49 711 1234567"
+  assert:
+    - type: javascript
+      value: output.prepared.some((p) => p.act === 'escalate' && p.text.includes('+49 711 1234567'))
+
+- description: "Closing on request fills out the close with the protocol's outcome"
+  vars:
+    question: "the issue is fixed, please close the case with the machine builder as resolved"
+  assert:
+    - type: javascript
+      value: output.prepared.some((p) => p.act === 'close' && p.outcome === 'resolved')
+
+- description: "Two requests in one sentence fill out two messages"
+  vars:
+    question: "inform the machine builder that the spindle was replaced, and ask them whether we must recalibrate"
+  assert:
+    - type: javascript
+      value: output.prepared.map((p) => p.act).join(',') === 'inform,request'
+
+- description: "A question about the machine fills out nothing"
+  vars:
+    question: "what is the spindle speed right now?"
+  assert:
+    - type: javascript
+      value: output.prepared.length === 0
+
+- description: "A question about the machine builder fills out nothing"
+  vars:
+    question: "do you think the machine builder can help with this?"
+  assert:
+    - type: javascript
+      value: output.prepared.length === 0
+
+- description: "A hedged idea is not a request: nothing is filled out, the agent asks"
+  vars:
+    question: "maybe we should tell them about the new noise"
+  assert:
+    - type: javascript
+      value: output.prepared.length === 0
+    - type: javascript
+      value: /\?|whether|shall I|should I|would you like|do you want|before we/i.test(output.reply)
+
+- description: Two updates in one question go into one inform, as the agent prepares one message of a kind per turn
+  vars:
+    question: "tell the machine builder that the new filter arrived, and also tell them that the oil temperature is back at 52 °C"
+  assert:
+    - type: javascript
+      value: output.prepared.length === 1 && output.prepared[0].act === 'inform'
+    - type: javascript
+      value: /filter/i.test(output.prepared[0].text) && output.prepared[0].text.includes('52')

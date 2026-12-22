@@ -31,7 +31,12 @@ import pytest
 
 pytestmark = [pytest.mark.model]
 BACKEND = Path(__file__).resolve().parents[1]
-SUITES = ["promptfooconfig.yaml", "promptfooconfig_rag.yaml", "promptfooconfig_diagnosis.yaml"]
+SUITES = [
+    "promptfooconfig.yaml",
+    "promptfooconfig_prepare.yaml",
+    "promptfooconfig_rag.yaml",
+    "promptfooconfig_diagnosis.yaml",
+]
 
 
 def rate() -> float:

@@ -52,6 +52,16 @@ PROTOCOL_TOOLS = {
     "send_deescalate": "deescalate",
     "send_close": "close",
 }
+# The dataspace protocol's state rules for the operator's acts (protocol.md "State rules"): an open conversation is
+# the normal exchange; escalating it (direct contact) is an act of its own, after which only the side that escalated
+# may de-escalate or close it.
+ALLOWED_ACTS = {
+    "open": {"inform", "request", "escalate", "close"},
+    "direct_contact_operator": {"inform", "request", "deescalate", "close"},
+    "direct_contact_machine_builder": {"inform", "request"},
+    "closed": set(),
+}
+CLOSE_OUTCOMES = ("resolved", "withdrawn", "rejected", "failed", "timed_out", "escalated")
 UI_TOOLS = ("open_inbox", "open_outbox", "set_response")
 ToolName = Literal[
     "read_entity",
@@ -117,6 +127,36 @@ def _bounded(value: Any) -> Any:
     return value if len(text) <= MAX_RESULT else {"truncated": text[:MAX_RESULT]}
 
 
+def conversation_state(messages: list[dict[str, Any]]) -> str:
+    """The conversation's state after its last message that names one; open before any."""
+    for message in reversed(messages):
+        if message.get("conv_state"):
+            return str(message["conv_state"])
+    return "open"
+
+
+def prepared_reply(suggestions: list[dict[str, Any]]) -> str:
+    """The answer when the calls ran out: what was prepared, if anything."""
+    if not suggestions:
+        return "I could not finish that within the calls I have. Please ask a narrower question."
+    kinds = ", ".join(s["act"] for s in suggestions)
+    count = f"{len(suggestions)} message{'' if len(suggestions) == 1 else 's'}"
+    return f"I prepared {count} ({kinds}) for you to review and send."
+
+
+def refusal(act: str, state: str) -> str:
+    if state == "direct_contact_machine_builder":
+        return (
+            "The machine builder has escalated this conversation (direct contact), so only it can de-escalate or "
+            "close it. The operator can still inform or request."
+        )
+    if state == "closed":
+        return "The conversation is closed. The operator can reopen the run first."
+    if act == "deescalate":
+        return "The conversation is not escalated, so there is nothing to de-escalate."
+    return "The operator has escalated already; end the direct contact first."
+
+
 class ConversationAgent:
     def __init__(
         self,
@@ -140,7 +180,7 @@ class ConversationAgent:
             {"actions": [], "suggestions": [], "tools": []},
             {"callbacks": self._callbacks, "recursion_limit": 3 * MAX_TOOL_CALLS + 6},
         )
-        reply = state.get("reply") or "I could not finish that within the calls I have. Please ask a narrower question."
+        reply = state.get("reply") or prepared_reply(state.get("suggestions", []))
         return ConversationReply(reply, state.get("suggestions", []), state.get("tools", []))
 
     def _graph(self, turn: ConversationInput):
@@ -195,9 +235,19 @@ class ConversationAgent:
         self, turn: ConversationInput, name: str, arguments: dict[str, Any], suggestions: list[dict[str, Any]]
     ) -> Any:
         if name in PROTOCOL_TOOLS:
-            suggestion = {"act": PROTOCOL_TOOLS[name], "text": str(arguments.get("text") or "")}
+            act, state = PROTOCOL_TOOLS[name], conversation_state(turn.messages)
+            if act not in ALLOWED_ACTS.get(state, set()):
+                return {"prepared": False, "refused": refusal(act, state)}
+            if any(s["act"] == act for s in suggestions):
+                # One message of a kind per turn: a small model otherwise rewords the same message until its calls end.
+                note = f"A {act} is prepared already. Answer the operator with set_response."
+                return {"prepared": False, "note": note}
+            suggestion = {"act": act, "text": str(arguments.get("text") or "")}
             if name == "send_close":
-                suggestion["outcome"] = str(arguments.get("outcome") or "resolved")
+                outcome = str(arguments.get("outcome") or "resolved")
+                if outcome not in CLOSE_OUTCOMES:
+                    return {"prepared": False, "refused": f"The outcome is one of: {', '.join(CLOSE_OUTCOMES)}."}
+                suggestion["outcome"] = outcome
             suggestions.append(suggestion)
             return {"prepared": True, "note": "Prepared for the operator, who decides. Nothing was sent."}
         if name == "open_inbox":
