@@ -6,15 +6,15 @@ Supports the structured exchange between the factory operator and the machine bu
 ## Requirements
 
 ### Requirement: Conversation view after escalation
-Once a run is escalated, the run view SHALL offer two views: diagnostics and the conversation with the machine builder, and SHALL switch to the conversation when escalation starts.
+Once a run is escalated, the run view SHALL offer two views as tabs, "AI Diagnostics" and "Incident Agent", the latter holding the conversation with the machine builder, and SHALL switch to the conversation when escalation starts.
 
 #### Scenario: Escalation opens the conversation
 - **WHEN** a run is escalated
-- **THEN** the conversation view is shown, and the diagnostics view remains available
+- **THEN** the "Incident Agent" tab with the conversation is shown, and the "AI Diagnostics" tab remains available
 
 #### Scenario: Unread messages
-- **WHEN** the machine builder sends a message while the diagnostics view is shown
-- **THEN** the conversation view's entry shows the number of unread messages
+- **WHEN** the machine builder sends a message while the "AI Diagnostics" tab is shown
+- **THEN** the "Incident Agent" tab shows the number of unread messages
 
 ### Requirement: Message thread
 The conversation SHALL show agent, operator and machine-builder messages in time order with sender, time, kind of act, and for messages sent by the operator their delivery status.
