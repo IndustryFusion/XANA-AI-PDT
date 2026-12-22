@@ -116,6 +116,9 @@ test.describe('the incident history in a time zone 14 hours east of UTC', () => 
   const localDay = (iso) => new Date(iso).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Pacific/Kiritimati' })
 
   test('each incident shows the UTC day of its closing time, and filtering on that day finds it', async ({ page }) => {
+    // The mock dates its incidents relative to now. At 18:00 UTC some close after 10:00 UTC, on the
+    // next local day in UTC+14; at night none may (#233). Only Date is fixed, timers keep running.
+    await page.clock.setFixedTime(new Date('2026-11-20T18:00:00Z'))
     await page.goto('/history')
     const times = page.getByRole('region', { name: 'Past incidents' }).locator('time')
     await expect(times.first()).toBeVisible()
