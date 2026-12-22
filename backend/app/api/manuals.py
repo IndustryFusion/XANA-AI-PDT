@@ -19,11 +19,13 @@ Reading (MANUALS_READ): Factory-Admin or Factory-Reader, or a tenant superuser. 
 or a tenant superuser. The realm is the deployment's; no request names it.
 """
 
+from collections.abc import Callable
+
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from app.api.operator import MANUALS, MANUALS_READ
-from app.errors import invalid
+from app.errors import Refused, invalid
 from app.manuals import MAX_BODY_BYTES, body_too_large
 
 router = APIRouter(prefix="/api/manuals", tags=["manuals"])
@@ -60,22 +62,21 @@ async def upload(request: Request) -> dict:
     try:
         upload = Upload.model_validate_json(body)
     except ValidationError as error:
-        raise invalid(
-            "The upload needs a file name and a data URL.", {"errors": error.errors(include_url=False)}
-        ) from None
+        errors = error.errors(include_url=False, include_input=False)  # the input may be bytes, and is the caller's
+        raise invalid("The upload needs a file name and a data URL.", {"errors": errors}) from None
     return await request.app.state.manuals.upload(upload.name, upload.data_url)
 
 
-async def capped_body(request: Request, limit: int) -> bytes:
-    """The body, refused with 413 when its declared length passes `limit`, or once the bytes read do."""
+async def capped_body(request: Request, limit: int, too_large: Callable[[], Refused] = body_too_large) -> bytes:
+    """The body, refused with `too_large` (413) when its declared length passes `limit`, or once the bytes read do."""
     declared = request.headers.get("content-length")
     if declared is not None and declared.isdigit() and int(declared) > limit:
-        raise body_too_large()
+        raise too_large()
     read = bytearray()
     async for chunk in request.stream():
         read.extend(chunk)
         if len(read) > limit:
-            raise body_too_large()
+            raise too_large()
     return bytes(read)
 
 

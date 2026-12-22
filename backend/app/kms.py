@@ -72,6 +72,16 @@ LEASE = {"validation": "kms-deployer-validation", "model": "kms-deployer-model"}
 OUTCOMES = {0: "succeeded", 1: "failed", 2: "invalid", 3: "rejected", 4: "busy", 5: "precondition"}
 AUDIENCE = "kms-deployer-package"
 MAX_PACKAGE_BYTES = 40 * 1024 * 1024
+# A 40 MB package as a base64 data URL in the JSON body, with room for its name and the JSON around it
+MAX_UPLOAD_BODY_BYTES = 4 * -(-MAX_PACKAGE_BYTES // 3) + 64 * 1024
+
+
+def upload_too_large() -> Refused:
+    return Refused(
+        "invalid", f"The upload is too large: a package may have at most {MAX_PACKAGE_BYTES // (1024 * 1024)} MB.", 413
+    )
+
+
 RECORD_LIMIT = 50
 # The history of KMS actions: every deploy, undeploy and import an operator asks for, whatever came of it. Read newest
 # first, at most HISTORY_MAX entries at a time; a reason is cut to REASON_MAX characters.

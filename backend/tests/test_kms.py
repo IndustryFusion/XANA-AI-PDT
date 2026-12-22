@@ -37,10 +37,11 @@ from app import kms as kms_module
 from app.api import errors, kms
 from app.auth import KeycloakSession
 from app.errors import Refused
-from app.kms import KmsService, MemoryKmsStore, decode_data_url, identify, parse_steps
+from app.kms import MAX_UPLOAD_BODY_BYTES, KmsService, MemoryKmsStore, decode_data_url, identify, parse_steps
 from app.streaming import KubeReader
 from tests.conftest import make_settings
 from tests.session_support import ADMIN, HEADER, READER, URL, Realm, api_sign_in
+from tests.test_manuals import send_counted
 
 KUBE = "https://kube.test"
 BASE = "http://xana-pdt-backend.xana-pdt.svc.cluster.local:8000"
@@ -2152,3 +2153,46 @@ def test_the_migration_makes_the_history_table_without_a_token(fresh_database):
         "job", "result", "reason", "finished_at",
     ]  # fmt: skip
     assert not any("token" in c or "body" in c for c in columns)
+
+
+# ── The upload checks the caller before it reads the body ───────────────────
+
+
+def upload_counted(name: str, size: int, declared: bool, token_dir) -> tuple[int, str, int, MemoryKmsStore]:
+    """`size` bytes posted to the upload as `name`, straight to the app: its status, body, the bytes it read, and
+    the store, which should keep nothing."""
+    store = MemoryKmsStore()
+    app = signed_in_app(Kube(), store, token_dir)
+    with TestClient(app, headers=HEADER) as c:
+        assert api_sign_in(c, name).status_code == 302
+        cookie = "; ".join(f"{k}={v}" for k, v in c.cookies.items())
+        status, body, read = c.portal.call(send_counted, app, cookie, size, declared, "/api/kms/packages")
+    return status, body, read, store
+
+
+def test_a_caller_who_may_not_upload_makes_the_backend_read_nothing(token_dir):
+    status, body, read, store = upload_counted("kim", 50 * 1024 * 1024, True, token_dir)
+    assert status == 403 and "kms-admin or Factory-Admin" in body and read == 0
+    assert asyncio.run(store.packages()) == []
+
+
+def test_a_declared_length_above_the_package_limit_is_refused_unread(token_dir):
+    status, body, read, store = upload_counted("alex", 60 * 1024 * 1024, True, token_dir)
+    assert status == 413 and "a package may have at most 40 MB" in body and read == 0
+    assert asyncio.run(store.packages()) == []
+
+
+def test_an_upload_that_grows_past_the_limit_stops_being_read(token_dir):
+    status, body, read, store = upload_counted("alex", 80 * 1024 * 1024, False, token_dir)
+    assert status == 413 and "a package may have at most 40 MB" in body
+    assert read <= MAX_UPLOAD_BODY_BYTES + 1024 * 1024
+    assert asyncio.run(store.packages()) == []
+
+
+def test_an_upload_that_is_no_json_object_with_name_and_data_url_is_refused(token_dir):
+    with TestClient(signed_in_app(Kube(), MemoryKmsStore(), token_dir), headers=HEADER) as c:
+        assert api_sign_in(c, "alex").status_code == 302
+        answers = [c.post("/api/kms/packages", content=b"not json"), c.post("/api/kms/packages", json={"name": "x"})]
+    for answer in answers:
+        assert answer.status_code == 422
+        assert answer.json()["error"]["message"] == "The upload needs a package name and a data URL."

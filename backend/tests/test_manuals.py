@@ -380,7 +380,9 @@ def test_the_test_search_asks_for_the_chosen_number_of_passages():
 # ── The caller before the body ──────────────────────────────────────────────
 
 
-async def send_counted(app, cookie: str | None, size: int, declared: bool) -> tuple[int, str, int]:
+async def send_counted(
+    app, cookie: str | None, size: int, declared: bool, path: str = "/api/manuals"
+) -> tuple[int, str, int]:
     """Posts `size` bytes of upload straight to the app, in 1 MiB pieces: its status, body and the bytes it read."""
     read = 0
     chunk = b"x" * (1024 * 1024)
@@ -399,7 +401,7 @@ async def send_counted(app, cookie: str | None, size: int, declared: bool) -> tu
         headers.append((b"cookie", cookie.encode()))
     if declared:
         headers.append((b"content-length", str(size).encode()))
-    scope = {"type": "http", "method": "POST", "path": "/api/manuals", "raw_path": b"/api/manuals",
+    scope = {"type": "http", "method": "POST", "path": path, "raw_path": path.encode(),
              "query_string": b"", "headers": headers, "scheme": "http", "server": ("testserver", 80),
              "client": ("127.0.0.1", 1), "http_version": "1.1", "root_path": ""}  # fmt: skip
     answer: dict = {}
@@ -444,4 +446,10 @@ def test_a_body_that_grows_past_the_limit_stops_being_read():
 def test_an_upload_that_is_no_json_object_with_name_and_data_url_is_refused():
     client = client_as(app_for(FakeGateway()), "admin")
     answer = client.post("/api/manuals", content=b'{"name": "a.pdf"}', headers={"content-type": "application/json"})
+    assert answer.status_code == 422 and "file name and a data URL" in answer.json()["error"]["message"]
+
+
+def test_an_upload_that_is_no_json_at_all_is_refused_too():
+    client = client_as(app_for(FakeGateway()), "admin")
+    answer = client.post("/api/manuals", content=b"not json", headers={"content-type": "application/json"})
     assert answer.status_code == 422 and "file name and a data URL" in answer.json()["error"]["message"]

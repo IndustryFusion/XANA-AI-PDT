@@ -19,10 +19,12 @@ and serve packages to it."""
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, Query, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
+from app.api.manuals import capped_body
 from app.api.operator import KMS, KMS_READ
-from app.kms import HISTORY_LIMIT, HISTORY_MAX
+from app.errors import invalid
+from app.kms import HISTORY_LIMIT, HISTORY_MAX, MAX_UPLOAD_BODY_BYTES, upload_too_large
 
 router = APIRouter(prefix="/api/kms", tags=["kms"])
 # Not under /api: neither the frontend's proxy nor the Ingress forward it. Only the deployer's Job calls it.
@@ -48,9 +50,19 @@ async def state(request: Request) -> dict:
 
 
 @router.post("/packages", dependencies=[KMS])
-async def upload(body: Upload, request: Request) -> dict:
-    """Keeps a `.kms.zip`; answers its name, version and digest."""
-    return await request.app.state.kms.upload(body.name, body.data_url)
+async def upload(request: Request) -> dict:
+    """Keeps a `.kms.zip`; answers its name, version and digest.
+
+    The body is no parameter, so that the route's class has checked the caller before anything of it is read; it is
+    then read with a cap.
+    """
+    body = await capped_body(request, MAX_UPLOAD_BODY_BYTES, upload_too_large)
+    try:
+        upload = Upload.model_validate_json(body)
+    except ValidationError as error:
+        errors = error.errors(include_url=False, include_input=False)  # the input may be bytes, and is the caller's
+        raise invalid("The upload needs a package name and a data URL.", {"errors": errors}) from None
+    return await request.app.state.kms.upload(upload.name, upload.data_url)
 
 
 @router.delete("/packages/{digest}", dependencies=[KMS])
