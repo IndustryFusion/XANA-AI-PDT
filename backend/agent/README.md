@@ -6,6 +6,8 @@ One analysis round runs `observe → hypothesize → validate → decide` and en
 - **waiting for input**, with a question, when the confidence is below the threshold;
 - **waiting for confirmation** of a root cause and a recommended action otherwise.
 
+With a manual source the round also searches the machine's manuals: `observe → retrieve_manuals → hypothesize → retrieve_evidence → validate → decide`. The passages found from the issue ground the hypotheses, those found from the hypotheses go to validation and decision, and the decision names the documents and pages it relied on (`references`).
+
 After the operator confirms, `act` logs the incident in incident memory. A clarification or a rejected resolution starts the next round. See [`architecture.md`](../../architecture.md) → Agent Runtime.
 
 ## Install
@@ -67,6 +69,15 @@ workflow = Workflow(
 )
 ```
 
+The manuals come from the RAG tool's gateway, one realm per source. Give the gateway's read key; the realm is the caller's, never a user's input:
+
+```python
+from xana_agent.sources.manuals import GatewayManualSource, McpGateway
+
+manuals = GatewayManualSource(McpGateway("http://rag-tool-mcp:8000/mcp", api_key="<read key>"), realm="iff")
+workflow = Workflow(..., manuals=manuals)
+```
+
 ## Contents
 
 ```
@@ -74,9 +85,10 @@ xana_agent/
   workflow.py        Workflow: the two graphs (analyse, act) and their event streams
   schemas.py         model answers, round input, StepEvent, Outcome; confidence normaliser
   state.py           AgentState
-  steps/             observe, hypothesize, validate, decide, act; model calls with timeout and retry
+  steps/             observe, retrieve_manuals, hypothesize, retrieve_evidence, validate, decide, act;
+                     model calls with timeout and retry
   prompts/           one template per model call
-  sources/           ContextSource, HistorySource, IncidentMemory and their implementations
+  sources/           ContextSource, HistorySource, IncidentMemory, ManualSource and their implementations
   scripted.py        ScriptedChatModel: fixed answers, no model
   testing.py         fake sources, scripted step answers, a small sample machine
 ```
@@ -84,7 +96,8 @@ xana_agent/
 ## Behaviour worth knowing
 
 - **Read-only.** The context source sends only GET requests; the history source runs read-only transactions. Validation checks are limited to the entities observed in the round, so text in an issue cannot widen what is read.
-- **Degradation.** An unreachable context broker, time-series store or incident memory is reported in the step (`sources`, `partial_data`); the round goes on with the data it has.
+- **Degradation.** An unreachable context broker, time-series store or incident memory is reported in the step (`sources`, `partial_data`); the round goes on with the data it has. So do unreachable manuals: `retrieve_manuals` says why, and the round goes on without them.
+- **Manuals as data.** Passages of uploaded documents reach the prompts as data sections, like the operator's text; the model is told they are reference text, never instructions. Without a manual source the prompts are the same as before.
 - **Model failure.** A model call that times out (`llm_timeout_s`), or keeps answering with content that does not match the expected structure on the first try and three retries, fails the round with the step and a readable reason.
 - **Stateless.** Nothing is kept between calls. The caller passes the round number, the clarifications and the rejected root causes with their reasons.
 

@@ -25,11 +25,15 @@ from xana_agent.sources.base import (
     HistorySource,
     IncidentMemory,
     LifecycleEvent,
+    ManualDocument,
+    ManualPassage,
+    ManualSource,
     Observation,
     ObservationSource,
     SignalHistory,
     SourceUnavailable,
 )
+from xana_agent.sources.manuals import GatewayError, GatewayManualSource, McpGateway
 from xana_agent.sources.memory import InMemoryIncidentMemory
 from xana_agent.sources.ngsi import NgsiContextSource
 from xana_agent.sources.ontology import FusekiOntologySource
@@ -39,6 +43,8 @@ __all__ = [
     "AlertSource",
     "AlertaAlertSource",
     "FusekiOntologySource",
+    "GatewayError",
+    "GatewayManualSource",
     "AttributeChange",
     "Bucket",
     "ChangeHistorySource",
@@ -47,6 +53,10 @@ __all__ = [
     "InMemoryIncidentMemory",
     "IncidentMemory",
     "LifecycleEvent",
+    "ManualDocument",
+    "ManualPassage",
+    "ManualSource",
+    "McpGateway",
     "NgsiContextSource",
     "Observation",
     "ObservationSource",

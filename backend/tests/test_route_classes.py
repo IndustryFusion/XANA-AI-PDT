@@ -148,6 +148,13 @@ TABLE: dict[tuple[str, str], str] = {
     ("POST", "/api/kms/packages"): "kms",
     ("DELETE", "/api/kms/packages/{digest}"): "kms",
     ("POST", "/api/kms/actions"): "kms",
+    # The machine manuals: reads for the factory roles, changes for Factory-Admin, both for a tenant superuser.
+    ("GET", "/api/manuals"): "manuals_read",
+    ("GET", "/api/manuals/jobs/{job_id}"): "manuals_read",
+    ("POST", "/api/manuals/search"): "manuals_read",
+    ("POST", "/api/manuals"): "manuals",
+    ("PUT", "/api/manuals/{name}/description"): "manuals",
+    ("DELETE", "/api/manuals/{name}"): "manuals",
     # The Users area, reads included: only for a tenant superuser (gh-196-tenant-user-management, decision 6).
     ("GET", "/api/users"): "superuser",
     ("GET", "/api/users/actions"): "superuser",
@@ -161,7 +168,7 @@ TABLE: dict[tuple[str, str], str] = {
 # Outside the table, with their own checks.
 OWN_CHECKS = {"/healthz", "/events/ngsi", "/events/alert", "/internal/kms/packages/{digest}/prepared"}
 OWN_CHECKS |= {"/internal/kms/packages/{digest}"}
-SAFE_CLASSES = {"open", "session", "read"}
+SAFE_CLASSES = {"open", "session", "read", "manuals_read"}
 # The one GET whose class is not open, session or read: reading the KMS area records an ended Job's outcome.
 GET_EXCEPTIONS = {("GET", "/api/kms"): "kms_read", ("GET", "/api/kms/actions/{job}"): "kms_read"}
 # The Users area's reads change nothing, but show the realm's users to a tenant superuser only.
@@ -300,6 +307,8 @@ LACKING = {
     "kms": "reader",
     "kms_read": "nobody",
     "superuser": "admin",
+    "manuals": "reader",
+    "manuals_read": "nobody",
 }
 NAMED = {
     "read": "Factory-Admin or Factory-Reader on client scorpio",
@@ -308,6 +317,8 @@ NAMED = {
     "kms": "kms-admin or Factory-Admin",
     "kms_read": "kms-admin",
     "superuser": "the realm role Tenant-Admin",
+    "manuals": "Factory-Admin on client scorpio, or the realm role Tenant-Admin",
+    "manuals_read": "Factory-Admin or Factory-Reader on client scorpio, or the realm role Tenant-Admin",
 }
 
 

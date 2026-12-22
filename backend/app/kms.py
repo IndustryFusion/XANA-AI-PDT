@@ -137,7 +137,9 @@ def identify(data: bytes) -> dict[str, Any]:
     }
 
 
-def decode_data_url(data_url: str) -> bytes:
+def decode_data_url(data_url: str, limit: bool = True) -> bytes:
+    """The bytes of a base64 data URL; above MAX_PACKAGE_BYTES refused as a package, unless `limit` is false and the
+    caller checks a limit of its own."""
     _, comma, payload = data_url.partition(",")
     if not comma:
         raise invalid("The upload is not a data URL.")
@@ -145,7 +147,7 @@ def decode_data_url(data_url: str) -> bytes:
         data = base64.b64decode(payload, validate=True)
     except (binascii.Error, ValueError):
         raise invalid("The upload is not valid base64.") from None
-    if len(data) > MAX_PACKAGE_BYTES:
+    if limit and len(data) > MAX_PACKAGE_BYTES:
         raise invalid(f"The package is larger than {MAX_PACKAGE_BYTES // (1024 * 1024)} MB.")
     return data
 

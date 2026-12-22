@@ -140,6 +140,35 @@ class AlertSource(Protocol):
         ...
 
 
+class ManualDocument(BaseModel):
+    """A document of the manuals that is ready to be searched."""
+
+    name: str
+    description: str = ""
+
+
+class ManualPassage(BaseModel):
+    """A passage of a manual that a search found."""
+
+    document: str
+    location: str = ""  # page and section, as far as known
+    text: str
+    score: float | None = None
+
+
+@runtime_checkable
+class ManualSource(Protocol):
+    """The machine manuals of one realm: technical documents the operators uploaded. Only reads."""
+
+    async def documents(self) -> list[ManualDocument]:
+        """The documents that are ready to be searched."""
+        ...
+
+    async def search(self, query: str, limit: int, documents: list[str] | None = None) -> list[ManualPassage]:
+        """The passages most relevant to `query`, best first; only of `documents` when given."""
+        ...
+
+
 @runtime_checkable
 class IncidentMemory(Protocol):
     """Confirmed incidents."""

@@ -192,6 +192,7 @@ async def test_every_check_has_a_label_a_hint_and_where_it_looks():
         "ifric_url": "http://ifric:4007",
         "callback_base_url": "http://backend:8000",
         "event_webhook_secret": "x",
+        "rag_gateway_url": "http://rag-tool-mcp:8000/mcp",
         "health_timeout_s": 0.2,
     }
     report = await service(**settings).report()

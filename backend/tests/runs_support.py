@@ -119,6 +119,7 @@ def make_app(
     transport: httpx.MockTransport | None = None,
     gateway_transport: httpx.AsyncBaseTransport | None = None,
     alerts: Any = None,
+    manuals_transport: httpx.AsyncBaseTransport | None = None,
     **settings: Any,
 ) -> FastAPI:
     script = script or Script()
@@ -131,7 +132,10 @@ def make_app(
         alerts=alerts,
     )
     app = create_app(
-        make_settings(postgres_memory_url=url, **settings), agent=agent, gateway_transport=gateway_transport
+        make_settings(postgres_memory_url=url, **settings),
+        agent=agent,
+        gateway_transport=gateway_transport,
+        manuals_transport=manuals_transport,
     )
     app.state.script = script
     app.state.context = agent.context

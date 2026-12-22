@@ -40,6 +40,7 @@ from app.api import (
     ifric,
     incidents,
     kms,
+    manuals,
     ngsi,
     runs,
     shacl,
@@ -60,6 +61,7 @@ from app.events.worker import EventWorker
 from app.health import HealthService
 from app.ifric import RegistryClient
 from app.kms import KmsService, PostgresKmsStore
+from app.manuals import ManualsService
 from app.memory.migrate import Migrator
 from app.memory.store import Database, IncidentStore, RunStore
 from app.ngsi.broker import ContextBroker
@@ -166,6 +168,7 @@ def create_app(
     session: KeycloakSession | None = None,
     gateway_transport: httpx.AsyncBaseTransport | None = None,
     user_admin_transport: httpx.AsyncBaseTransport | None = None,
+    manuals_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     settings = settings or load_settings()
     redactor = settings.redactor()
@@ -205,6 +208,7 @@ def create_app(
         identity_problem=lambda: service_identity.problem,
         identity_configured=service_identity.configured,
     )
+    manuals_service = ManualsService(settings, transport=manuals_transport)
     health = health or HealthService(
         settings,
         migrator,
@@ -213,6 +217,7 @@ def create_app(
         registry=registry,
         machine_watch=machine_watch,
         rights=session.data_rights,
+        manuals=manuals_service,
     )
     agent = agent or AgentDeps.from_settings(settings, token=session.token, triggered_token=triggered_token)
     incident_store = IncidentStore(db)
@@ -229,6 +234,7 @@ def create_app(
             history_window=timedelta(hours=24),
             callbacks=callbacks,
             alerts=agent.alerts,
+            manuals=manuals_service.source,
         )
 
     escalator = Escalator(
@@ -371,6 +377,7 @@ def create_app(
     app.state.service_identity = service_identity
     app.state.streaming = StreamingService(settings)
     app.state.kms = KmsService(settings, PostgresKmsStore(db), session)
+    app.state.manuals = manuals_service
     errors.install(app)
     install_access_log_filter()
     app.add_middleware(ConnectionInScope)
@@ -401,6 +408,7 @@ def create_app(
         streaming.router,
         kms.router,
         users.router,
+        manuals.router,
     ):
         app.include_router(router)
     app.include_router(kms.internal)

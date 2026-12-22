@@ -108,7 +108,7 @@ async def test_nothing_reachable_real_probes():
     assert {
         c["status"]
         for c in report["checks"]
-        if c["id"] not in ("gateway", "dataspace_connector", "ifric", "machine_events")
+        if c["id"] not in ("gateway", "dataspace_connector", "ifric", "machine_events", "manuals")
     } == {"error"}
 
 
@@ -195,6 +195,7 @@ def test_app_starts_without_dependencies():
         "dataspace_connector",
         "machine_events",
         "ifric",
+        "manuals",
     }
 
 

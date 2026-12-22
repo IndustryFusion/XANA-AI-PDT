@@ -31,7 +31,9 @@ from typing import Any, Literal
 from xana_agent.conversation import AgentAction
 from xana_agent.schemas import (
     Decision,
+    DocumentSelection,
     HypothesisList,
+    ManualQueries,
     Question,
     ValidatedHypothesisList,
     ValidationPlan,
@@ -41,6 +43,8 @@ from xana_agent.sources.base import (
     AttributeChange,
     Bucket,
     LifecycleEvent,
+    ManualDocument,
+    ManualPassage,
     Observation,
     SignalHistory,
     SourceUnavailable,
@@ -98,6 +102,8 @@ class StepScript:
             Question: self.question,
             Decision: self.decision,
             AgentAction: self.conversation_action,
+            ManualQueries: self.manual_queries,
+            DocumentSelection: self.documents,
         }
 
     def model(self) -> ScriptedChatModel:
@@ -163,11 +169,24 @@ class StepScript:
         self.calls.append("Decision")
         hypotheses = section(prompt, "hypotheses") or [{"id": "h1-1", "title": CANDIDATES[0][0]}]
         lead = hypotheses[0]
+        manuals = section(prompt, "manuals") or []
         return {
             "hypothesis_id": lead["id"],
             "recommended_action": ACTIONS.get(lead["title"], CANDIDATES[0][1]),
             "reasoning": f"{lead['title']} has the highest validated confidence.",
+            "passages": [m["id"] for m in manuals[:1]],
         }
+
+    def manual_queries(self, prompt: Any) -> dict[str, Any]:
+        """The issue, and each hypothesis title when there are hypotheses."""
+        self.calls.append("ManualQueries")
+        hypotheses = section(prompt, "hypotheses") or []
+        return {"queries": [h["title"] for h in hypotheses] or [section(prompt, "issue") or "issue"]}
+
+    def documents(self, prompt: Any) -> dict[str, Any]:
+        """Every listed document."""
+        self.calls.append("DocumentSelection")
+        return {"documents": [d["name"] for d in section(prompt, "documents") or []]}
 
 
 def scripted_model(mode: Mode = "confident") -> ScriptedChatModel:
@@ -306,6 +325,51 @@ class FailingMemory:
     async def store(self, record):
         self.calls.append("store")
         raise SourceUnavailable("Incident memory not reachable.")
+
+
+class FakeManualSource:
+    """Manuals in memory. A passage matches a query when they share a word of four or more letters.
+
+    `fail` makes every call raise; `searches` records (query, limit, documents).
+    """
+
+    def __init__(self, documents: dict[str, list[str]] | None = None, fail: bool = False, descriptions=None) -> None:
+        self._documents = documents or {}
+        self._descriptions = descriptions or {}
+        self.fail = fail
+        self.searches: list[tuple[str, int, list[str] | None]] = []
+
+    async def documents(self) -> list[ManualDocument]:
+        if self.fail:
+            raise SourceUnavailable("The document service (RAG) is not reachable (ConnectError).")
+        return [ManualDocument(name=n, description=self._descriptions.get(n, "")) for n in self._documents]
+
+    async def search(self, query: str, limit: int, documents: list[str] | None = None) -> list[ManualPassage]:
+        self.searches.append((query, limit, documents))
+        if self.fail:
+            raise SourceUnavailable("The document service (RAG) is not reachable (ConnectError).")
+        words = {w for w in re.findall(r"[a-z]{4,}", query.casefold())}
+        hits = []
+        for name, pages in self._documents.items():
+            if documents is not None and name not in documents:
+                continue
+            for page, text in enumerate(pages, start=1):
+                overlap = len(words & set(re.findall(r"[a-z]{4,}", text.casefold())))
+                if overlap:
+                    hits.append(ManualPassage(document=name, location=f"p. {page}", text=text, score=overlap / 10))
+        return sorted(hits, key=lambda p: p.score or 0, reverse=True)[:limit]
+
+
+def sample_manuals() -> dict[str, list[str]]:
+    """A press manual whose pages match the sample issue and the scripted hypotheses."""
+    return {
+        "press-manual.pdf": [
+            "Oil temperature above 60 °C during long cycles points to a clogged oil cooler or a worn pump.",
+            "Wear of moving components: inspect the guide bushings every 2000 operating hours.",
+            "Sensor calibration: compare the temperature sensor against a reference every year.",
+        ],
+        "spare-parts.pdf": ["Oil cooler, part 4711; pump seal kit, part 0815."],
+    }
 
 
 # ── A small machine ──────────────────────────────────────────────────────────

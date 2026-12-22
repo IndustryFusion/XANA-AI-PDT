@@ -106,6 +106,13 @@ class Settings(BaseSettings):
     data_sharing_policy: Literal["minimal", "adjacent", "timeseries"] = "minimal"
     ifric_url: str | None = None
     inbox_poll_interval_s: float = Field(15, gt=0)
+    # The machine manuals: the RAG tool's gateway (its MCP endpoint, for example http://rag-tool-mcp:8000/mcp), its
+    # full key (uploads, descriptions, deletions) and its read key (listing and searching, the agent's included;
+    # the full key if not set). Without the address there are no manuals. The realm is KEYCLOAK_REALM.
+    rag_gateway_url: str | None = None
+    rag_gateway_api_key: SecretStr | None = None
+    rag_gateway_read_key: SecretStr | None = None
+    rag_gateway_timeout_s: float = Field(30, gt=0)
 
     ngsi_url: str = "http://localhost:9090"
     ngsi_tenant: str | None = None
@@ -193,6 +200,7 @@ class Settings(BaseSettings):
         "gateway_keycloak_url",
         "ifric_url",
         "callback_base_url",
+        "rag_gateway_url",
     )
     @classmethod
     def _http_address(cls, value: str | None) -> str | None:
@@ -230,7 +238,14 @@ class Settings(BaseSettings):
             raise ValueError("must be a table name (letters, digits, underscores, optional schema)")
         return value
 
-    @field_validator("anthropic_api_key", "openai_api_key", "alerta_api_key", "event_webhook_secret")
+    @field_validator(
+        "anthropic_api_key",
+        "openai_api_key",
+        "alerta_api_key",
+        "event_webhook_secret",
+        "rag_gateway_api_key",
+        "rag_gateway_read_key",
+    )
     @classmethod
     def _key_without_spaces(cls, value: SecretStr | None) -> SecretStr | None:
         if value is not None and any(c.isspace() for c in value.get_secret_value()):
@@ -345,6 +360,8 @@ class Settings(BaseSettings):
                 self.gateway_client_secret and self.gateway_client_secret.get_secret_value(),
                 self.settings_encryption_key and self.settings_encryption_key.get_secret_value(),
                 self.event_webhook_secret and self.event_webhook_secret.get_secret_value(),
+                self.rag_gateway_api_key and self.rag_gateway_api_key.get_secret_value(),
+                self.rag_gateway_read_key and self.rag_gateway_read_key.get_secret_value(),
                 self.keycloak_service_client_secret and self.keycloak_service_client_secret.get_secret_value(),
                 self.keycloak_user_admin_client_secret and self.keycloak_user_admin_client_secret.get_secret_value(),
                 self.keycloak_operator_client_secret and self.keycloak_operator_client_secret.get_secret_value(),

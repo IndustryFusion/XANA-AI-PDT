@@ -97,6 +97,23 @@ class Decision(BaseModel):
     hypothesis_id: str = Field(description="ID of the hypothesis chosen as the root cause")
     recommended_action: str
     reasoning: str
+    passages: list[str] = Field(
+        default_factory=list,
+        description="IDs of the manual excerpts the action or reasoning relies on, for example e1 or m2; "
+        "empty only when no excerpt was given or none applies",
+    )
+
+
+class ManualQueries(BaseModel):
+    """Search queries for the machine's manuals."""
+
+    queries: list[str] = Field(min_length=1, description="Short search queries, each about one thing")
+
+
+class DocumentSelection(BaseModel):
+    """The manuals worth searching for this machine and issue."""
+
+    documents: list[str] = Field(description="Names of the documents to search, exactly as listed")
 
 
 # ── Round input and results ──────────────────────────────────────────────────

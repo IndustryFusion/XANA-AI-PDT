@@ -46,6 +46,7 @@ from app.events.subscription import (
     MachineWatch,
 )
 from app.ifric import RegistryClient
+from app.manuals import ManualsService
 from app.memory.migrate import Migrator
 from app.ngsi.live import MQTT_USER, NOT_AUTHORISED
 from app.redact import mask_url
@@ -79,6 +80,7 @@ LABELS = {
     "dataspace_connector": "Dataspace connector",
     "ifric": "IFRIC registry",
     "machine_events": "Machine events",
+    "manuals": "Documents (RAG)",
 }
 HINTS = {
     "memory": "Check POSTGRES_MEMORY_URL, and that the database is running. Runs can't be stored without it.",
@@ -92,6 +94,10 @@ HINTS = {
     "gateway": "Check GATEWAY_URL, and that the dataspace's gateway is running.",
     "dataspace_connector": "Connect on the Dataspace screen, and check this participant's adapter.",
     "ifric": "Check IFRIC_URL, with its port, and that it shares a realm with the dataspace.",
+    "manuals": (
+        "Check RAG_GATEWAY_URL (the RAG tool's MCP endpoint) and RAG_GATEWAY_API_KEY or RAG_GATEWAY_READ_KEY. "
+        "The agent searches the documents (RAG), and the System screen's Documents (RAG) pane uses it."
+    ),
     "machine_events": (
         "Check CALLBACK_BASE_URL, that the context broker can reach it, and that the service client "
         "(KEYCLOAK_SERVICE_CLIENT_ID) has Factory-Reader and Subscriber, or Factory-Admin, on the broker's client."
@@ -157,7 +163,10 @@ class HealthService:
         machine_watch: MachineWatch | None = None,
         mqtt_client: Callable[..., aiomqtt.Client] = aiomqtt.Client,
         rights: Callable[[], dict | None] | None = None,
+        manuals: ManualsService | None = None,
     ) -> None:
+        self._manuals = manuals
+        self._rag_models: list[dict[str, object]] = []
         self._rights = rights or (lambda: None)
         self._mqtt_client = mqtt_client
         self._machine_watch = machine_watch
@@ -184,6 +193,7 @@ class HealthService:
                 "dataspace_connector": self._connector_check,
                 "ifric": self._ifric_check,
                 "machine_events": self._machine_events_check,
+                "manuals": self._manuals_check,
             }
         )
         self._clock = clock
@@ -231,7 +241,9 @@ class HealthService:
         s = self._s
         available = any(c.id == "llm" and _usable(c) for c in checks)
         name = "scripted" if s.llm_provider == "scripted" else s.llm_model
-        return [{"name": name, "role": "agent", "provider": s.llm_label, "available": available}]
+        agent = {"name": name, "role": "agent", "provider": s.llm_label, "available": available}
+        # The RAG tool's models, configured apart from the agent's: read by the documents check.
+        return [agent, *self._rag_models]
 
     async def _run(self, cid: str, probe: Probe) -> Check:
         start = time.perf_counter()
@@ -265,6 +277,7 @@ class HealthService:
             "dataspace_connector": f"{s.gateway_url.rstrip('/')}/capabilities/requests" if s.gateway_url else None,
             "ifric": s.ifric_url,
             "machine_events": f"{s.callback_base_url.rstrip('/')}/events/ngsi" if s.callback_base_url else None,
+            "manuals": s.rag_gateway_url,
         }
         address = addresses.get(cid)
         return mask_url(address) if address else None
@@ -494,6 +507,14 @@ class HealthService:
             return "not_configured", NO_DATASPACE
         await self._gateway.healthy()
         return "ok", f"Reachable at {mask_url(self._s.gateway_url)}"
+
+    async def _manuals_check(self) -> tuple[Status, str]:
+        if self._manuals is None:
+            self._rag_models = []
+            return "not_configured", "No document service (RAG) is configured (RAG_GATEWAY_URL)."
+        result = await self._manuals.health()
+        self._rag_models = list(self._manuals.last_models)
+        return result
 
     async def _connector_check(self) -> tuple[Status, str]:
         if missing := await self._dataspace_missing():

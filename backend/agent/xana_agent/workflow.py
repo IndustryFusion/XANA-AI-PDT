@@ -16,6 +16,7 @@
 """The diagnostic workflow: two graphs and the functions that run them.
 
     analyse: observe → hypothesize → validate → decide
+             with manuals: observe → retrieve_manuals → hypothesize → retrieve_evidence → validate → decide
     act:     act
 
 There is no edge from decide into act. The operator's confirmation happens
@@ -34,13 +35,14 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
 
 from xana_agent.schemas import Outcome, RoundInput, StepEvent
-from xana_agent.sources.base import AlertSource, ContextSource, HistorySource, IncidentMemory
+from xana_agent.sources.base import AlertSource, ContextSource, HistorySource, IncidentMemory, ManualSource
 from xana_agent.state import AgentState
 from xana_agent.steps import Deps, StepFailed
 from xana_agent.steps.act import act
 from xana_agent.steps.decide import decide
 from xana_agent.steps.hypothesize import hypothesize
 from xana_agent.steps.observe import observe
+from xana_agent.steps.retrieve import retrieve_evidence, retrieve_manuals
 from xana_agent.steps.validate import validate
 
 log = logging.getLogger(__name__)
@@ -91,13 +93,24 @@ class Workflow:
         history_window: timedelta = timedelta(hours=24),
         callbacks: Sequence[Any] = (),
         alerts: AlertSource | None = None,
+        manuals: ManualSource | None = None,
     ) -> None:
         if not 0 <= threshold <= 1:
             raise ValueError("threshold must be between 0 and 1")
         self.threshold = threshold
         self._callbacks = list(callbacks)
-        deps = Deps(llm, context, history, memory, llm_timeout_s, history_window, alerts)
-        nodes = {"observe": observe, "hypothesize": hypothesize, "validate": validate, "decide": decide}
+        deps = Deps(llm, context, history, memory, llm_timeout_s, history_window, alerts, manuals)
+        if manuals is None:
+            nodes = {"observe": observe, "hypothesize": hypothesize, "validate": validate, "decide": decide}
+        else:
+            nodes = {
+                "observe": observe,
+                "retrieve_manuals": retrieve_manuals,
+                "hypothesize": hypothesize,
+                "retrieve_evidence": retrieve_evidence,
+                "validate": validate,
+                "decide": decide,
+            }
         self._analysis = _graph(nodes, deps)
         self._act = _graph({"act": act}, deps)
 

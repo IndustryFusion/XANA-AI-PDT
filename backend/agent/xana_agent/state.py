@@ -33,6 +33,11 @@ class AgentState(TypedDict, total=False):
     observation: dict[str, Any]
     alerts: list[dict[str, Any]]  # active alerts, highest weight first; also machine data for later use
     history_missing: str | None  # why history could not be read, if it could not
+    # retrieve_manuals, retrieve_evidence (only with a manual source)
+    manuals: list[dict[str, Any]]  # passages found from the issue, best first, with IDs m1, m2, …
+    manuals_ready: bool  # whether there are documents to search
+    manual_filter: list[str] | None  # the documents chosen for this round; None: all
+    evidence: list[dict[str, Any]]  # passages found from the hypotheses, with IDs e1, e2, …
     # hypothesize, validate, decide
     hypotheses: list[dict[str, Any]]
     validated: list[dict[str, Any]]

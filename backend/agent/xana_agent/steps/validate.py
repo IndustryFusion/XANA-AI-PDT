@@ -23,11 +23,13 @@ from typing import Any
 from xana_agent.schemas import PlannedLookup, PlannedQuery, ValidatedHypothesisList, ValidationPlan
 from xana_agent.state import AgentState
 from xana_agent.steps import Deps, ask, facts, source_error, step
+from xana_agent.steps.retrieve import for_prompt
 
 MAX_QUERIES = 6
 MAX_LOOKUPS = 3
 MAX_WINDOW_H = 168
 MAX_BUCKETS = 96
+MANUAL_PASSAGES = 8
 
 
 def trim(plan: ValidationPlan, observed: set[str]) -> tuple[list[PlannedQuery], list[PlannedLookup]]:
@@ -128,6 +130,7 @@ async def validate(state: AgentState, deps: Deps) -> dict[str, Any]:
         hypotheses=hypotheses,
         results=results,
         missing=missing,
+        manuals=for_prompt(state.get("evidence", []), MANUAL_PASSAGES),
     )
     verdicts = {v.id: v for v in answer.hypotheses}
     suffix = f" Not available: {'; '.join(missing)}" if missing else ""

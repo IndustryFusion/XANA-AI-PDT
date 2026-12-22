@@ -22,8 +22,10 @@ from typing import Any
 from xana_agent.schemas import HypothesisList
 from xana_agent.state import AgentState
 from xana_agent.steps import Deps, ask, step
+from xana_agent.steps.retrieve import for_prompt
 
 MAX_HYPOTHESES = 3
+MANUAL_PASSAGES = 6
 
 
 async def hypothesize(state: AgentState, deps: Deps) -> dict[str, Any]:
@@ -58,6 +60,7 @@ async def hypothesize(state: AgentState, deps: Deps) -> dict[str, Any]:
         },
         clarifications=run.clarifications,
         rejected=rejected,
+        manuals=for_prompt(state.get("manuals", []), MANUAL_PASSAGES),
     )
     ranked = sorted(answer.hypotheses, key=lambda h: h.confidence, reverse=True)[:MAX_HYPOTHESES]
     hypotheses = [

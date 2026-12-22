@@ -17,14 +17,40 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from xana_agent.schemas import Decision, Outcome, Question
 from xana_agent.state import AgentState
 from xana_agent.steps import Deps, ask, normalised, source_error, step
+from xana_agent.steps.retrieve import for_prompt
 
 PAST_INCIDENTS = 3
 MEMORY = "Incident memory"
+MANUAL_PASSAGES = 5
+# Without citations: a passage counts as a source when it shares this many words of five letters or more with the
+# recommended action and the reasoning; the best two are named.
+SHARED_WORDS = 3
+MATCHED = 2
+
+
+def _words(text: str) -> set[str]:
+    return set(re.findall(r"[a-zäöüß]{5,}", text.casefold()))
+
+
+def references(cited: list[str], passages: list[dict[str, Any]], answer: str = "") -> list[dict[str, str]]:
+    """The documents and places of the passages a decision relied on, once each: those it cited, in citing order
+    (unknown IDs are left out); if it cited none, those whose words its answer shares most."""
+    by_id = {p["id"]: p for p in passages}
+    chosen = [by_id[i.strip()] for i in cited if i.strip() in by_id]
+    if not chosen and answer:
+        words = _words(answer)
+        shared = [(len(words & _words(p["text"])), n, p) for n, p in enumerate(passages)]
+        chosen = [p for count, _, p in sorted(shared, key=lambda s: (-s[0], s[1])) if count >= SHARED_WORDS][:MATCHED]
+    found: dict[tuple[str, str], dict[str, str]] = {}
+    for p in chosen:
+        found.setdefault((p["document"], p["location"]), {"document": p["document"], "location": p["location"]})
+    return list(found.values())
 
 
 async def decide(state: AgentState, deps: Deps) -> dict[str, Any]:
@@ -74,6 +100,8 @@ async def decide(state: AgentState, deps: Deps) -> dict[str, Any]:
         output["question"] = answer.question
         outcome = Outcome("awaiting_input", confidence=confidence, threshold=threshold, question=answer.question)
     else:
+        # The passages found for the hypotheses; the issue's when there are none.
+        passages = for_prompt(state.get("evidence") or state.get("manuals") or [], MANUAL_PASSAGES)
         answer = await ask(
             deps,
             "decide",
@@ -83,6 +111,7 @@ async def decide(state: AgentState, deps: Deps) -> dict[str, Any]:
             issue=run.issue,
             hypotheses=eligible,
             past_incidents=past_incidents,
+            manuals=passages,
         )
         # The model's choice counts only among the hypotheses that share the highest confidence.
         top = [h for h in eligible if h["confidence"] == confidence]
@@ -94,6 +123,10 @@ async def decide(state: AgentState, deps: Deps) -> dict[str, Any]:
             "hypothesis_id": chosen["id"],
             "machine_type": state.get("machine_type"),
         }
+        if deps.manuals is not None:
+            output["references"] = references(
+                answer.passages, passages, f"{answer.recommended_action} {answer.reasoning}"
+            )
         outcome = Outcome(
             "awaiting_confirmation",
             confidence=confidence,

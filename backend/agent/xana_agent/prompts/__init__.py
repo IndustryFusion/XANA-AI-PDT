@@ -40,7 +40,13 @@ def data(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, indent=1, default=str).replace("<", "\\u003c")
 
 
-def messages(name: str, **sections: Any) -> list[BaseMessage]:
-    """The system prompt and the step's prompt with each value rendered as a data section."""
+def messages(name: str, manuals: list[dict[str, Any]] | None = None, **sections: Any) -> list[BaseMessage]:
+    """The system prompt and the step's prompt with each value rendered as a data section.
+
+    Excerpts of the manuals, if there are any, follow the step's prompt in a section of their own;
+    without them the prompt is the same as without a knowledge base.
+    """
     body = template(name).format(**{key: data(value) for key, value in sections.items()})
+    if manuals:
+        body += "\n\n" + template("manuals").format(manuals=data(manuals))
     return [SystemMessage(template("system")), HumanMessage(body)]

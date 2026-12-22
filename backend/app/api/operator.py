@@ -75,8 +75,11 @@ ADMIN_CLASS = "admin"
 KMS_CLASS = "kms"
 KMS_READ_CLASS = "kms_read"
 SUPERUSER_CLASS = "superuser"
+MANUALS_CLASS = "manuals"
+MANUALS_READ_CLASS = "manuals_read"
 CLASSES = (
     OPEN_CLASS, SESSION_CLASS, READ_CLASS, WRITE_CLASS, ADMIN_CLASS, KMS_CLASS, KMS_READ_CLASS, SUPERUSER_CLASS,
+    MANUALS_CLASS, MANUALS_READ_CLASS,
 )  # fmt: skip
 
 
@@ -186,6 +189,14 @@ def _may(kind: str, operator: OperatorSession, connection: HTTPConnection) -> tu
         # The realm role only: a client role of that name is another role.
         role = connection.app.state.settings.tenant_admin_role
         return role in operator.realm_roles(), f"the realm role {role}"
+    if kind in (MANUALS_CLASS, MANUALS_READ_CLASS):
+        # The manuals: Factory-Admin changes them, Factory-Reader reads them, and a tenant superuser (the realm
+        # role only) does both.
+        role = connection.app.state.settings.tenant_admin_role
+        client = getattr(_sessions(connection), "client_id", "scorpio")
+        roles = [WRITE_ROLE] if kind == MANUALS_CLASS else list(READ_ROLES)
+        named = f"{' or '.join(roles)} on client {client}, or the realm role {role}"
+        return role in operator.realm_roles() or any(r in roles for r in _roles_of(operator)), named
     needed = _needed(kind, connection)
     if needed is None:
         return True, ""
@@ -234,6 +245,8 @@ ADMIN = _class(ADMIN_CLASS)
 KMS = _class(KMS_CLASS)
 KMS_READ = _class(KMS_READ_CLASS)
 SUPERUSER = _class(SUPERUSER_CLASS)
+MANUALS = _class(MANUALS_CLASS)
+MANUALS_READ = _class(MANUALS_READ_CLASS)
 
 
 def _requesting_operator() -> OperatorSession | None:
