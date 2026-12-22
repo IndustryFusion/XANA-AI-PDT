@@ -69,13 +69,17 @@ env:
   IMAGE_PREFIX: ghcr.io/industryfusion/xana-ai-pdt
 
 jobs:
-  # First: a version tag names the version of its commit, or nothing is built or
-  # published. Without a tag: every place has the same version.
+  # First: a version tag names a DigitalTwin release that exists, and the version
+  # of its commit, or nothing is built or published. Without a tag: every place
+  # has the same version.
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: The DigitalTwin release this tag needs, in docs/digitaltwin-release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: bash .github/scripts/digitaltwin-release.sh "$GITHUB_REF_NAME"
       - name: The version, and the tag that names it
         env:
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}

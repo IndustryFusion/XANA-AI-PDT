@@ -533,6 +533,8 @@ CI builds both images with `./build.sh --no-push` on every related Pull Request,
 
 The tag has to name the version of its commit, or CI stops before it builds anything. To make a release, set the version everywhere with `python3 .github/scripts/release_version.py set v1.0.0`, merge that, then tag the merged commit. `release_version.py show` lists the places.
 
+[`docs/digitaltwin-release`](../docs/digitaltwin-release) names the DigitalTwin release this state of XANA needs: the whole file is one release tag such as `v1.0.0`, with no suffix. DigitalTwin's project manual pairs each DigitalTwin release with the newest XANA release whose file names a DigitalTwin release not newer than it, so DigitalTwin is released first. On a version tag, CI checks with `.github/scripts/digitaltwin-release.sh <tag>`, before the version and before anything is built or published, that the file holds one release tag and that [DigitalTwin](https://github.com/IndustryFusion/DigitalTwin) has it: for a release such as `v1.0.0` the DigitalTwin release itself, for a candidate such as `v1.0.0-rc1` that release or one of its candidates `<release>-rc<number>`. Update the file with the version when XANA needs a newer DigitalTwin release.
+
 ## Trying it on a local cluster
 
 `test/` has stand-ins for the platform's services, and the `Deployment` workflow installs this way on every related Pull Request, on the `default` environment with values for the local cluster. With [kind](https://kind.sigs.k8s.io/), from the repository root:

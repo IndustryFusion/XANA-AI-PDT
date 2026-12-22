@@ -15,7 +15,7 @@
 #
 
 # Every source file, Dockerfile and YAML file has a license header, and the
-# license scripts do what they should (.github/scripts/test).
+# scripts in .github/scripts do what they should (.github/scripts/test).
 name: License headers
 
 on:
@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
       - name: Every file has a header
         run: bash .github/scripts/license-headers.sh
-      - name: Tests of the license scripts
+      - name: Tests of the scripts in .github/scripts
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq bats python3-yaml
