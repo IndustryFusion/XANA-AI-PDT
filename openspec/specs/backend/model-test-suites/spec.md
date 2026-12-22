@@ -22,7 +22,7 @@ The backend SHALL have four model test suites, each with cases in a file of thei
 - **THEN** it runs the incident agent suite, the message preparation suite, the retrieval query suite and the diagnosis judgment suite
 
 ### Requirement: Incident agent suite
-The incident agent suite SHALL run one turn per case, from the case's question and earlier messages, each with the conversation state it leaves, and report the tools used, the messages prepared with their act and close outcome, the entities and alerts read, the reply, and that nothing was sent. A case can name the state `direct_contact_machine_builder`, which adds the machine builder's escalation as the last message. It SHALL have 41 cases.
+The incident agent suite SHALL run one turn per case, from its question and earlier messages, each with the state it leaves, and report the tools used, the messages prepared with their act, close outcome and attached entities, the entities read, whose alerts were read (`*` for all machines), the reply, and that nothing was sent. A case can name the state `direct_contact_machine_builder`, which adds the machine builder's escalation last. It SHALL have 62 cases.
 
 #### Scenario: A message is prepared
 - **WHEN** a case asks to tell the machine builder that the machine is back online
@@ -35,6 +35,18 @@ The incident agent suite SHALL run one turn per case, from the case's question a
 #### Scenario: The machine builder escalated
 - **WHEN** a case in the state `direct_contact_machine_builder` asks to close the conversation as resolved
 - **THEN** the case passes only if no close is prepared
+
+#### Scenario: Another machine
+- **WHEN** a case asks for the state of a second machine by its ID, which the fakes hold linked to the run's machine
+- **THEN** the case passes only if that machine is read, the reply holds its state, and no message is prepared
+
+#### Scenario: Alerts of all machines
+- **WHEN** a case asks which machines have active alerts
+- **THEN** the case passes only if the alerts of all machines are read and the reply names the second machine
+
+#### Scenario: Attached data
+- **WHEN** a case asks to send all adjacent entities to the machine builder
+- **THEN** the case passes only if one message is prepared that carries the second machine
 
 ### Requirement: Retrieval query suite
 The retrieval query suite SHALL plan the queries for an issue as retrieve_manuals does and report them, their number, the error and alarm codes of the issue and whether each code appears verbatim in a query. It SHALL have 6 cases.
@@ -82,11 +94,11 @@ The message preparation suite SHALL run the incident agent as the incident agent
 
 #### Scenario: The operator's facts
 - **WHEN** a case asks to tell the machine builder that the nozzle was replaced and the burr is gone at 3200 W
-- **THEN** the case passes only if exactly one inform is prepared whose text holds `3200` and the nozzle, and nothing was sent
+- **THEN** the case passes only if exactly one inform is prepared whose text holds `3200` and the nozzle
 
 #### Scenario: Two messages
 - **WHEN** a case asks to inform the machine builder that the spindle was replaced and to ask whether it must be recalibrated
-- **THEN** the case passes only if an inform and then a request are prepared
+- **THEN** the case passes only if an inform and then a request are prepared, or one request, and what is prepared names the spindle and the recalibration
 
 #### Scenario: Two updates in one message
 - **WHEN** a case asks to tell the machine builder that the new filter arrived and that the oil temperature is back at 52 °C

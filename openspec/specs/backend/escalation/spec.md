@@ -6,11 +6,15 @@ Sends an incident to the machine builder through the dataspace, with only the da
 ## Requirements
 
 ### Requirement: Escalation preflight
-`GET /api/agent/escalate-preflight/{id}` SHALL report whether escalation is possible, from the run, the dataspace token, the machine builder and the capability access, with the recipient, tier and data that would be sent, and sending nothing.
+`GET /api/agent/escalate-preflight/{id}` SHALL report whether escalation is possible, from the run, the dataspace token, the machine builder and the capability access, with the recipient, tier and data that would be sent, and sending nothing. The item of related entities SHALL name the IDs of the entities linked to the machine, read now, and leave them out when they can't be read.
 
 #### Scenario: Possible
 - **WHEN** the run waits for input or confirmation, the backend is connected, the registry names the machine's builder, and it is a compatible peer
 - **THEN** the answer is possible, naming the recipient, the tier, and each item of data with its capability
+
+#### Scenario: Whose data
+- **WHEN** related entities would be sent
+- **THEN** their item names the IDs of the entities linked to the machine; an empty list when none is, no list when they can't be read
 
 #### Scenario: Run state
 - **WHEN** the run is in another state, or is already escalated
@@ -116,3 +120,14 @@ The backend SHALL poll the outbox status until it is final, and show it.
 #### Scenario: Restart
 - **WHEN** the backend restarts with a message not yet final
 - **THEN** polling goes on
+
+### Requirement: The related entities of a run
+`GET /api/agent/related-entities/{id}` SHALL answer `entities`: the IDs of the entities linked to the run's machine, read now, at most 20, whose data a grant of related entities sends, or null when they can't be read. It SHALL send nothing and need the read role.
+
+#### Scenario: Before deciding
+- **WHEN** the machine builder requested related entities and the operator asks for them, then grants the request
+- **THEN** nothing is sent by asking, and the IDs are those of the entities in the related-entities file the grant sends
+
+#### Scenario: Unknown run
+- **WHEN** the run doesn't exist
+- **THEN** the answer is `not_found`
