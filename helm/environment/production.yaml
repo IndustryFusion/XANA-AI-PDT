@@ -14,6 +14,6 @@
 # limitations under the License.
 #
 # The production environment: default.yaml, then these overrides.
-imageTag: v0.1.0                # a pinned release of the images
+imageTag: v1.0.0-rc1           # a pinned release of the images
 imagePullPolicy: IfNotPresent
 ingressTlsSecret: xana-tls      # the TLS Secret for ingressHost, in xana-pdt; copy it there first
