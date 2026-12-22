@@ -57,8 +57,12 @@ MAX_STORED_FILE = 50 * 1024 * 1024
 MISSING_FILE_TRIES = 5
 GRANT_DAYS = 30
 NOT_REOPENABLE = ("escalated", "superseded")
+# The dataspace protocol's close outcomes an operator may choose (protocol.md "Outcomes"; superseded is not the
+# operator's to choose). "not_resolved", what earlier versions offered, is read as failed.
+CLOSE_OUTCOMES = ("resolved", "withdrawn", "rejected", "failed", "timed_out", "escalated")
 OUTCOME_TO_SEND = {"not_resolved": "failed"}
-CLOSE_OUTCOMES = ("resolved", "not_resolved", "rejected", "timed_out", "escalated")
+RECORDED_OUTCOMES = (*CLOSE_OUTCOMES, "superseded")
+MESSAGE_VIEWS = {"open_inbox": "inbox", "open_outbox": "outbox"}
 ESCALATE_WAIT_S = 60  # how long an escalated close waits for its escalate to reach the machine builder
 ESCALATE_POLL_S = 1.0
 # All of an escalated close, within the UI's limit for a send (300 s) and a proxy's usual one.
@@ -190,6 +194,16 @@ def _settled_requests(state: RunState) -> set[str]:
         if message.get("act") in ("deny", "cancel"):
             settled.add(message.get("in_reply_to"))
     return settled
+
+
+def own_open_requests(state: RunState) -> list[dict[str, Any]]:
+    """The operator's requests that have no reply and were not withdrawn: what `cancel` may withdraw."""
+    answered = {m.get("in_reply_to") for m in messages_of(state) if m.get("in_reply_to")}
+    return [
+        m
+        for m in messages_of(state)
+        if m.get("sender") == "operator" and m.get("act") == "request" and m.get("message_id") not in answered
+    ]
 
 
 def pending_request(state: RunState) -> dict[str, Any] | None:
@@ -484,7 +498,7 @@ class ConversationDesk:
             steps.append(self._m.make_step("suggest", None, {"suggestions": reply.suggestions}, state.round))
         return steps
 
-    async def ask(self, run_id: str, question: str) -> dict[str, str]:
+    async def ask(self, run_id: str, question: str) -> dict[str, str | None]:
         await self._m.ready()
         rec = self._m.record(run_id)
         question = question.strip()
@@ -515,7 +529,9 @@ class ConversationDesk:
         async with rec.lock:
             for step in self._agent_steps(rec.state, reply):
                 await self._m.change(rec, step=step)
-        return {"reply": reply.reply}
+        # The agent asked the screen to show the messages received or sent.
+        shows = next((MESSAGE_VIEWS[tool] for tool in reversed(reply.tools) if tool in MESSAGE_VIEWS), None)
+        return {"reply": reply.reply, "show_messages": shows}
 
     async def review(self, rec: RunRecord, message_id: str) -> None:
         """Advice on what arrived. A failure leaves the message and status alone."""
@@ -628,8 +644,10 @@ class ConversationDesk:
                 raise invalid("Only a request naming a capability can be granted or denied. Answer with inform.")
             await self.decide(run_id, act == "grant", text, in_reply_to)
             return {"status": rec.state.status, "conv_state": last_state(rec.state)}
-        if act == "close" or act == "cancel":
+        if act == "close":
             return await self._close(rec, act, text, outcome)
+        if act == "cancel":
+            return await self._cancel(rec, text, in_reply_to)
         if act not in PROTOCOL_ACTS:
             raise invalid(
                 f"{act} is not an act. Use one of inform, request, grant, deny, escalate, deescalate, close, cancel."
@@ -640,6 +658,12 @@ class ConversationDesk:
         if act == "inform":
             fields["in_reply_to"] = in_reply_to or self._open_free_request(rec.state)
         async with self._sending(rec, CONVERSATION, f"sending {act}"):
+            # The protocol lets only the side that escalated end the direct contact; refused here, not left to
+            # the gateway.
+            if act == "deescalate" and last_state(rec.state) == "direct_contact_machine_builder":
+                raise conflict(
+                    "The machine builder has escalated this conversation, so only it can end the direct contact."
+                )
             step = await self._send(rec, act, text, **fields)
             await self._store_sent(rec, step)
         return {"status": rec.state.status, "conv_state": last_state(rec.state)}
@@ -650,10 +674,23 @@ class ConversationDesk:
         requests = [m for m in messages_of(state) if m.get("free_text") and m["message_id"] not in replied]
         return requests[-1]["message_id"] if requests else None
 
+    async def _cancel(self, rec: RunRecord, text: str, in_reply_to: str | None) -> dict[str, str]:
+        """The protocol's cancel: withdraws one of the operator's open requests; the conversation goes on."""
+        open_ids = [m["message_id"] for m in own_open_requests(rec.state)]
+        if not open_ids:
+            raise invalid("There is no open request of yours to withdraw. To end the conversation, close it.")
+        target = in_reply_to or (open_ids[-1] if len(open_ids) == 1 else None)
+        if target not in open_ids:
+            raise invalid("Choose which of your open requests to withdraw.")
+        async with self._sending(rec, CONVERSATION, "withdrawing a request"):
+            step = await self._send(rec, "cancel", text, in_reply_to=target)
+            await self._store_sent(rec, step)
+        return {"status": rec.state.status, "conv_state": last_state(rec.state)}
+
     async def _close(self, rec: RunRecord, act: str, text: str, outcome: str | None) -> dict[str, str]:
-        if act == "close" and outcome not in CLOSE_OUTCOMES:
+        sent = OUTCOME_TO_SEND.get(outcome or "", outcome)
+        if sent not in CLOSE_OUTCOMES:
             raise invalid(f"Choose an outcome for closing the conversation: {', '.join(CLOSE_OUTCOMES)}.")
-        sent = "withdrawn" if act == "cancel" else OUTCOME_TO_SEND.get(outcome, outcome)
         async with self._sending(rec, CONVERSATION, "closing"):
             if last_state(rec.state) == "direct_contact_machine_builder":
                 raise conflict("The machine builder has escalated this conversation, so only it can close it now.")
@@ -662,11 +699,11 @@ class ConversationDesk:
             else:
                 step = await self._send(rec, "close", text, outcome=sent)
             step["output"]["conv_state"] = "closed"
-            reason = text or f"Conversation closed with outcome: {outcome or sent}"
+            reason = text or f"Conversation closed with outcome: {sent}"
             data = {
                 "by": "operator",
                 "reason": reason,
-                "outcome": outcome or sent,
+                "outcome": sent,
                 "reopenable": sent not in NOT_REOPENABLE,
             }
             await self._store_sent(rec, step, status=STOPPED, data=await self._as_closed(rec, step, data))
@@ -1005,7 +1042,8 @@ class ConversationDesk:
         await self._m.ready()
         rec = self._m.record(run_id)
         reason = reason.strip()
-        if outcome not in ("resolved", "not_resolved", "escalated", "withdrawn", "rejected", "failed", "superseded"):
+        outcome = OUTCOME_TO_SEND.get(outcome, outcome)
+        if outcome not in RECORDED_OUTCOMES:
             raise invalid("Choose the outcome the machine builder closed with.")
         if not reason:
             raise invalid("Enter the reason the machine builder gave.")

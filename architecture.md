@@ -99,9 +99,9 @@ The interface is documented in `frontend/docs/data-interface.md`. Lint rules for
 | State | Meaning |
 |---|---|
 | `running` | Agent pipeline executing; steps stream in |
-| `awaiting_input` | Confidence below threshold; operator clarifies or escalates |
+| `awaiting_input` | Confidence below threshold; operator clarifies or sends a support request to the machine builder |
 | `awaiting_confirmation` | Proposed resolution; operator confirms, or rejects with a reason (new round) |
-| `awaiting_machine_builder` | Escalated via the dataspace; conversation open |
+| `awaiting_machine_builder` | Support request sent via the dataspace; conversation open |
 | `awaiting_operator_approval` | Machine builder requested data beyond the sharing tier |
 | `awaiting_recommendation_review` | Machine builder sent a recommendation to accept or reject |
 | `mb_closed` | Machine builder closed the conversation |
@@ -161,8 +161,8 @@ Fields are snake_case. A refused request answers `{"error": {"kind", "message"}}
 | `/api/agent/confirm-resolution/{run_id}` | POST | Confirm the proposed resolution (runs `act`) or reject it with a reason (new round) |
 | `/api/agent/stop/{run_id}` | POST | Stop an open run, cancelling a round in progress |
 | `/api/agent/archive/{run_id}` | POST | Move a finished run to the incident history |
-| `/api/agent/escalate-preflight/{run_id}` | GET | Whether escalation is possible, why not, the recipient and what would be sent. Sends nothing |
-| `/api/agent/escalate/{run_id}` | POST | Send the incident to the machine builder. A failure leaves the status as it was |
+| `/api/agent/escalate-preflight/{run_id}` | GET | Whether a support request to the machine builder is possible, why not, the recipient and what would be sent. Sends nothing |
+| `/api/agent/escalate/{run_id}` | POST | Send the support request: the data with `POST /outbox/files`, then the incident as a `request` in the same, normal conversation. The `escalate` step holds the gateway's `conversation_id`, `message_id` and `files_message_id`. A failure leaves the status as it was |
 | `/api/agent/outbox-status/{run_id}` | GET | Delivery of what the run sent |
 | `/api/agent/reopen/{run_id}` | POST | Go on with a run's conversation; `conflict` without one, or after `escalated` or `superseded` |
 | `/api/incidents` | GET | History, filtered by `machine_id`, outcomes (`status=a,b`) and an inclusive closing date range (`from`, `to`) |
@@ -170,12 +170,12 @@ Fields are snake_case. A refused request answers `{"error": {"kind", "message"}}
 | `/api/incidents/{id}/reopen` | POST | Start a new run with the incident's machine and issue |
 | `/api/diagnostics` | GET | Live check of every connection, each with where it looked and a hint: memory, time-series store, Scorpio, LLM, Alerta, MQTT, PostgREST, Fuseki, gateway, dataspace connector, IFRIC registry, machine events. A 401 or 403 is a failure |
 | `/ws/run/{run_id}` | WebSocket | Live stream: the run's snapshot first, then step and status events. A page of another origin is refused (4403); with sign-in on, refused without a session (4401) or a read role (4403) |
-| `/api/agent/conversation-act/{run_id}` | POST | The operator sends `inform`, `request`, `escalate`, `deescalate`, `close` (with an outcome) or `cancel` |
-| `/api/agent/ask/{run_id}` | POST | A question to the incident agent; nothing is sent to the machine builder |
+| `/api/agent/conversation-act/{run_id}` | POST | The operator sends `inform`, `request`, `escalate` (request direct contact), `deescalate`, `close` with one of the protocol's outcomes (`resolved`, `withdrawn`, `rejected`, `failed`, `timed_out`, `escalated`; an earlier client's `not_resolved` is sent as `failed`), or `cancel`, which withdraws one of the operator's open requests (`in_reply_to`, implied when there is only one) while the conversation goes on. While the machine builder has escalated, `close` and `deescalate` are refused as `conflict` before anything is sent |
+| `/api/agent/ask/{run_id}` | POST | A question to the incident agent; nothing is sent to the machine builder. Answers `reply` and `show_messages` (`inbox` or `outbox` when the agent opened the received or sent messages, the later of the two when both, else null) |
 | `/api/agent/approve-data-request/{run_id}` | POST | Approve or decline a data request |
 | `/api/agent/recommendation-reply/{run_id}` | POST | `resolved`, `still_failing` or `escalate` |
 | `/api/agent/refresh-conversation/{run_id}` | POST | Read the conversation's state at the gateway |
-| `/api/agent/record-close/{run_id}` | POST | Record a close communicated elsewhere |
+| `/api/agent/record-close/{run_id}` | POST | Record a close communicated elsewhere, with the operator's outcomes or `superseded`; `not_resolved` is recorded as `failed` |
 | `/api/agent/message-files/{run_id}/{message_id}` | GET | The files of a received message, also after archiving, by the message alone |
 | `/api/ngsi/*` | — | Data Explorer: query (with `offset` and a total in `X-Total-Count`, `attrs`, `has_attr`, in ID order), the entities that refer to one (`/api/ngsi/referenced-by`), the count per type before a deletion by type (`/api/ngsi/count-by-types`) and the record of such deletions (`/api/ngsi/deletions`), edit, import (an existing entity is replaced), history (also of a sub-attribute, by `path`) and time-shift, edits of sub-attributes at any depth (`path`), the configured JSON-LD context's prefixes (`/api/ngsi/prefixes`, read from `NGSI_CONTEXT_URL` only and cached for ten minutes), on `NGSI_URL` and `PGREST_URL` only, and live updates (`/api/ngsi/ws`) through one broker subscription with an MQTT endpoint, which the backend keeps with the service identity (with sign-in off, without a token; without a service client under sign-in, `not_configured`) and an operator's sign-in or sign-out neither creates nor deletes; the stream goes only to a session whose operator has `Factory-Admin` or `Factory-Reader` (else refused naming the roles, 4403), and closes when that session ends (4401). For operators; the workflow has no path to it. A change needs `Factory-Admin`, refused with 403 before the broker |
 | `/api/streaming/*` | GET | The Flink area, read-only: `flink` (cluster, jobs, health), `flink/jobs/{id}/backpressure`, `kafka/lag`. Reads Flink's REST API, the Kubernetes API in `PLATFORM_NAMESPACE` with the backend's service account (get and list only) and Kafka's admin API; each answer cached for the health report's time, `?fresh=true` bypasses it |
@@ -245,7 +245,7 @@ A **tenant superuser**, an operator with the realm role `TENANT_ADMIN_ROLE` (def
 
 **Read-only.** Sources only read: the context source sends GET requests, the history source runs read-only transactions. The validation plan is limited to the entities observed in the round, so text in the issue cannot widen what is read. Memory is written only by `act`.
 
-**Escalation flow.** When the operator clicks "Contact machine builder" (in the panels "Insufficient confidence" and, after "No — still not fixed", "Did this solve the problem?"):
+**Escalation flow.** A support request to the machine builder: when the operator clicks "Contact machine builder" (in the panels "Insufficient confidence" and, after "No — still not fixed", "Did this solve the problem?") and confirms "Send request" in the dialog "Send a support request to the machine builder":
 
 ```
 POST /api/agent/escalate/{run_id}
@@ -256,7 +256,8 @@ POST /api/agent/escalate/{run_id}
   │    → policy_check step
   ├─ File transfer: POST /outbox/files (starts the conversation)
   ├─ Structured message: POST /outbox/messages (incident; performative request; same conversation)
-  └─ Run transitions to awaiting_machine_builder, with an ESC-… reference
+  └─ Run transitions to awaiting_machine_builder, with an ESC-… reference; the escalate step ("Support request")
+     holds conversation_id, message_id and files_message_id
 ```
 
 Possible from `awaiting_input` and `awaiting_confirmation`. While it sends, a mark on the run refuses other operator actions, without holding the run's lock, so the stream goes on. A failure is an `escalate_failed` step and the status stays; trying again doesn't send the files again. A background task polls `GET /outbox/messages/{id}/status` until final: `notified` shows as `delivered`, `error` and `rejected` as `failed`.
@@ -276,7 +277,7 @@ request(capability)
 
 An `inform` with `recommendation` in its payload moves the run to `awaiting_recommendation_review`. That field is the only source, so a model can't make one up.
 
-**Conversation agent** (`agent/xana_agent/conversation/`). Apart from the read-only workflow, with a graph of its own. It reads through data tools limited to the entities observed in the run, and the ontology's read functions, and it answers the operator. Its `send_*` tools only prepare a suggestion: the package has no way to reach the dataspace. A turn starts from the run's stored steps, so a restart loses nothing. `agent/xana_agent/conversation/cases.json` holds repeatable evaluation cases.
+**Conversation agent** (`agent/xana_agent/conversation/`). Apart from the read-only workflow, with a graph of its own. It reads through data tools limited to the entities observed in the run, and the ontology's read functions, and it answers the operator. Its `send_*` tools only prepare a suggestion: the package has no way to reach the dataspace. It prepares only the acts the protocol's state rules allow in the conversation's state (taken from the latest message that names one): inform, request, escalate and close while open; inform, request, deescalate and close after the operator escalated; inform and request after the machine builder escalated; nothing once closed. A refused act, or a close with an outcome outside the protocol's six, is not prepared and the tool's answer tells the model why; a close without an outcome is `resolved`. It prepares at most one message of each act per turn, and when its calls run out its answer names what it prepared, or asks for a narrower question. A call, a meeting or a visit is direct contact (`escalate`). Its `open_inbox` and `open_outbox` tools let the screen open the messages. A turn starts from the run's stored steps, so a restart loses nothing. `agent/xana_agent/conversation/cases.json` holds repeatable evaluation cases.
 
 Data-sharing tiers mirror the pre-negotiated IFF Dataspace capabilities:
 
@@ -640,7 +641,7 @@ The [`rag-tool`](#documents-rag-rag-tool) release (`ragTool.enabled`) runs in th
 
 **Run persistence.** Every run that is not archived is written to the `runs` PostgreSQL table on every step and status change, before watchers hear of it, and restored into the in-memory manager on startup. Paused runs (`awaiting_input`, `awaiting_confirmation`, and later `awaiting_machine_builder`, `awaiting_operator_approval`) and finished but not yet archived runs survive backend restarts; a round in progress runs again from its start.
 
-**Dataspace escalation.** Unresolved incidents can be escalated to the machine builder via the IFF Dataspace. The backend resolves the machine builder from the IFRIC registry, matches the gateway participant ID, enforces the data-sharing policy, and sends the NGSI-LD entity as a file-transfer and the incident summary as a structured message. A background inbox polling loop picks up replies automatically.
+**Dataspace escalation.** Unresolved incidents can be sent to the machine builder as a support request via the IFF Dataspace. The backend resolves the machine builder from the IFRIC registry, matches the gateway participant ID, enforces the data-sharing policy, and sends the NGSI-LD entity as a file-transfer and the incident summary as a `request` in the same, normal (open) conversation. Escalating that conversation to direct contact is a separate act of the protocol (`escalate`), which either side may take; only the side that escalated can de-escalate or close it. A background inbox polling loop picks up replies automatically.
 
 **Policy-enforced data sharing.** Every outbound file transfer passes through `apply_policy()` before the gateway call. The data-sharing policy tiers (`minimal`, `adjacent`, `timeseries`) map directly to the pre-negotiated IFF Dataspace capabilities (`twin:direct`, `twin:adjacents`, `twin:history`). If a machine builder requests data, within the configured tier or beyond it, the operator is asked to approve or decline before any additional data leaves the system.
 

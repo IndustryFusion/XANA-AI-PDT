@@ -29,6 +29,7 @@
 #   --profile ontology  Fuseki with sample shapes and knowledge, for value hints
 #   --profile alerts    Alerta with sample alerts
 #   --profile ifric     A stub of the IFRIC registry's routes
+#   --profile dataspace A stub of the dataspace gateway (end-to-end tests)
 #
 # Host ports can be changed with XANA_DB_PORT, XANA_BROKER_PORT, XANA_OLLAMA_PORT,
 # XANA_KEYCLOAK_PORT, XANA_PGREST_PORT, XANA_MQTT_PORT, XANA_MQTT_MGMT_PORT, XANA_MQTT_PLATFORM_PORT,
@@ -250,6 +251,18 @@ services:
     depends_on:
       - alerta
     restart: on-failure
+
+  # A stub of the dataspace gateway and its identity provider, for end-to-end tests: it keeps the protocol's
+  # conversation rules, and the test answers as the machine builder (POST /_stub/deliver). Use it with
+  # GATEWAY_URL=http://dataspace:8091 GATEWAY_KEYCLOAK_URL=http://dataspace:8091/auth
+  # GATEWAY_CLIENT_ID=urn:ifric:sample-factory-owner GATEWAY_CLIENT_SECRET=local-development-only-dataspace-secret
+  # IFRIC_URL=http://ifric:4007, and the ifric profile.
+  dataspace:
+    build: .
+    profiles: [dataspace]
+    command: ["python", "-m", "sample_data.dataspace_stub", "8091"]
+    ports:
+      - "127.0.0.1:${XANA_DATASPACE_PORT:-8091}:8091"
 
   # A stub of the registry's routes. Set IFRIC_URL=http://ifric:4007 to use it.
   ifric:

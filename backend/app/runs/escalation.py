@@ -83,7 +83,8 @@ class Escalator:
             raise NotPossible("This run has already been escalated.")
         if run.status not in ESCALATABLE:
             raise NotPossible(
-                f"The run is {run.status}. Escalation is possible while it waits for input or for a confirmation."
+                f"The run is {run.status}. "
+                "A support request is possible while it waits for input or for a confirmation."
             )
 
     def _require_connection(self) -> None:

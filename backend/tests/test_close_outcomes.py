@@ -44,7 +44,13 @@ def quick(monkeypatch):
 
 @pytest.mark.parametrize(
     ("given", "sent", "reopenable"),
-    [("rejected", "rejected", True), ("timed_out", "timed_out", True), ("resolved", "resolved", True)],
+    [
+        ("rejected", "rejected", True),
+        ("timed_out", "timed_out", True),
+        ("resolved", "resolved", True),
+        ("withdrawn", "withdrawn", True),
+        ("failed", "failed", True),
+    ],
 )
 async def test_the_new_outcomes_are_sent_and_recorded(url, given, sent, reopenable):
     app, space = make(url)
@@ -63,7 +69,7 @@ async def test_the_new_outcomes_are_sent_and_recorded(url, given, sent, reopenab
     assert f"outcome: {given}" in detail["resolution"] and detail["conversation_state"] == "closed"
 
 
-@pytest.mark.parametrize("outcome", ["superseded", "withdrawn", "", None, "maybe"])
+@pytest.mark.parametrize("outcome", ["superseded", "", None, "maybe"])
 async def test_other_outcomes_are_refused_before_sending(url, outcome):
     app, space = make(url)
     async with running(app) as client:

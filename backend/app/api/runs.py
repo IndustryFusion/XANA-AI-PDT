@@ -149,7 +149,7 @@ async def conversation_act(run_id: str, body: ActRequest, request: Request) -> d
 
 
 @router.post("/ask/{run_id}", dependencies=[READ])
-async def ask(run_id: str, body: AskRequest, request: Request) -> dict[str, str]:
+async def ask(run_id: str, body: AskRequest, request: Request) -> dict[str, str | None]:
     """A question to the incident agent. Nothing goes to the machine builder."""
     return await runs(request).desk.ask(run_id, body.message)
 

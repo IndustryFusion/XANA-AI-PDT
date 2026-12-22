@@ -192,6 +192,21 @@ jobs:
           XANA_E2E_MQTT_CONTAINER: xana-ai-pdt-emqx-1
         run: npm run test:e2e:backend
 
+      - name: A support request over the dataspace, the machine builder answering by the protocol
+        working-directory: frontend
+        env:
+          XANA_BACKEND_URL: http://127.0.0.1:8000
+          XANA_E2E_DATASPACE_URL: http://127.0.0.1:8091
+        run: |
+          SETTINGS_ENCRYPTION_KEY=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')
+          export SETTINGS_ENCRYPTION_KEY GATEWAY_URL=http://dataspace:8091 GATEWAY_KEYCLOAK_URL=http://dataspace:8091/auth
+          export GATEWAY_CLIENT_ID=urn:ifric:sample-factory-owner GATEWAY_CLIENT_SECRET=local-development-only-dataspace-secret
+          export IFRIC_URL=http://ifric:4007 INBOX_POLL_INTERVAL_S=1
+          docker compose -f ../backend/compose.yaml --profile ifric --profile dataspace --profile alerts up -d --build --no-deps dataspace ifric backend
+          timeout 120 sh -c 'until curl -sf http://127.0.0.1:8000/healthz > /dev/null; do sleep 2; done'
+          timeout 60 sh -c 'until curl -sf http://127.0.0.1:8091/health > /dev/null; do sleep 2; done'
+          npm run test:e2e:backend -- dataspace.spec.js
+
       # The same backend with sign-in on: these tests skip themselves in the run above.
       - name: Sign-in, sessions and user management against the real Keycloak
         working-directory: frontend
@@ -215,7 +230,7 @@ jobs:
 
       - name: Local environment logs
         if: failure()
-        run: docker compose -f compose.yaml logs --no-color --tail 300 backend sample-data broker pgrest emqx emqx-platform mqtt-auth keycloak fuseki sample-ontology alerta sample-alerts
+        run: docker compose -f compose.yaml logs --no-color --tail 300 backend sample-data broker pgrest emqx emqx-platform mqtt-auth keycloak fuseki sample-ontology alerta sample-alerts dataspace ifric
 
 
   # The real-broker suites against the platform's own context broker (#102), as the Process Data

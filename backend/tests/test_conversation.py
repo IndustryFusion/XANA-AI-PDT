@@ -200,6 +200,28 @@ async def test_escalate_and_deescalate_received(url):
         assert s.messages(await s.run())[-1]["conv_state"] == "open"
 
 
+async def test_while_the_machine_builder_has_escalated_the_operator_cannot_deescalate(url):
+    """Refused by the backend itself, before the gateway; allowed again once the machine builder de-escalates."""
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        space.deliver("escalate", s.conversation)
+        await s.poll()
+        sent = len(space.sent)
+        answer = await s.act("deescalate", text="We can handle it ourselves.")
+        assert answer.status_code == 409
+        assert answer.json()["error"]["message"] == (
+            "The machine builder has escalated this conversation, so only it can end the direct contact."
+        )
+        assert len(space.sent) == sent  # nothing reached the gateway
+        assert s.messages(await s.run())[-1]["conv_state"] == "direct_contact_machine_builder"
+        space.deliver("deescalate", s.conversation)
+        await s.poll()
+        assert (await s.act("escalate")).status_code == 200
+        assert (await s.act("deescalate", text="Solved on site.")).status_code == 200
+        assert s.sent_acts()[-2:] == ["escalate", "deescalate"]
+
+
 async def test_reopen_received_on_a_closed_run(url):
     app, space = make(url)
     async with running(app) as client:
@@ -427,7 +449,14 @@ async def test_invalid_acts_are_refused_before_sending(url):
 
 @pytest.mark.parametrize(
     ("given", "sent", "reopenable"),
-    [("resolved", "resolved", True), ("not_resolved", "failed", True)],
+    [
+        ("resolved", "resolved", True),
+        ("withdrawn", "withdrawn", True),
+        ("failed", "failed", True),
+        ("rejected", "rejected", True),
+        ("timed_out", "timed_out", True),
+        ("not_resolved", "failed", True),  # what earlier versions offered
+    ],
 )
 async def test_close_with_an_outcome_stops_the_run(url, given, sent, reopenable):
     app, space = make(url)
@@ -437,14 +466,120 @@ async def test_close_with_an_outcome_stops_the_run(url, given, sent, reopenable)
         run = await s.run()
     assert answer.json() == {"status": "stopped", "conv_state": "closed"}
     assert space.sent[-1]["outcome"] == sent and run["status"] == "stopped" and run["reopenable"] is reopenable
+    assert run["data"]["outcome"] == sent
 
 
-async def test_the_uis_cancel_withdraws(url):
+async def test_superseded_is_not_the_operators_to_choose(url):
     app, space = make(url)
     async with running(app) as client:
         s = await scene(client, app, space)
-        await s.act("cancel")
-    assert space.sent[-1]["performative"] == "close" and space.sent[-1]["outcome"] == "withdrawn"
+        answer = await s.act("close", outcome="superseded")
+    assert answer.status_code == 422
+
+
+async def test_cancel_withdraws_an_open_request_and_the_conversation_goes_on(url):
+    """The protocol's cancel withdraws one earlier message; it does not close the conversation."""
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        asked = await s.act("request", text="Please check the cooler fan.")
+        assert asked.status_code == 200
+        request_id = space.sent[-1]["message_id"] if "message_id" in space.sent[-1] else None
+        run = await s.run()
+        own = [m for m in s.messages(run) if m["sender"] == "operator" and m["act"] == "request"]
+        wrong = await s.act("cancel", in_reply_to="no-such-message")
+        answer = await s.act("cancel", text="Not needed any more.", in_reply_to=own[-1]["message_id"])
+        run = await s.run()
+    assert wrong.status_code == 422
+    assert answer.status_code == 200 and answer.json()["conv_state"] == "open"
+    assert space.sent[-1]["performative"] == "cancel"
+    assert space.sent[-1]["in_reply_to"] == own[-1]["message_id"] and request_id in (None, own[-1]["message_id"])
+    assert run["status"] != "stopped"
+
+
+async def test_cancel_without_an_open_request_is_refused(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        run = await s.run()
+        for m in [m for m in s.messages(run) if m["sender"] == "operator" and m["act"] == "request"]:
+            await s.act("cancel", in_reply_to=m["message_id"])
+        answer = await s.act("cancel")
+    assert answer.status_code == 422 and "no open request" in answer.text
+
+
+def own_requests(s: Scene, run: dict[str, Any]) -> list[str]:
+    return [m["message_id"] for m in s.messages(run) if m["sender"] == "operator" and m["act"] == "request"]
+
+
+async def test_cancel_without_naming_withdraws_the_only_open_request(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        await s.act("request", text="Please check the cooler fan.")
+        (request_id,) = own_requests(s, await s.run())
+        answer = await s.act("cancel")
+        run = await s.run()
+    assert answer.status_code == 200 and answer.json()["conv_state"] == "open"
+    assert space.sent[-1]["performative"] == "cancel" and space.sent[-1]["in_reply_to"] == request_id
+    assert run["status"] == "awaiting_machine_builder"
+
+
+async def test_cancel_without_naming_one_of_several_open_requests_is_refused(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        await s.act("request", text="Please check the cooler fan.")
+        await s.act("request", text="Please send the wiring diagram.")
+        assert len(own_requests(s, await s.run())) == 2
+        before = len(space.sent)
+        answer = await s.act("cancel")
+    assert answer.status_code == 422 and "Choose which of your open requests to withdraw." in answer.text
+    assert len(space.sent) == before
+
+
+async def test_cancel_naming_the_support_request_is_refused(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        support_request = next(st for st in (await s.run())["steps"] if st["node"] == "escalate")["output"]
+        await s.act("request", text="Please check the cooler fan.")
+        before = len(space.sent)
+        answer = await s.act("cancel", in_reply_to=support_request["message_id"])
+    assert support_request["message_id"] == space.sent[1]["message_id"]
+    assert answer.status_code == 422 and len(space.sent) == before
+
+
+async def test_cancel_naming_an_answered_or_withdrawn_request_is_refused(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        await s.act("request", text="Please check the cooler fan.")
+        await s.act("request", text="Please send the wiring diagram.")
+        await s.act("request", text="Please name the spare part.")  # still open: the refusals are about the target
+        answered, withdrawn, _ = own_requests(s, await s.run())
+        space.deliver("inform", s.conversation, in_reply_to=answered, payload={"text": "The fan is fine."})
+        assert await s.poll() == 1
+        assert (await s.act("cancel", in_reply_to=withdrawn)).status_code == 200
+        before = len(space.sent)
+        refused = [await s.act("cancel", in_reply_to=target) for target in (answered, withdrawn)]
+    assert [answer.status_code for answer in refused] == [422, 422]
+    assert len(space.sent) == before
+
+
+async def test_cancel_while_the_machine_builder_escalated_is_sent_and_it_stays_escalated(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        await s.act("request", text="Please check the cooler fan.")
+        (request_id,) = own_requests(s, await s.run())
+        space.deliver("escalate", s.conversation)
+        await s.poll()
+        answer = await s.act("cancel", in_reply_to=request_id)
+        run = await s.run()
+    assert answer.status_code == 200 and answer.json()["conv_state"] == "direct_contact_machine_builder"
+    assert space.sent[-1]["performative"] == "cancel" and space.sent[-1]["in_reply_to"] == request_id
+    assert s.messages(run)[-1]["conv_state"] == "direct_contact_machine_builder"
 
 
 async def test_two_sends_at_once_one_is_refused(url):
@@ -636,6 +771,18 @@ async def test_recording_a_close_sends_nothing(url):
     assert s.messages(run)[-1]["recorded_by_operator"] is True and refused.status_code == 409
 
 
+async def test_recording_a_close_as_not_resolved_records_it_as_failed(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        before = len(space.sent)
+        body = {"outcome": "not_resolved", "reason": "They cannot fix it"}
+        answer = await client.post(f"/api/agent/record-close/{s.run_id}", json=body)
+        run = await s.run()
+    assert answer.json() == {"status": "mb_closed"} and len(space.sent) == before
+    assert run["data"]["outcome"] == "failed" and s.messages(run)[-1]["outcome"] == "failed"
+
+
 async def test_a_send_accepted_and_not_stored_is_added_after_a_restart(url):
     space = Space()
     app, _ = make(url, space)
@@ -823,7 +970,7 @@ async def test_asking_sends_nothing_and_is_kept(url):
         before = len(space.sent)
         answer = await client.post(f"/api/agent/ask/{s.run_id}", json={"message": "What now?"})
         run = await s.run()
-    assert answer.json() == {"reply": "Noted."} and len(space.sent) == before
+    assert answer.json() == {"reply": "Noted.", "show_messages": None} and len(space.sent) == before
     assert [(m["sender"], m["act"], m["internal"]) for m in s.messages(run)] == [
         ("operator", "question", True),
         ("agent", "answer", True),
@@ -966,3 +1113,33 @@ def test_the_diagnostic_workflow_stays_read_only():
     for name in ("workflow.py", "steps/observe.py", "steps/validate.py"):
         assert "conversation" not in (package / name).read_text()
     assert json.loads((package / "conversation" / "cases.json").read_text())
+
+
+@pytest.mark.parametrize(("tool", "shown"), [("open_inbox", "inbox"), ("open_outbox", "outbox")])
+async def test_the_agent_can_have_the_messages_shown(url, tool, shown):
+    script = ReviewScript()
+    app, space = make(url, script=script)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        script.actions = [
+            {"tool": tool, "arguments": {}},
+            {"tool": "set_response", "arguments": {"text": "Here they are."}},
+        ]
+        answer = await client.post(f"/api/agent/ask/{s.run_id}", json={"message": "Show me the messages"})
+    assert answer.json() == {"reply": "Here they are.", "show_messages": shown}
+
+
+async def test_opening_both_shows_the_later_one(url):
+    script = ReviewScript()
+    app, space = make(url, script=script)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        answers = []
+        for first, then in (("open_outbox", "open_inbox"), ("open_inbox", "open_outbox")):
+            script.actions = [
+                {"tool": first, "arguments": {}},
+                {"tool": then, "arguments": {}},
+                {"tool": "set_response", "arguments": {"text": "Here they are."}},
+            ]
+            answers.append((await client.post(f"/api/agent/ask/{s.run_id}", json={"message": "Show both"})).json())
+    assert [a["show_messages"] for a in answers] == ["inbox", "outbox"]

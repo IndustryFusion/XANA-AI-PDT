@@ -533,6 +533,8 @@ class RunManager:
             "tier": sharing.tier,
             "sent": [item["label"] for item in sharing.data()],
             "conversation_id": attempt["conversation_id"],
+            "message_id": request_id,
+            "files_message_id": attempt["files_message_id"],
         }
         outbox = (
             {"message_id": attempt["files_message_id"], "status": "pending", "kind": "files"},

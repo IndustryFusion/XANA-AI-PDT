@@ -232,7 +232,29 @@ async def test_a_retry_records_what_the_first_attempt_sent(url):
     assert [d["category"] for d in run["escalation"]["data"]] == [DIRECT]
     assert run["escalation"]["files"] == ["machine.json"]
     done = next(s for s in run["steps"] if s["node"] == "escalate")
+    # The gateway's IDs, by which the two sides compare what was sent.
+    ids = {key: done["output"][key] for key in ("conversation_id", "files_message_id", "message_id")}
+    files, request = space.sent[:2]
+    assert ids == {
+        "conversation_id": files["conversation_id"],
+        "files_message_id": files["message_id"],
+        "message_id": request["message_id"],
+    }
     assert len(done["output"]["sent"]) == 1
+
+
+async def test_the_step_holds_the_gateways_ids_of_a_first_attempt(url):
+    space = Space()
+    async with running(app_at(url, space)) as client:
+        run_id = await escalatable(client)
+        assert (await client.post(f"/api/agent/escalate/{run_id}")).status_code == 200
+        run = (await client.get(f"/api/agent/status/{run_id}")).json()
+    done = next(s for s in run["steps"] if s["node"] == "escalate")["output"]
+    files, request = space.sent
+    assert files["kind"] == "files" and request["performative"] == "request"
+    assert done["conversation_id"] == files["conversation_id"] == request["conversation_id"]
+    assert done["files_message_id"] == files["message_id"] and done["message_id"] == request["message_id"]
+    assert done["files_message_id"] != done["message_id"]
 
 
 async def test_the_message_holds_only_the_incident(url):
@@ -405,7 +427,7 @@ async def test_reason_in_another_state(url):
         await connect(client)
         run_id = await to_confirmation(client)
         await client.post(f"/api/agent/stop/{run_id}", json={})
-        assert "Escalation is possible while" in await reason_of(client, run_id)
+        assert "A support request is possible while" in await reason_of(client, run_id)
 
 
 # ── Failures while sending ──────────────────────────────────────────────────

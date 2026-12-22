@@ -46,13 +46,15 @@ The health report's `dataspace_connector` check reads through the participant's 
 
 ## Escalation
 
-`POST /api/agent/escalate/{id}` sends an incident to the machine's builder, from `awaiting_input` or `awaiting_confirmation`, and `GET /api/agent/escalate-preflight/{id}` says first whether that is possible, and why not. `DATA_SHARING_POLICY` decides what may go: `minimal` the machine's entity and alerts, `adjacent` also entities one relationship away, `timeseries` also 24 hours of signal history, of related entities only if those may go too. The dataspace doesn't enforce this, so the backend filters. A capability also needs access `auto` or `approved` for that builder, so `adjacent` sends only the machine's data until `twin:adjacents` is approved on the Dataspace screen. A `policy_check` step shows what was sent and withheld.
+`POST /api/agent/escalate/{id}` sends a support request to the machine's builder, from `awaiting_input` or `awaiting_confirmation`: the data with `POST /outbox/files`, then the incident as a `request` in the same, normal (open) conversation. `GET /api/agent/escalate-preflight/{id}` says first whether that is possible, and why not; for a run in another state the reason names its status. The `escalate` step holds the gateway's `conversation_id`, the request's `message_id` and the data message's `files_message_id`, by which both sides can compare what was sent. Escalating the conversation to direct contact is a separate act in it (see below). `DATA_SHARING_POLICY` decides what may go: `minimal` the machine's entity and alerts, `adjacent` also entities one relationship away, `timeseries` also 24 hours of signal history, of related entities only if those may go too. The dataspace doesn't enforce this, so the backend filters. A capability also needs access `auto` or `approved` for that builder, so `adjacent` sends only the machine's data until `twin:adjacents` is approved on the Dataspace screen. A `policy_check` step shows what was sent and withheld.
 
 A failed send leaves the run's status as it was. Trying again doesn't send the files again, except if the backend stopped just after the gateway accepted them, as the contract has no idempotency key.
 
 ## Conversation with the machine builder
 
-`INBOX_POLL_INTERVAL_S` (default 15) sets how often the inbox is read. A message is stored, with its step and ID in one transaction, before it is acknowledged, and a message for no run stays unacknowledged. Only an operator's request sends anything. The incident agent reads and answers, and what it drafts is a suggestion. It has no way to reach the dataspace.
+`INBOX_POLL_INTERVAL_S` (default 15) sets how often the inbox is read. A message is stored, with its step and ID in one transaction, before it is acknowledged, and a message for no run stays unacknowledged. Only an operator's request sends anything, with `POST /api/agent/conversation-act/{id}`: `inform`, `request`, `escalate` (direct contact), `deescalate`, `close` with one of the protocol's outcomes `resolved`, `withdrawn`, `rejected`, `failed`, `timed_out` or `escalated` (an earlier client's `not_resolved` is sent and recorded as `failed`; `superseded` and other outcomes are refused as `invalid`), and `cancel`, which withdraws one of the operator's own open requests (named by `in_reply_to`, or the only one) while the conversation goes on; without such a request it is refused as `invalid`. While the machine builder has escalated, the backend refuses the operator's `close` and `deescalate` as `conflict` before anything reaches the gateway: only the machine builder can end its escalation. `POST /api/agent/record-close/{id}` records a close communicated elsewhere, also as `superseded`, and `not_resolved` as `failed`.
+
+The incident agent (`POST /api/agent/ask/{id}`) reads and answers, and what it drafts is a suggestion. It has no way to reach the dataspace. It prepares only the acts the conversation's state allows, only the protocol's close outcomes (`resolved` when it names none), and at most one message of a kind per turn. Its answer holds `reply` and `show_messages`: `inbox` or `outbox` when it opened the received or sent messages for the operator's screen, else null.
 
 Evaluation cases for tool selection and behaviour need no dataspace: `python -m xana_agent.conversation.evaluate` runs them by rules, as the tests do, and `python -m app.evaluate` with the configured model.
 
@@ -114,6 +116,8 @@ Data and models are kept in Docker volumes between runs. `docker compose -f back
 
 **With machine events:** set `EVENT_WEBHOOK_SECRET` to any value, `CALLBACK_BASE_URL=http://backend:8000`, and for alerts `XANA_EVENTS_URL=http://backend:8000/events/alert`. With sign-in, the realm has a client for it: `KEYCLOAK_SERVICE_CLIENT_ID=xana-events`, `KEYCLOAK_SERVICE_CLIENT_SECRET=local-development-only-secret`.
 
+**With a dataspace, for tests:** add `--profile dataspace` (and `ifric`), which starts a stub of the dataspace gateway and its identity provider (`sample_data/dataspace_stub.py`). It keeps one factory owner's side of the conversations by the dataspace message protocol and refuses what the protocol refuses; the machine builder is whoever calls `POST /_stub/deliver` (performative, text, outcome, in_reply_to), and `GET /_stub/sent` lists what the backend sent. Start the backend with `GATEWAY_URL=http://dataspace:8091 GATEWAY_KEYCLOAK_URL=http://dataspace:8091/auth GATEWAY_CLIENT_ID=urn:ifric:sample-factory-owner GATEWAY_CLIENT_SECRET=local-development-only-dataspace-secret IFRIC_URL=http://ifric:4007`, a `SETTINGS_ENCRYPTION_KEY` and, for quick replies, `INBOX_POLL_INTERVAL_S=1`. The frontend's `e2e/backend/dataspace.spec.js` runs on it with `XANA_E2E_DATASPACE_URL=http://127.0.0.1:8091`. Not for any other use.
+
 **With alerts:** add `--profile alerts`, which starts Alerta (9.0.4, as on the platform, with its severities) and sends sample alerts in the form the platform's rules give them. The key is `local-development-only-key` unless `ALERTA_API_KEY` is set. Without the profile, the Alerts screen says that Alerta is unavailable, and runs show that source as unavailable.
 
 **Ports in use:** if a host port is taken, set `XANA_DB_PORT`, `XANA_BROKER_PORT`, `XANA_OLLAMA_PORT`, `XANA_KEYCLOAK_PORT`, `XANA_PGREST_PORT`, `XANA_MQTT_PORT`, `XANA_MQTT_MGMT_PORT`, `XANA_MQTT_PLATFORM_PORT`, `XANA_FUSEKI_PORT`, `XANA_ALERTA_PORT` or `XANA_BACKEND_PORT`.
@@ -150,8 +154,12 @@ Fields are snake_case. A refused request answers `{"error": {"kind", "message"}}
 | `/api/agent/confirm-resolution/{run_id}` | POST `{confirmed, text, files}` | Confirm (logs the incident) or reject with a reason (new round) in `awaiting_confirmation` |
 | `/api/agent/stop/{run_id}` | POST `{reason?}` | Stop an open run, cancelling a round in progress |
 | `/api/agent/archive/{run_id}` | POST | Move a finished run to the history; 204 |
-| `/api/agent/escalate-preflight/{run_id}` | GET | Always `possible: false` in this phase |
-| `/api/agent/reopen/{run_id}` | POST | Always `conflict` in this phase (no machine-builder conversations yet) |
+| `/api/agent/escalate-preflight/{run_id}` | GET | Whether a support request is possible, why not, the recipient, tier and data that would be sent. Sends nothing |
+| `/api/agent/escalate/{run_id}` | POST | Send the support request ([Escalation](#escalation)) |
+| `/api/agent/conversation-act/{run_id}` | POST `{act, text, outcome?, in_reply_to?}` | An act of the operator in the conversation ([Conversation with the machine builder](#conversation-with-the-machine-builder)) |
+| `/api/agent/ask/{run_id}` | POST `{message}` | A question to the incident agent: `{reply, show_messages}`; nothing is sent |
+| `/api/agent/record-close/{run_id}` | POST `{outcome, reason}` | Record the machine builder's close communicated elsewhere; nothing is sent |
+| `/api/agent/reopen/{run_id}` | POST | Go on with a run's conversation; `conflict` without one, or after `escalated` or `superseded` |
 | `/api/incidents` | GET `?machine_id&status=a,b&from&to` | History, newest first; `from` and `to` are inclusive dates (UTC) |
 | `/api/incidents/{id}` | GET | A history record with decision, resolution and the full trace |
 | `/api/incidents/{id}/reopen` | POST | Start a new run with the incident's machine and issue; 202 `{run_id}` |
