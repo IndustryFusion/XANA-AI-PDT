@@ -69,6 +69,7 @@ record('streaming.getKafkaLag', await call('GET', '/api/streaming/kafka/lag?fres
 const { run_id: runId } = record('runs.startRun', await call('POST', '/api/agent/run', { machine_id: MACHINE, issue: 'Cut edges show burrs since this morning' }))
 record('runs.getRun', await until(runId, 'awaiting_input'))
 record('runs.listActiveRuns', await call('GET', '/api/agent/runs'))
+record('runs.getRelatedEntities', await call('GET', `/api/agent/related-entities/${runId}`))
 record('runs.escalationPreflight', await call('GET', `/api/agent/escalate-preflight/${runId}`))
 const note = { name: 'nozzle.txt', type: 'text/plain', size: 22, data_url: 'data:text/plain,Nozzle%20changed%20at%208' }
 record('runs.clarify', await call('POST', `/api/agent/clarify/${runId}`, { text: 'The nozzle was changed at 8:00.', files: [note] }))

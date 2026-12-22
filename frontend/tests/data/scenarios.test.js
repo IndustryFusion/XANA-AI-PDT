@@ -141,3 +141,41 @@ test('scenarios play for every machine kind', () => {
     expect(play('low_confidence', ACTIONS.low_confidence, { machine }).run.status).toBe('completed')
   }
 })
+
+test('the demo sends entity data only as confirmed, within its tier and never past a denial', () => {
+  const machineId = 'urn:ngsi-ld:Machine:laser-cutter-01'
+  const env = { state: { counters: initialCounters(), dataspace: { policies: { 'peer-photonic': {} } } }, connected: true }
+  const run = createRunRecord({ runId: 'run-d', machineId, issue: 'Scenario test', scenario: 'escalation_within_tier', at: '2026-11-02T10:00:00.000Z' })
+  simulate(run, env, [escalate], { t: Date.parse(run.startedAt), scale: 1 })
+  const at = '2026-11-02T12:00:00.000Z'
+  const send = (args) => performAction(run, 'sendConversationAct', { act: 'inform', text: 'Data.', ...args }, at, env)
+  const refusal = (args) => { try { send(args) } catch (err) { return err } return null }
+  const steps = run.steps.length
+
+  const related = refusal({ entities: ['urn:ngsi-ld:Component:laser-cutter-01-head'] })
+  expect(related).toMatchObject({ kind: 'conflict', details: { refused: 'tier', tier: 'minimal' } })
+  expect(related.message).toContain("The data-sharing tier minimal doesn't include")
+  const unconfirmed = refusal({ entities: [machineId] })
+  expect(unconfirmed.details).toMatchObject({ confirmationNeeded: true, preview: { receiver: { id: 'peer-photonic' }, capability: 'twin:direct', entities: [machineId], files: ['entities.json'], approvalNeeded: false } })
+  const { digest } = unconfirmed.details.preview
+  expect(refusal({ entities: [machineId], confirmation: { digest: 'other' } }).message).toContain('The confirmation is for other data')
+  env.state.dataspace.policies['peer-photonic']['twin:direct'] = 'denied'
+  expect(refusal({ entities: [machineId], confirmation: { digest } }).details).toMatchObject({ refused: 'denied' })
+  expect(run.steps).toHaveLength(steps)
+
+  env.state.dataspace.policies['peer-photonic'] = {}
+  send({ entities: [machineId], confirmation: { digest } })
+  expect(run.steps.filter((s) => s.node === 'policy_check').at(-1).output).toMatchObject({ entities: [machineId], approval: 'unchanged' })
+  expect(env.state.dataspace.policies['peer-photonic']).toEqual({})
+})
+
+test('the demo refuses entities with an act other than an inform or a request as invalid', () => {
+  const machineId = 'urn:ngsi-ld:Machine:laser-cutter-01'
+  const env = { state: { counters: initialCounters(), dataspace: { policies: { 'peer-photonic': {} } } }, connected: true }
+  const run = createRunRecord({ runId: 'run-e', machineId, issue: 'Scenario test', scenario: 'escalation_within_tier', at: '2026-11-02T10:00:00.000Z' })
+  simulate(run, env, [escalate], { t: Date.parse(run.startedAt), scale: 1 })
+  const steps = run.steps.length
+  const sending = () => performAction(run, 'sendConversationAct', { act: 'escalate', entities: [machineId] }, '2026-11-02T12:00:00.000Z', env)
+  expect(sending).toThrow(expect.objectContaining({ kind: 'invalid', message: 'Only an inform or a request can carry the data of entities.' }))
+  expect(run.steps).toHaveLength(steps)
+})

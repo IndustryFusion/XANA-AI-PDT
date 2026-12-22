@@ -25,6 +25,7 @@ import { Button, EmptyState, StatusBadge } from '../../ui/components'
 import { ConfirmDialog, StructuredFields } from '../../ui/structured'
 import { formatTime } from '../../ui/format'
 import { useCopy } from '../explorer/Iri'
+import SharedEntities from './SharedEntities'
 import { latestSuggestions } from './runModel'
 
 const OUTBOX_POLL_MS = 1000
@@ -47,7 +48,7 @@ function senderLabel(sender, builder) {
 /** Delivery state of the operator's messages: the run's outbox, refreshed while anything is pending. */
 export function useOutbox(run) {
   const known = new Map(run.outbox?.map((o) => [o.messageId, o.status]))
-  const sent = threadEntries(run.steps).filter((s) => s.node === 'message' && s.output.sender === 'operator' && !s.output.internal)
+  const sent = threadEntries(run.steps).filter((s) => isDataSent(s) ? s.output.messageId : s.node === 'message' && s.output.sender === 'operator' && !s.output.internal)
   const pendingLocally = sent.some((s) => (known.get(s.output.messageId) ?? 'pending') === 'pending')
   const polled = useData('runs', 'getOutboxStatus', [run.runId], {
     enabled: sent.length > 0,
@@ -85,6 +86,7 @@ function Message({ message, at, builder, delivery, fresh = false, answered = fal
         {fresh && <span className="badge badge--special">New</span>}
       </div>
       <p className="message__text">{message.text}</p>
+      {message.entities?.length > 0 && <p className="message__meta">With the data of {message.entities.length === 1 ? '1 entity' : `${message.entities.length} entities`}, sent just before this message.</p>}
       {message.outcome && <p className="message__meta">Outcome: {OUTCOME_LABELS[message.outcome] ?? message.outcome}</p>}
       {message.recordedByOperator && <p className="message__meta">Recorded by the operator; the machine builder communicated the close outside the application.</p>}
       {message.internal && !message.recordedByOperator && <p className="message__meta">Between you and the incident agent; not sent to the machine builder.</p>}
@@ -136,6 +138,8 @@ export function MessageThread({ entries, escalation, builder, issue, label = 'Me
           : e.node === 'message'
           ? <Message key={e.output.messageId ?? i} message={e.output} at={e.at} builder={builder} delivery={deliveryOf(e.output.messageId)}
               fresh={fresh.includes(e.output.messageId)} answered={answered.has(e.output.messageId)} showIds={showIds} />
+          : isDataSent(e)
+          ? <DataSent key={`data-${i}`} entry={e} delivery={e.output.messageId && deliveryOf(e.output.messageId)} showIds={showIds} />
           : (
             <li key={`policy-${i}`} className="message message--policy">
               <div className="message__head">
@@ -144,13 +148,39 @@ export function MessageThread({ entries, escalation, builder, issue, label = 'Me
                 <time className="muted" dateTime={e.at}>{formatTime(e.at)}</time>
               </div>
               <p className="message__text">{e.output.decision}</p>
-              <StructuredFields value={{ sent: e.output.sent, withheld: e.output.withheld }} />
+              <StructuredFields value={{ sent: e.output.sent, ...(e.output.entities?.length && { entities: e.output.entities }), withheld: e.output.withheld }} />
             </li>
           )))}
       </ol>
     </section>
   )
 }
+
+/** Data that went out as a file message: whose it was, its delivery and ID, and a copy of exactly what was sent. */
+function DataSent({ entry, delivery, showIds }) {
+  const { entities, sent = [], files = [], messageId, filesUrl, copyNotKept } = entry.output
+  return (
+    <li className="message message--operator">
+      <div className="message__head">
+        <strong>You</strong>
+        <span className="message__act">Data sent</span>
+        <time className="muted" dateTime={entry.at}>{formatTime(entry.at)}</time>
+        {delivery && messageId && <StatusBadge kind="delivery" value={delivery} />}
+      </div>
+      <p className="message__text">{entry.output.decision}</p>
+      <div className="message__meta">
+        {sent.join(', ')}{files.length > 0 && <> (<span className="mono">{files.join(', ')}</span>)</>}
+        <SharedEntities entities={entities} />
+      </div>
+      {filesUrl && <p className="message__meta"><a href={filesHref(filesUrl)}>Download what was sent</a></p>}
+      {copyNotKept && <p className="message__meta muted">{copyNotKept}</p>}
+      {showIds && <MessageId label="Message ID" id={messageId} />}
+    </li>
+  )
+}
+
+/** Whether a policy check is data that went out during the conversation, and not the one of the support request. */
+export const isDataSent = (step) => step.node === 'policy_check' && step.output.files?.length > 0 && !!(step.output.requestId || step.output.messageId)
 
 /* ── Composer, suggestions, agent questions ─────────────────────────────── */
 
@@ -161,20 +191,42 @@ function ActComposer({ run, convState, pending, draft, onSent }) {
   const [text, setText] = useState('')
   const [outcome, setOutcome] = useState('')
   const [withdrawn, setWithdrawn] = useState('')
+  const [entities, setEntities] = useState([])
+  const [attaching, setAttaching] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  // What entity data would go, as the source answered it: the dialog confirming it is open while set.
+  const [preview, setPreview] = useState(null)
   const textRef = useRef(null)
+  const formRef = useRef(null)
   const ids = { act: useId(), text: useId(), outcome: useId(), withdrawn: useId() }
 
   useEffect(() => {
     if (!draft) return
     setAct(draft.act)
     setText(draft.text)
+    setEntities(draft.entities ?? [])
+    setAttaching((draft.entities ?? []).length > 0)
     textRef.current?.focus()
   }, [draft])
 
   const current = acts.includes(act) ? act : acts[0]
   const needsText = current === 'inform' || current === 'request'
+
+  const withData = needsText && entities.length > 0
+
+  function sendAct(confirmation) {
+    const inReplyTo = current === 'cancel' ? (withdrawn || openRequests.at(-1)?.messageId) : pending?.messageId
+    return runs.sendConversationAct(run.runId, { act: current, text, outcome: current === 'close' ? outcome : undefined, inReplyTo, entities: needsText ? entities : [], confirmation })
+  }
+
+  function sent() {
+    setText('')
+    setEntities([])
+    setAttaching(false)
+    setOutcome('')
+    onSent?.()
+  }
 
   async function send(e) {
     e.preventDefault()
@@ -183,55 +235,149 @@ function ActComposer({ run, convState, pending, draft, onSent }) {
     setBusy(true)
     setError(null)
     try {
-      const inReplyTo = current === 'cancel' ? (withdrawn || openRequests.at(-1)?.messageId) : pending?.messageId
-      await runs.sendConversationAct(run.runId, { act: current, text, outcome: current === 'close' ? outcome : undefined, inReplyTo })
-      setText('')
-      setOutcome('')
-      onSent?.()
+      // Entity data goes only as the operator confirms it: without a confirmation the source answers what would go.
+      await sendAct()
+      sent()
     } catch (err) {
-      setError(err)
+      if (withData && err?.details?.confirmationNeeded && err.details.preview) setPreview(err.details.preview)
+      else setError(err)
     } finally {
       setBusy(false)
     }
   }
 
+  function closeConfirmation() {
+    setPreview(null)
+    // Back to the send button: it was disabled while the source answered, so the dialog has no opener to return to.
+    setTimeout(() => formRef.current?.querySelector('button[type="submit"]')?.focus(), 0)
+  }
+
+  async function sendConfirmed(carryOver) {
+    try {
+      await sendAct({ digest: preview.digest, carryOver })
+    } catch (err) {
+      if (err?.details?.confirmationNeeded && err.details.preview) {
+        setPreview(err.details.preview)
+        throw err
+      }
+      setPreview(null)
+      setError(err)
+      return
+    }
+    sent()
+  }
+
   return (
-    <form className="composer stack" onSubmit={send} noValidate aria-label="Send to the machine builder">
-      <h3 className="panel__subtitle">Send to the machine builder</h3>
-      <div className="composer__row">
-        <div className="field">
-          <label className="field__label" htmlFor={ids.act}>Act</label>
-          <select id={ids.act} value={current} disabled={busy} onChange={(e) => setAct(e.target.value)}>
-            {acts.map((a) => <option key={a} value={a}>{ACTS[a].label}</option>)}
-          </select>
+    <>
+      <form ref={formRef} className="composer stack" onSubmit={send} noValidate aria-label="Send to the machine builder">
+        <h3 className="panel__subtitle">Send to the machine builder</h3>
+        <div className="composer__row">
+          <div className="field">
+            <label className="field__label" htmlFor={ids.act}>Act</label>
+            <select id={ids.act} value={current} disabled={busy} onChange={(e) => setAct(e.target.value)}>
+              {acts.map((a) => <option key={a} value={a}>{ACTS[a].label}</option>)}
+            </select>
+          </div>
+          {current === 'cancel' && (
+            <div className="field">
+              <label className="field__label" htmlFor={ids.withdrawn}>Request to withdraw</label>
+              <select id={ids.withdrawn} value={withdrawn || openRequests.at(-1)?.messageId} disabled={busy} onChange={(e) => setWithdrawn(e.target.value)}>
+                {openRequests.map((m) => <option key={m.messageId} value={m.messageId}>{m.text.length > 60 ? `${m.text.slice(0, 57)}…` : m.text}</option>)}
+              </select>
+            </div>
+          )}
+          {current === 'close' && (
+            <div className="field">
+              <label className="field__label" htmlFor={ids.outcome}>Outcome</label>
+              <select id={ids.outcome} value={outcome} disabled={busy} onChange={(e) => setOutcome(e.target.value)}>
+                <option value="">Choose…</option>
+                {closeOutcomes(convState).map((o) => <option key={o} value={o}>{CLOSE_OUTCOMES[o]}</option>)}
+              </select>
+            </div>
+          )}
         </div>
-        {current === 'cancel' && (
-          <div className="field">
-            <label className="field__label" htmlFor={ids.withdrawn}>Request to withdraw</label>
-            <select id={ids.withdrawn} value={withdrawn || openRequests.at(-1)?.messageId} disabled={busy} onChange={(e) => setWithdrawn(e.target.value)}>
-              {openRequests.map((m) => <option key={m.messageId} value={m.messageId}>{m.text.length > 60 ? `${m.text.slice(0, 57)}…` : m.text}</option>)}
-            </select>
-          </div>
-        )}
-        {current === 'close' && (
-          <div className="field">
-            <label className="field__label" htmlFor={ids.outcome}>Outcome</label>
-            <select id={ids.outcome} value={outcome} disabled={busy} onChange={(e) => setOutcome(e.target.value)}>
-              <option value="">Choose…</option>
-              {closeOutcomes(convState).map((o) => <option key={o} value={o}>{CLOSE_OUTCOMES[o]}</option>)}
-            </select>
-          </div>
-        )}
-      </div>
-      <p className="muted">{ACTS[current]?.hint}</p>
-      {(current === 'grant' || current === 'deny') && pending && <p className="muted">In reply to: “{pending.text}”</p>}
-      <div className="field">
-        <label className="field__label" htmlFor={ids.text}>{needsText ? 'Message' : 'Message (optional)'}</label>
-        <textarea id={ids.text} ref={textRef} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
-      </div>
-      {error && <p className="form-error" role="alert">{error.message}</p>}
-      <div className="row"><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Sending…' : 'Send'}</Button></div>
-    </form>
+        <p className="muted">{ACTS[current]?.hint}</p>
+        {(current === 'grant' || current === 'deny') && pending && <p className="muted">In reply to: “{pending.text}”</p>}
+        <div className="field">
+          <label className="field__label" htmlFor={ids.text}>{needsText ? 'Message' : 'Message (optional)'}</label>
+          <textarea id={ids.text} ref={textRef} value={text} disabled={busy} onChange={(e) => setText(e.target.value)} />
+        </div>
+        {needsText && (attaching
+          ? <AttachEntities run={run} chosen={entities} onChange={setEntities} disabled={busy} />
+          : (
+            <div className="row">
+              <span className="muted">Sends this text only.</span>
+              <Button size="sm" disabled={busy} onClick={() => setAttaching(true)}>Attach entity data…</Button>
+            </div>
+          ))}
+        {error && <p className="form-error" role="alert">{error.message}</p>}
+        <div className="row"><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Sending…' : withData ? 'Send with the data' : 'Send'}</Button></div>
+      </form>
+      <ConfirmData preview={preview} onSend={sendConfirmed} onClose={closeConfirmation} />
+    </>
+  )
+}
+
+/**
+ * The operator's confirmation of entity data: which data, as which files, goes to which machine builder, under which
+ * tier, and whether the machine builder keeps an approval this send needs for later support requests (off at first).
+ */
+export function ConfirmData({ preview, onSend, onClose }) {
+  const [carryOver, setCarryOver] = useState(false)
+  const id = useId()
+  useEffect(() => { setCarryOver(false) }, [preview?.digest])
+  const name = preview?.receiver?.name
+  return (
+    <ConfirmDialog open={!!preview} title={`Send this data to ${name ?? 'the machine builder'}?`} confirmLabel="Send" onConfirm={() => onSend(carryOver)} onClose={onClose}>
+      {preview && (
+        <>
+          <dl className="details">
+            <dt>Machine builder</dt><dd>{name}</dd>
+            <dt>Data</dt><dd>{preview.label} <span className="mono">({preview.capability})</span></dd>
+            <dt>Data-sharing tier</dt><dd>{preview.tier}</dd>
+            <dt>Entities</dt>
+            <dd><ul className="plain-list">{preview.entities.map((e) => <li key={e} className="mono">{e}</li>)}</ul></dd>
+            <dt>Files</dt>
+            <dd><ul className="plain-list">{preview.files.map((f) => <li key={f} className="mono">{f}</li>)}</ul></dd>
+          </dl>
+          {preview.approvalNeeded
+            ? (
+              <>
+                <p className="muted">{name} may not have this kind of data yet (access: {preview.access ?? 'not known'}). Sending approves it for this send only and takes the approval back right after it.</p>
+                <div className="field">
+                  <label className="attach__item" htmlFor={id}>
+                    <input id={id} type="checkbox" checked={carryOver} onChange={(e) => setCarryOver(e.target.checked)} /> Also allow {name} this data for later requests
+                  </label>
+                  <p className="muted">Checked, the approval stays: later support requests to {name} include this kind of data where the tier has it, until it is reset on the Dataspace page.</p>
+                </div>
+              </>
+            )
+            : <p className="muted">{name} has access to this kind of data already (access: {preview.access}); sending changes nothing in its access.</p>}
+        </>
+      )}
+    </ConfirmDialog>
+  )
+}
+
+/** Whose data goes out with the message: the machine's and that of the entities linked to it, each to be chosen. */
+function AttachEntities({ run, chosen, onChange, disabled }) {
+  const related = useData('runs', 'getRelatedEntities', [run.runId])
+  const offered = [...new Set([run.machineId, ...(related.data?.entities ?? []), ...chosen])]
+  const toggle = (id) => onChange(chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id])
+  return (
+    <fieldset className="attach" disabled={disabled}>
+      <legend className="field__label">Entity data sent with it</legend>
+      <p className="muted">All values and active alerts of what is chosen, as a file. Before anything goes, you confirm which data goes to the machine builder; an approval it needs holds for this send only unless you keep it.</p>
+      {related.status === 'loading' && <p className="muted">Reading the linked entities…</p>}
+      {(related.status === 'error' || (related.data && !related.data.entities)) && <p className="muted" role="status">The linked entities could not be listed.</p>}
+      <ul className="plain-list">
+        {offered.map((id) => (
+          <li key={id}>
+            <label className="attach__item"><input type="checkbox" checked={chosen.includes(id)} onChange={() => toggle(id)} /> <span className="mono">{id}</span>{id === run.machineId && <span className="muted"> (this machine)</span>}</label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
   )
 }
 
@@ -246,6 +392,7 @@ function SuggestedActions({ suggestions, acts, onUse }) {
           <li key={i} className="suggestion">
             <span className="message__act">{ACTS[s.act].label}</span>
             <span>{s.text}</span>
+            <span className="muted suggestion__data">{s.entities?.length > 0 ? `With the data of ${s.entities.join(', ')}` : s.act === 'inform' || s.act === 'request' ? 'Text only, no entity data' : null}</span>
             <Button size="sm" onClick={() => onUse({ ...s, key: Date.now() })}>Use suggestion<span className="visually-hidden">: {ACTS[s.act].label}</span></Button>
           </li>
         ))}

@@ -22,9 +22,10 @@ import { writeControls } from '../../src/data/sources/mock/controls'
 import { paths } from '../../src/app/router'
 import StepFeed from '../../src/features/incidents/StepFeed'
 import { DecisionCard, HypothesisList } from '../../src/features/incidents/Analysis'
-import { OutcomePanel } from '../../src/features/incidents/panels'
+import { ApprovalPanel, OutcomePanel } from '../../src/features/incidents/panels'
+import SharedEntities from '../../src/features/incidents/SharedEntities'
 import { addRun, findRun, renderApp, renderAppWith, renderWithRouter, signInMock } from '../helpers'
-import { dataspace } from '../../src/data'
+import { dataspace, runs } from '../../src/data'
 import { DataError } from '../../src/data/errors'
 import { store } from '../../src/data/sources/mock'
 
@@ -364,6 +365,18 @@ describe('state panels', () => {
     await waitFor(() => expect(findRun(runId).status).toBe('awaiting_machine_builder'))
   })
 
+  test('the approval panel names the entities whose data would go out', async () => {
+    openRun('run-1001')
+    renderWithRouter(<ApprovalPanel run={{ runId: 'run-1001', data: { builder: 'B', text: 'More', tier: 'minimal', requested: [{ label: 'Related entities', category: 'twin:adjacents' }] } }} />)
+    const list = await screen.findByRole('list', { name: 'Entities whose data is sent' })
+    expect(within(list).getAllByRole('listitem').length).toBeGreaterThan(0)
+  })
+
+  test('no linked entity is said, not hidden', () => {
+    renderWithRouter(<SharedEntities entities={[]} />)
+    expect(screen.getByText(/the file would be empty/)).toBeVisible()
+  })
+
   test('the approval panel shows the builder\'s current access here, read again on refresh', async () => {
     const user = userEvent.setup()
     openNew({ scenario: 'request_beyond_tier', machine: 'press-brake-02', actions: [['escalate']] })
@@ -470,6 +483,34 @@ describe('escalation pre-flight', () => {
     expect(dialog).toHaveTextContent('The dataspace is not connected')
     expect(within(dialog).queryByRole('button', { name: 'Send request' })).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible()
+  })
+
+  const preflight = (related) => ({
+    possible: true, reason: null, recipient: { id: 'peer-formwerk', name: 'Formwerk Press Technology' }, sharingTier: 'adjacent', withheld: [],
+    data: [
+      { label: 'Current sensor values', category: 'twin:direct' },
+      { label: 'Related entities and their active alerts', category: 'twin:adjacents', ...related },
+    ],
+  })
+  const relatedItem = async (related) => {
+    const user = userEvent.setup()
+    vi.spyOn(runs, 'escalationPreflight').mockResolvedValue(preflight(related))
+    openRun('run-1002')
+    await user.click(await screen.findByRole('button', { name: 'Contact machine builder' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send a support request to the machine builder' })
+    return (await within(dialog).findByText('Related entities and their active alerts')).closest('li')
+  }
+
+  test('the item of related entities lists the IDs of the linked entities', async () => {
+    const linked = ['urn:ngsi-ld:Component:press-brake-02-pump', 'urn:ngsi-ld:Sensor:press-brake-02-oil']
+    const item = await relatedItem({ entities: linked })
+    expect(within(item).getAllByRole('listitem').map((li) => li.textContent)).toEqual(linked)
+  })
+
+  test('the item of related entities shows its label only when the preflight names no entities', async () => {
+    const item = await relatedItem({})
+    expect(item).toHaveTextContent(/^Related entities and their active alerts$/)
+    expect(within(item).queryByRole('list')).not.toBeInTheDocument()
   })
 })
 

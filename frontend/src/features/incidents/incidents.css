@@ -351,5 +351,10 @@
 .message__id { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0 0; font-size: var(--text-xs); }
 .message__id .mono { overflow-wrap: anywhere; user-select: all; }
 .message__copy { padding: 0; background: none; border: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+.shared-entities { margin: var(--space-1) 0 0; padding-left: var(--space-4); font-size: var(--text-xs); }
+.shared-entities li { overflow-wrap: anywhere; }
 /* A long machine ID breaks anywhere rather than running out of the header. */
 .run-header :is(.entity-ref, .entity-ref__link) { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.attach { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); }
+.attach__item { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
+.attach__item .mono, .suggestion__data { overflow-wrap: anywhere; min-width: 0; }

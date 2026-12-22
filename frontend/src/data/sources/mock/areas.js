@@ -84,6 +84,13 @@ export function createAreas(store) {
 
   const notFound = (area, what) => new DataError(area, 'not_found', what)
   const findRun = (runId) => store.get().runs.find((r) => r.runId === runId)
+  /** Entities one relationship away from `id`, in either direction. */
+  const relatedIds = (id) => {
+    const targets = (e) => Object.values(e).flat().filter((v) => v?.type === 'Relationship').flatMap((v) => v.object)
+    const { entities: all } = store.get()
+    const own = targets(all.find((e) => e.id === id) ?? {})
+    return all.filter((e) => e.id !== id && (own.includes(e.id) || targets(e).includes(id))).map((e) => e.id)
+  }
   const requireRun = (runId) => findRun(runId) ?? (() => { throw notFound('runs', `Run ${runId} is not active.`) })()
   const action = (name) => withControls('runs', (runId, args) => engine.perform(runId, name, args))
 
@@ -136,6 +143,7 @@ export function createAreas(store) {
     },
     clarify: action('clarify'),
     confirmResolution: action('confirmResolution'),
+    getRelatedEntities: withControls('runs', (runId) => ({ entities: relatedIds(requireRun(runId).machineId) })),
     escalationPreflight: withControls('runs', (runId) => {
       const run = requireRun(runId)
       return preflight(run, { state: store.get(), connected: connectionState() === 'connected' })

@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { messagesOf } from '../../data/conversationActs'
 import { Dialog, EmptyState, Tabs } from '../../ui/components'
-import { MessageId, MessageThread, threadEntries } from './Conversation'
+import { isDataSent, MessageId, MessageThread, threadEntries } from './Conversation'
 
 /**
  * The history of the conversation with the machine builder, readable at any time: whatever tab is open, whatever
@@ -26,7 +26,7 @@ import { MessageId, MessageThread, threadEntries } from './Conversation'
 
 /** The messages of a conversation by direction, in time order. The support request is the first one sent. */
 export function mailbox(steps = []) {
-  const entries = threadEntries(steps).filter((e) => e.node === 'escalate' || (e.node === 'message' && !e.output.internal))
+  const entries = threadEntries(steps).filter((e) => e.node === 'escalate' || isDataSent(e) || (e.node === 'message' && !e.output.internal))
   const received = entries.filter((e) => e.node === 'message' && e.output.sender === 'machine_builder')
   return { all: entries, inbox: received, outbox: entries.filter((e) => !received.includes(e)) }
 }

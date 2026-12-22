@@ -116,3 +116,43 @@ test('an operator\'s message the machine builder replied to is marked as answere
   expect(within(item('Is a spare part needed?')).getByText('Answered')).toBeVisible()
   expect(within(item('The machine is stopped.')).queryByText('Answered')).not.toBeInTheDocument()
 })
+
+test('entity data goes with a message only when it is attached, and the history shows whose', async () => {
+  const user = userEvent.setup()
+  openRun('run-1003')
+  const form = await screen.findByRole('form', { name: 'Send to the machine builder' })
+  expect(form).toHaveTextContent('Sends this text only.')
+  await user.type(within(form).getByLabelText('Message'), 'The linked entities.')
+  await user.click(within(form).getByRole('button', { name: 'Attach entity data…' }))
+  const boxes = within(await within(form).findByRole('group', { name: 'Entity data sent with it' })).getAllByRole('checkbox')
+  await waitFor(() => expect(within(form).getAllByRole('checkbox').length).toBeGreaterThan(1))
+  expect(boxes.every((box) => !box.checked)).toBe(true)
+  // The demo's tier is minimal: the machine's own data may go, after the operator confirmed it.
+  const machine = within(form).getAllByRole('checkbox')[0]
+  const id = machine.closest('label').querySelector('.mono').textContent
+  await user.click(machine)
+  await user.click(within(form).getByRole('button', { name: 'Send with the data' }))
+  await user.click(within(await screen.findByRole('dialog', { name: /^Send this data to/ })).getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(form).toHaveTextContent('Sends this text only.'))
+  await user.click(within(await bar()).getByRole('button', { name: /^Outbox/ }))
+  const sent = within(await dialog()).getByRole('region', { name: 'Sent messages' })
+  const data = within(sent).getByText('Data sent').closest('li')
+  expect(data).toHaveTextContent(id)
+  expect(within(sent).getByText('The linked entities.').closest('li')).toHaveTextContent('With the data of 1 entity')
+})
+
+test('data that was sent can be downloaded as it was sent', () => {
+  const entry = { node: 'policy_check', at: '2026-12-20T10:00:00Z', output: { requestId: 'r', messageId: 'm-7', files: ['related-entities.json'], filesUrl: '/api/agent/message-files/r/m-7', sent: ['Related entities'], entities: ['urn:l'], decision: 'Approved by the operator and sent: the data of 1 related entity.' } }
+  renderWithRouter(<MessageThread entries={[entry]} showIds />)
+  expect(screen.getByRole('link', { name: 'Download what was sent' })).toHaveAttribute('href', expect.stringContaining('/message-files/r/m-7'))
+  expect(screen.getByText('m-7')).toBeVisible()
+})
+
+test('data whose copy was too large to keep is listed with the reason and no download', () => {
+  const copyNotKept = 'The copy of what was sent is larger than 50 MB and was not kept.'
+  const entry = { node: 'policy_check', at: '2026-12-20T10:00:00Z', output: { messageId: 'm-8', files: ['related-entities.json'], copyNotKept, sent: ['Related entities'], entities: ['urn:l'], decision: 'Sent by the operator: the data of 1 entity.' } }
+  renderWithRouter(<MessageThread entries={[entry]} showIds />)
+  expect(screen.getByText(copyNotKept)).toBeVisible()
+  expect(screen.getByText('related-entities.json')).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'Download what was sent' })).toBeNull()
+})

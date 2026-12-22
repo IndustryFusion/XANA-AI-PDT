@@ -37,6 +37,7 @@ const ARGS = {
   'runs.clarify': () => ['r', { text: 'The nozzle was changed at 8:00.' }],
   'runs.confirmResolution': () => ['r', { confirmed: true }],
   'runs.escalationPreflight': () => ['r'],
+  'runs.getRelatedEntities': () => ['r'],
   'runs.escalate': () => ['r'],
   'runs.getOutboxStatus': () => ['r'],
   'runs.sendConversationAct': () => ['r', { act: 'inform', text: 'Recorded' }],

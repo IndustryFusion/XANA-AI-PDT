@@ -93,6 +93,7 @@ describe('mock source matches the documented shapes', () => {
       clarify: () => ['run-1002', { text: 'Only on parts longer than 2 m.' }],
       confirmResolution: () => ['run-1004', { confirmed: true }],
       escalationPreflight: () => ['run-1002'],
+      getRelatedEntities: () => ['run-1002'],
       escalate: () => ['run-1002'],
       approveDataRequest: () => [escalated('request_beyond_tier')(), { approved: true }],
       replyToRecommendation: () => [escalated('mb_recommendation')(), { action: 'resolved' }],

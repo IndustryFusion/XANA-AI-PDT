@@ -64,6 +64,54 @@ test('a support request goes out as inform and request; the machine builder answ
   await deliver({ performative: 'inform', in_reply_to: request.message_id, text: 'We received your support request and look into it.' })
   await expect(thread(page)).toContainText('We received your support request and look into it.', { timeout: 30_000 })
 
+  // It asks for the related entities: the operator sees whose data that is, grants it, and only then it goes out.
+  await deliver({ performative: 'request', capability: 'twin:adjacents', text: 'Please share the data of the adjacent machines.' })
+  const approval = page.getByRole('region', { name: 'Data request needs your approval' })
+  const named = approval.getByRole('list', { name: 'Entities whose data is sent' })
+  await expect(named.getByRole('listitem').first()).toBeVisible({ timeout: 30_000 })
+  const [entity] = await named.getByRole('listitem').allTextContents()
+  await approval.getByRole('button', { name: 'Approve and send' }).click()
+  await expectStatus(page, 'awaiting_machine_builder')
+  await expect(thread(page)).toContainText(entity)
+  expect((await sent()).map((m) => m.performative)).toContain('grant')
+
+  // A text sends its text only. Entity data goes only as the operator confirms it, and within the tier: under the
+  // deployment's tier (minimal) a linked entity's data is refused with the reason, before anything goes out.
+  const count = (await sent()).length
+  const composer = page.getByRole('form', { name: 'Send to the machine builder' })
+  await composer.getByLabel('Act').selectOption({ label: 'Inform' })
+  await composer.getByLabel('Message').fill('The machine, with its data.')
+  await composer.getByRole('button', { name: 'Attach entity data…' }).click()
+  await composer.getByRole('checkbox', { name: entity }).check()
+  await composer.getByRole('button', { name: 'Send with the data' }).click()
+  await expect(composer.getByRole('alert')).toContainText("The data-sharing tier minimal doesn't include")
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect((await sent()).length).toBe(count)
+
+  // The machine's own data: the dialog says what goes to whom, Cancel sends nothing, Send sends it as confirmed.
+  const machineId = `urn:ngsi-ld:Machine:${MACHINE}`
+  await composer.getByRole('checkbox', { name: entity }).uncheck()
+  await composer.getByRole('checkbox', { name: machineId }).check()
+  await composer.getByRole('button', { name: 'Send with the data' }).click()
+  const confirm = page.getByRole('dialog', { name: /^Send this data to / })
+  for (const text of [machineId, 'entities.json', 'minimal', 'twin:direct']) await expect(confirm).toContainText(text)
+  await confirm.getByRole('button', { name: 'Cancel' }).click()
+  await expect(confirm).toHaveCount(0)
+  expect((await sent()).length).toBe(count)
+  await composer.getByRole('button', { name: 'Send with the data' }).click()
+  await confirm.getByRole('button', { name: 'Send' }).click()
+  await expect.poll(async () => (await sent()).slice(count).map((m) => m.kind)).toEqual(['files', 'message'])
+  const [data] = (await sent()).slice(count)
+  expect(data.files).toEqual(['entities.json'])
+  expect(data.capability).toBe('twin:direct')
+  await page.getByRole('group', { name: /^Messages with/ }).getByRole('button', { name: /^Outbox/ }).click()
+  const box = page.getByRole('dialog').getByRole('listitem').filter({ hasText: data.message_id })
+  await expect(box).toContainText(machineId)
+  const copy = await page.request.get(await box.getByRole('link', { name: 'Download what was sent' }).getAttribute('href'))
+  expect(copy.ok()).toBe(true)
+  expect((await copy.body()).subarray(0, 2).toString()).toBe('PK')
+  await page.keyboard.press('Escape')
+
   // It escalates: only it may de-escalate or close now; the operator can still inform.
   const escalated = await deliver({ performative: 'escalate', text: 'Our service engineer will call you today.' })
   await expect(page.getByText('Direct contact requested by the machine builder')).toBeVisible({ timeout: 30_000 })

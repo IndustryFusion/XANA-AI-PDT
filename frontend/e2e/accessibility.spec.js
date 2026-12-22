@@ -51,6 +51,15 @@ const RUN_STATES = [
     await page.getByRole('button', { name: 'Contact machine builder' }).click()
     await expect(page.getByRole('dialog').getByText('Formwerk Press Technology')).toBeVisible()
   }],
+  ['confirming entity data', null, async (page) => {
+    await page.goto('/incidents/run-1003')
+    const composer = page.getByRole('form', { name: 'Send to the machine builder' })
+    await composer.getByLabel('Message').fill('The machine data.')
+    await composer.getByRole('button', { name: 'Attach entity data…' }).click()
+    await composer.getByRole('checkbox', { name: /\(this machine\)/ }).check()
+    await composer.getByRole('button', { name: 'Send with the data' }).click()
+    await expect(page.getByRole('dialog', { name: /^Send this data to / })).toBeVisible()
+  }],
   ['messages with the machine builder', null, async (page) => {
     await page.goto('/incidents/run-1003')
     await page.getByRole('group', { name: /^Messages with/ }).getByRole('button', { name: 'History' }).click()
@@ -486,10 +495,40 @@ test('keyboard only: clarify, open and leave the escalation dialog, and use the 
   await page.keyboard.press('Tab')
   await page.keyboard.type('Is a spare part needed?')
   await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Attach entity data…' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('region', { name: 'Message thread' })).toContainText('May our technician open a remote session')
   const outline = await page.getByRole('button', { name: 'Send' }).evaluate((el) => { el.focus(); return getComputedStyle(el).outlineStyle })
   expect(outline).not.toBe('none')
+})
+
+test('keyboard only: entity data goes after its confirmation in the dialog, and leaving the dialog sends nothing', async ({ page }) => {
+  await presetControls(page, { authEnabled: false })
+  await page.goto('/incidents/run-1003')
+  const composer = page.getByRole('form', { name: 'Send to the machine builder' })
+  await composer.getByLabel('Message').fill('The machine data, confirmed.')
+  await composer.getByRole('button', { name: 'Attach entity data…' }).focus()
+  await page.keyboard.press('Enter')
+  await composer.getByRole('checkbox', { name: /\(this machine\)/ }).focus()
+  await page.keyboard.press('Space')
+  const send = composer.getByRole('button', { name: 'Send with the data' })
+  await send.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Send this data to CoolFlow Process Cooling?' })
+  await expect(dialog).toBeVisible()
+  expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0) // access already given: nothing to keep
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(send).toBeFocused()
+  await page.keyboard.press('Enter')
+  await dialog.getByRole('button', { name: 'Send', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(composer).toContainText('Sends this text only.')
+  await expect(page.getByRole('region', { name: 'Message thread' })).toContainText('The machine data, confirmed.')
 })
 
 test('keyboard only: query, expand an entity, edit with a suggestion, cancel, and act on an alert', async ({ page }) => {

@@ -149,6 +149,7 @@ describe('operations served by the backend', () => {
       { confirmed: false, text: 'Bearing was replaced last week', files: [] }, { status: 'running' }, { status: 'running' }],
     ['escalationPreflight', ['r1'], 'GET /api/agent/escalate-preflight/r1', undefined,
       { possible: false, reason: 'Not available.', recipient: null, data: [], sharing_tier: 'minimal' }, { possible: false, sharingTier: 'minimal' }],
+    ['getRelatedEntities', ['r1'], 'GET /api/agent/related-entities/r1', undefined, { entities: ['urn:a'] }, { entities: ['urn:a'] }],
     ['stopRun', ['r1'], 'POST /api/agent/stop/r1', { reason: null }, { status: 'stopped' }, { status: 'stopped' }],
   ])('runs.%s', async (op, args, key, body, answer, expected) => {
     const fetch = fakeFetch({ [key]: { body: answer } })
@@ -161,6 +162,29 @@ describe('operations served by the backend', () => {
     const fetch = fakeFetch({ 'POST /api/agent/archive/r1': { status: 204 } })
     await expect(runs.archiveRun('r1')).resolves.toBeUndefined()
     expect(fetch.calls[0].key).toBe('POST /api/agent/archive/r1')
+  })
+
+  test('runs.sendConversationAct sends entities with the confirmation, and a refusal of their data carries what would go', async () => {
+    const preview = { receiver: { id: 'b', name: 'B' }, capability: 'twin:direct', tier: 'minimal', entities: ['urn:m'], files: ['entities.json'], approval_needed: true, digest: 'd' }
+    const message = 'Confirm which data goes to B first. Nothing was sent.'
+    let fetch = fakeFetch({ 'POST /api/agent/conversation-act/r1': { status: 428, body: { error: { kind: 'conflict', message, details: { confirmation_needed: true, preview } } } } })
+    const refused = runs.sendConversationAct('r1', { act: 'inform', text: 'Here.', entities: ['urn:m'] })
+    await expect(refused).rejects.toMatchObject({ kind: 'conflict', message, details: { confirmationNeeded: true, preview: { approvalNeeded: true, digest: 'd' } } })
+    expect(fetch.calls[0].body).toEqual({ act: 'inform', text: 'Here.', outcome: null, in_reply_to: null, entities: ['urn:m'] })
+    fetch = fakeFetch({ 'POST /api/agent/conversation-act/r1': { body: { status: 'awaiting_machine_builder', conv_state: 'open' } } })
+    await runs.sendConversationAct('r1', { act: 'inform', text: 'Here.', entities: ['urn:m'], confirmation: { digest: 'd', carryOver: true } })
+    expect(fetch.calls[0].body.confirmation).toEqual({ digest: 'd', carry_over: true })
+  })
+
+  test('runs.sendConversationAct sends entities, an empty list when none are given', async () => {
+    const key = 'POST /api/agent/conversation-act/r1'
+    const fetch = fakeFetch({ [key]: { body: { status: 'awaiting_machine_builder', conv_state: 'open' } } })
+    await runs.sendConversationAct('r1', { act: 'request', text: 'Which unit?', entities: ['urn:m', 'urn:p'] })
+    await runs.sendConversationAct('r1', { act: 'inform', text: 'Noted.' })
+    expect(fetch.calls.map((c) => c.body)).toEqual([
+      { act: 'request', text: 'Which unit?', outcome: null, in_reply_to: null, entities: ['urn:m', 'urn:p'] },
+      { act: 'inform', text: 'Noted.', outcome: null, in_reply_to: null, entities: [] },
+    ])
   })
 
   test('runs.reopenRun reports the backend conflict', async () => {
@@ -350,7 +374,7 @@ describe('without the mock', () => {
   test('what the backend serves', () => {
     expect(backend.SERVED).toEqual({
       session: ['getAuthConfig', 'getSession', 'signIn', 'signOut', 'getFactory'],
-      runs: ['listActiveRuns', 'startRun', 'getRun', 'subscribeRun', 'clarify', 'confirmResolution', 'escalationPreflight', 'escalate', 'getOutboxStatus', 'sendConversationAct', 'askAgent', 'approveDataRequest', 'replyToRecommendation', 'refreshConversationStatus', 'recordMachineBuilderClose', 'reopenRun', 'stopRun', 'archiveRun'],
+      runs: ['listActiveRuns', 'startRun', 'getRun', 'subscribeRun', 'clarify', 'confirmResolution', 'getRelatedEntities', 'escalationPreflight', 'escalate', 'getOutboxStatus', 'sendConversationAct', 'askAgent', 'approveDataRequest', 'replyToRecommendation', 'refreshConversationStatus', 'recordMachineBuilderClose', 'reopenRun', 'stopRun', 'archiveRun'],
       incidents: ['listIncidents', 'getIncident', 'reopenIncident'],
       entities: [
         'getStats', 'listTypes', 'listAttributes', 'queryEntities', 'getEntity', 'listReferrers', 'updateAttributes', 'appendAttributes',

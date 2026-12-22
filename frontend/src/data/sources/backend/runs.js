@@ -113,14 +113,21 @@ export const runs = {
     request(AREA, 'POST', path('clarify', runId), { body: { text, files: outboundFiles(files) } }),
   confirmResolution: (runId, { confirmed, text = '', files = [] } = {}) =>
     request(AREA, 'POST', path('confirm-resolution', runId), { body: { confirmed: !!confirmed, text, files: outboundFiles(files) } }),
+  getRelatedEntities: (runId) => request(AREA, 'GET', path('related-entities', runId), { timeoutMs: 60_000 }),
   escalationPreflight: (runId) => request(AREA, 'GET', path('escalate-preflight', runId), { timeoutMs: 60_000 }),
   escalate: (runId) => request(AREA, 'POST', path('escalate', runId), { timeoutMs: SEND_TIMEOUT_MS }),
   getOutboxStatus: (runId) => request(AREA, 'GET', path('outbox-status', runId)),
-  sendConversationAct: (runId, { act, outcome, text = '', inReplyTo } = {}) =>
-    request(AREA, 'POST', path('conversation-act', runId), {
-      timeoutMs: SEND_TIMEOUT_MS,
-      body: { act, text, outcome: outcome ?? null, in_reply_to: inReplyTo ?? null },
-    }),
+  sendConversationAct: async (runId, { act, outcome, text = '', inReplyTo, entities = [], confirmation } = {}) => {
+    const body = { act, text, outcome: outcome ?? null, in_reply_to: inReplyTo ?? null, entities }
+    if (confirmation) body.confirmation = { digest: confirmation.digest, carry_over: !!confirmation.carryOver }
+    try {
+      return await request(AREA, 'POST', path('conversation-act', runId), { timeoutMs: SEND_TIMEOUT_MS, body })
+    } catch (err) {
+      // A refusal of entity data carries what would go, or why it may not: in interface terms.
+      if (err instanceof DataError && err.details) throw new DataError(AREA, err.kind, err.message, fromBackend(err.details))
+      throw err
+    }
+  },
   askAgent: (runId, message) => request(AREA, 'POST', path('ask', runId), { timeoutMs: SEND_TIMEOUT_MS, body: { message } }),
   approveDataRequest: (runId, { approved, note = '', requestId } = {}) =>
     request(AREA, 'POST', path('approve-data-request', runId), { timeoutMs: SEND_TIMEOUT_MS, body: { approved: !!approved, note, request_id: requestId ?? null } }),

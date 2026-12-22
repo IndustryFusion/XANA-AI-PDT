@@ -33,7 +33,7 @@ export const OPERATIONS = {
   session: ['getAuthConfig', 'getSession', 'signIn', 'signOut', 'getFactory'],
   runs: [
     'listActiveRuns', 'startRun', 'getRun', 'subscribeRun', 'clarify', 'confirmResolution',
-    'escalationPreflight', 'escalate', 'approveDataRequest', 'replyToRecommendation',
+    'escalationPreflight', 'getRelatedEntities', 'escalate', 'approveDataRequest', 'replyToRecommendation',
     'sendConversationAct', 'askAgent', 'getOutboxStatus', 'refreshConversationStatus',
     'recordMachineBuilderClose', 'reopenRun', 'stopRun', 'archiveRun',
   ],
@@ -349,7 +349,7 @@ const run = {
   ...runSummary,
   data: {},
   steps: [step],
-  escalation: { $optional: { ref: 'string', recipient: { id: 'string', name: 'string' }, tier: 'string', data: [{ label: 'string', category: 'string' }], sentAt: 'date' } },
+  escalation: { $optional: { ref: 'string', recipient: { id: 'string', name: 'string' }, tier: 'string', data: [{ label: 'string', category: 'string', entities: { $optional: ['string'] } }], sentAt: 'date' } },
   outbox,
   reopenable: 'boolean',
 }
@@ -438,9 +438,10 @@ export const SHAPES = {
     getRun: run,
     clarify: status,
     confirmResolution: status,
+    getRelatedEntities: { entities: { $optional: ['string'] } },
     escalationPreflight: {
       possible: 'boolean', reason: '?string', recipient: { $optional: { id: 'string', name: 'string' } },
-      data: [{ label: 'string', category: 'string' }], sharingTier: 'string',
+      data: [{ label: 'string', category: 'string', entities: { $optional: ['string'] } }], sharingTier: 'string',
     },
     escalate: { ...status, escalationRef: 'string' },
     approveDataRequest: status,

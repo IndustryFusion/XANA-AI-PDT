@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react'
 import { runs } from '../../data'
 import { ErrorState, LoadingState } from '../../ui/components'
 import { ConfirmDialog } from '../../ui/structured'
+import SharedEntities from './SharedEntities'
 
 /**
  * Escalation pre-flight: shows recipient, data and sharing tier (or why
@@ -59,7 +60,7 @@ export default function EscalationDialog({ open, runId, onClose }) {
           </dl>
           <div>
             <p className="field__label">Data sent with the request</p>
-            <ul className="plain-list">{pre.data.map((d) => <li key={d.label}>{d.label}</li>)}</ul>
+            <ul className="plain-list">{pre.data.map((d) => <li key={d.label}>{d.label}<SharedEntities entities={d.entities} /></li>)}</ul>
           </div>
           <p className="muted">This opens a normal conversation with the machine builder. Nothing is sent until you confirm. Requests for more data are checked against the tier. Direct contact (an escalation) is a separate step in the conversation.</p>
         </>

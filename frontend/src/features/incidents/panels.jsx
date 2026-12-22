@@ -23,6 +23,7 @@ import { ConfidenceMeter, ConfirmDialog, FileAttachments } from '../../ui/struct
 import { percent } from '../../ui/format'
 import { paths, useRoute } from '../../app/router'
 import EscalationDialog from './EscalationDialog'
+import SharedEntities from './SharedEntities'
 import { capabilityLabel } from '../dataspace/model'
 
 /** Runs an action with busy and error state; the caller's inputs stay as they are on failure. */
@@ -234,7 +235,7 @@ export function RecommendationPanel({ run }) {
 
 function ItemList({ items, empty }) {
   if (!items?.length) return <p className="muted">{empty}</p>
-  return <ul className="plain-list">{items.map((i) => <li key={i.label}>{i.label}</li>)}</ul>
+  return <ul className="plain-list">{items.map((i) => <li key={i.label}>{i.label}<SharedEntities entities={i.entities} /></li>)}</ul>
 }
 
 /** What the machine builder may access at this factory now, read from the gateway when shown and on request. */
@@ -263,10 +264,16 @@ function BuilderAccess({ builderId, builder }) {
   )
 }
 
+/** The data category that holds other entities than the machine: the gateway's name, and the demo's. */
+const isRelated = (item) => ['twin:adjacents', 'adjacent'].includes(item.category)
+
 export function ApprovalPanel({ run }) {
   const [note, setNote] = useState('')
   const action = useAction()
   const { builder, text, tier, requested, withinTier, needsApproval } = run.data
+  const asksForRelated = requested?.some(isRelated)
+  const related = useData('runs', 'getRelatedEntities', [run.runId], { enabled: !!asksForRelated })
+  const named = (items) => items?.map((i) => (isRelated(i) ? { ...i, entities: related.data?.entities } : i))
   const decide = (approved) => action.run(() => runs.approveDataRequest(run.runId, { approved, note, requestId: run.data.requestId }))
 
   return (
@@ -276,7 +283,10 @@ export function ApprovalPanel({ run }) {
         <div className="approval-grid">
           <section aria-label="Requested data">
             <h4 className="panel__subtitle">Requested</h4>
-            <ItemList items={requested} empty="Nothing." />
+            <ItemList items={named(requested)} empty="Nothing." />
+            {asksForRelated && (related.status === 'error' || (related.data && !related.data.entities)) && (
+              <p className="muted" role="status">The linked entities could not be listed. You can still decide.</p>
+            )}
           </section>
           <section aria-label="Within the sharing tier">
             <h4 className="panel__subtitle">Within {tier}, sent automatically</h4>

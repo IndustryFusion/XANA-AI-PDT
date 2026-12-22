@@ -128,6 +128,56 @@ function emitter(run, at, env, out) {
   return x
 }
 
+/** As the backend's tiers: what each data-sharing tier lets go to a machine builder. */
+const TIER_CAPABILITIES = {
+  minimal: ['twin:direct'],
+  adjacent: ['twin:direct', 'twin:adjacents'],
+  timeseries: ['twin:direct', 'twin:adjacents', 'twin:history'],
+}
+const DATA_LABELS = {
+  'twin:direct': "The machine's entity data and active alerts",
+  'twin:adjacents': 'Related entities and their active alerts',
+}
+
+/** A short, stable digest of a preview: the mock's stand-in for the backend's SHA-256. */
+function digestOf(value) {
+  let hash = 0x811c9dc5
+  for (const c of JSON.stringify(value)) hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0
+  return hash.toString(16).padStart(8, '0')
+}
+
+/** The machine builder's access to a capability here, as the gateway reports it, from the mock's policies. */
+function accessOf(env, peerId, capability) {
+  const policy = env?.state?.dataspace?.policies?.[peerId]?.[capability]
+  if (policy === 'granted') return 'approved'
+  if (policy === 'denied') return 'denied'
+  return capability === 'twin:direct' ? 'auto' : 'on-request'
+}
+
+/**
+ * As the backend: what sending these entities' data would send and to whom, refused when the tier excludes it or the
+ * machine builder is denied it. Changes nothing.
+ */
+function prepareData(run, entities, env) {
+  const capability = entities.length === 1 && entities[0] === run.machineId ? 'twin:direct' : 'twin:adjacents'
+  const receiver = run.escalation?.recipient ?? builderFor(run.machineId) ?? { id: 'unknown', name: 'Machine builder' }
+  const name = receiver.name || receiver.id
+  const what = `${DATA_LABELS[capability]} (${capability})`
+  const tier = SHARING_TIER.id
+  if (!TIER_CAPABILITIES[tier].includes(capability)) {
+    throw new DataError('runs', 'conflict', `The data-sharing tier ${tier} doesn't include ${what}, so this data can't go to ${name}. Nothing was sent.`, { refused: 'tier', tier, capability })
+  }
+  const access = accessOf(env, receiver.id, capability)
+  if (access === 'denied') {
+    throw new DataError('runs', 'conflict', `${name} is denied access to ${what} on the dataspace, so this data isn't sent. Nothing was sent.`, { refused: 'denied', capability })
+  }
+  const preview = {
+    receiver: { id: receiver.id, name }, capability, label: DATA_LABELS[capability], tier, entities,
+    files: ['entities.json'], access, approvalNeeded: access !== 'auto' && access !== 'approved',
+  }
+  return { ...preview, digest: digestOf({ runId: run.runId, ...preview }) }
+}
+
 function builderName(run) {
   return run.escalation?.recipient?.name ?? builderFor(run.machineId)?.name ?? 'Machine builder'
 }
@@ -347,7 +397,7 @@ const ACTIONS = {
     return { status: run.status }
   },
 
-  sendConversationAct(run, { act, outcome, text = '', inReplyTo } = {}, x) {
+  sendConversationAct(run, { act, outcome, text = '', inReplyTo, entities = [], confirmation } = {}, x, env) {
     requireStatus(run, CONVERSATION_STATUSES, 'sending to the machine builder')
     const convState = conversationState(run.steps)
     const pending = pendingRequest(run.steps)
@@ -378,6 +428,37 @@ const ACTIONS = {
     if (act === 'escalate') extra.convState = 'direct_contact_operator'
     if (act === 'deescalate') extra.convState = 'open'
     const defaults = { grant: 'Granted.', deny: 'Denied.', escalate: 'We would like to continue directly with your service team.', deescalate: 'We return to the structured conversation.' }
+    if (entities.length > 0) {
+      if (act !== 'inform' && act !== 'request') throw invalid('Only an inform or a request can carry the data of entities.')
+      entities = [...new Set(entities)]
+      // As the backend: nothing goes out, and no access changes, before the operator confirmed exactly this data.
+      const preview = prepareData(run, entities, env)
+      const name = preview.receiver.name
+      if (!confirmation) throw new DataError('runs', 'conflict', `Confirm which data goes to ${name} first. Nothing was sent.`, { confirmationNeeded: true, preview })
+      if (confirmation.digest !== preview.digest) {
+        throw new DataError('runs', 'conflict', 'The confirmation is for other data, another machine builder or another access than what would go now. Nothing was sent. Confirm again.', { confirmationNeeded: true, preview })
+      }
+      let approval = 'unchanged'
+      let said = `${name} had access to this data already; its access is unchanged.`
+      if (preview.approvalNeeded && confirmation.carryOver) {
+        const policies = env?.state?.dataspace?.policies
+        if (policies) policies[preview.receiver.id] = { ...policies[preview.receiver.id], [preview.capability]: 'granted' }
+        approval = 'kept'
+        said = `Approved, and kept for later support requests to ${name}, as the operator chose.`
+      } else if (preview.approvalNeeded) {
+        // Approved for this send and reset after it: the mock's policies end as they were.
+        approval = 'taken_back'
+        said = 'Approved for this send only, and taken back after it.'
+      }
+      const messageId = `msg-data-${run.outbox.length + 1}`
+      x.step('policy_check', {
+        tier: preview.tier, recipient: name, sent: [preview.label], withheld: [], entities, files: preview.files, messageId, approval,
+        decision: `Sent by the operator, as confirmed: the data of ${entities.length} ${entities.length === 1 ? 'entity' : 'entities'}. ${said}`,
+      })
+      run.outbox.push({ messageId, status: 'pending', kind: 'files' })
+      run.queue.push({ delay: DELIVERY_MS, deliver: messageId })
+      extra.entities = entities
+    }
     x.send(act, text || defaults[act], extra)
     x.react(act === 'escalate' ? 'escalate_act' : act)
     return { status: run.status, convState: conversationState(run.steps) }
