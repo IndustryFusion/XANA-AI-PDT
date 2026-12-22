@@ -15,14 +15,27 @@
 //
 import { Fragment, useState } from 'react'
 import { useData } from '../../data/useData'
-import { Button, Card, DataView, ErrorState, LoadingState, StatusBadge } from '../../ui/components'
+import { Button, Card, DataView, ErrorState, LoadingState, StatusBadge, Tabs } from '../../ui/components'
 import { formatClock, formatTime, percent } from '../../ui/format'
+import { paneReader, usePane } from '../../ui/panes'
 import { ActionDialog, VALIDATION, label, short } from '../kms/KmsAction'
+import FlinkLogs from './FlinkLogs'
 import KmsPackages from './KmsPackages'
+import { streamVerdict } from './verdict'
 import './flink.css'
 
 /** How often the area reads again while it is open. */
 export const REFRESH_MS = 15_000
+
+/** The panes of the Flink area, each with its own address: /flink#<id>. The first is the default. */
+export const FLINK_PANES = [
+  { id: 'health', label: 'Health' },
+  { id: 'deployment', label: 'Deployment' },
+  { id: 'logs', label: 'Logs' },
+]
+
+/** The pane the address names, or Health. */
+export const paneOf = paneReader(FLINK_PANES.map((p) => p.id))
 
 const number = (value) => (value == null ? '—' : Number(value).toLocaleString())
 const gigabytes = (bytes) => (bytes == null ? '—' : `${(bytes / 1024 ** 3).toFixed(1)} GB`)
@@ -64,81 +77,118 @@ function SourceError({ title, error, onRetry }) {
 
 /* ── Cluster ────────────────────────────────────────────────────────────── */
 
+/**
+ * The Flink cluster, headed by the one verdict on stream processing (see streamVerdict): the overview's health, or
+ * unhealthy with the error and the address tried while Flink can't be read.
+ */
 function Cluster({ result }) {
+  const verdict = streamVerdict(result)
+  const failed = result.status === 'error'
   return (
     <Card title="Cluster" className="flink__cluster">
-      <DataView result={result} loadingLabel="Reading Flink…" errorTitle="Could not read Flink">
-        {(o) => {
-          const c = o.cluster
-          return (
-            <div className="stack">
-              <dl className="flink__facts">
-                <div><dt>Flink version</dt><dd>{o.version ?? '—'}</dd></div>
-                <div>
-                  <dt>TaskManagers</dt>
-                  <dd data-testid="taskmanager-count">
-                    {c.taskmanagers === 0 ? <StatusBadge kind="streamHealth" value="unhealthy" label="0" /> : c.taskmanagers}
-                  </dd>
-                </div>
-                <div><dt>Slots</dt><dd data-testid="slots">{`${c.slotsTotal} slots, ${c.slotsFree} free`}</dd></div>
-                {c.deployments?.map((d) => (
-                  <div key={d.name}><dt>{d.name}</dt><dd>{[d.lifecycle, d.jobManager && `JobManager ${d.jobManager}`].filter(Boolean).join(', ') || '—'}</dd></div>
-                ))}
-              </dl>
-              {c.taskmanagerList.length > 0 && (
-                <div className="table-wrap">
-                  <table className="table">
-                    <caption className="visually-hidden">TaskManagers</caption>
-                    <thead>
-                      <tr><th scope="col">TaskManager</th><th scope="col">Slots</th><th scope="col">CPU</th><th scope="col">Memory</th></tr>
-                    </thead>
-                    <tbody>
-                      {c.taskmanagerList.map((t) => (
-                        <tr key={t.id} data-testid="taskmanager">
-                          <th scope="row" className="mono">{t.id}</th>
-                          <td>{`${t.slots ?? '—'} slots, ${t.freeSlots ?? '—'} free`}</td>
-                          <td>{t.cpuCores ?? '—'}</td>
-                          <td>
-                            {gigabytes(t.memory.processBytes)}
-                            <span className="muted"> · heap {gigabytes(t.memory.taskHeapBytes)}, managed {gigabytes(t.memory.managedBytes)}</span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {c.pods?.length > 0 && (
-                <ul className="flink__pods" aria-label="Flink pods">
-                  {c.pods.map((p) => (
-                    <li key={p.name} className="row">
-                      <StatusBadge kind="health" value={p.ready ? 'ok' : 'error'} label={p.ready ? 'Ready' : (p.phase ?? 'Not ready')} />
-                      <span className="mono">{p.name}</span>
-                      {p.restarts > 0 && <span className="muted">{`${p.restarts} restart${p.restarts === 1 ? '' : 's'}`}</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )
-        }}
-      </DataView>
+      <div className="stack">
+        {verdict && (
+          <div className="row flink__summary">
+            <Health health={verdict} />
+            {!failed && <ReadAt at={result.data?.checkedAt} />}
+          </div>
+        )}
+        {failed ? <Unread error={result.error} onRetry={result.retry} /> : <ClusterFacts result={result} />}
+      </div>
     </Card>
+  )
+}
+
+/** Flink could not be read: where it was looked for and what to check; the verdict above says why. */
+function Unread({ error, onRetry }) {
+  return (
+    <div className="state state--error" role="alert">
+      <p className="state__title">Could not read Flink</p>
+      {error?.details?.probe && <div className="muted mono" data-testid="probe">{error.details.probe}</div>}
+      {error?.details?.hint && <div className="muted">{error.details.hint}</div>}
+      {onRetry && <Button onClick={onRetry}>Retry</Button>}
+    </div>
+  )
+}
+
+function ClusterFacts({ result }) {
+  return (
+    <DataView result={result} loadingLabel="Reading Flink…" errorTitle="Could not read Flink">
+      {(o) => {
+        const c = o.cluster
+        return (
+          <div className="stack">
+            <dl className="flink__facts">
+              <div><dt>Flink version</dt><dd>{o.version ?? '—'}</dd></div>
+              <div>
+                <dt>TaskManagers</dt>
+                <dd data-testid="taskmanager-count">
+                  {c.taskmanagers === 0 ? <StatusBadge kind="streamHealth" value="unhealthy" label="0" /> : c.taskmanagers}
+                </dd>
+              </div>
+              <div><dt>Slots</dt><dd data-testid="slots">{`${c.slotsTotal} slots, ${c.slotsFree} free`}</dd></div>
+              {c.deployments?.map((d) => (
+                <div key={d.name}><dt>{d.name}</dt><dd>{[d.lifecycle, d.jobManager && `JobManager ${d.jobManager}`].filter(Boolean).join(', ') || '—'}</dd></div>
+              ))}
+            </dl>
+            {c.taskmanagerList.length > 0 && (
+              <div className="table-wrap">
+                <table className="table">
+                  <caption className="visually-hidden">TaskManagers</caption>
+                  <thead>
+                    <tr><th scope="col">TaskManager</th><th scope="col">Slots</th><th scope="col">CPU</th><th scope="col">Memory</th></tr>
+                  </thead>
+                  <tbody>
+                    {c.taskmanagerList.map((t) => (
+                      <tr key={t.id} data-testid="taskmanager">
+                        <th scope="row" className="mono">{t.id}</th>
+                        <td>{`${t.slots ?? '—'} slots, ${t.freeSlots ?? '—'} free`}</td>
+                        <td>{t.cpuCores ?? '—'}</td>
+                        <td>
+                          {gigabytes(t.memory.processBytes)}
+                          <span className="muted"> · heap {gigabytes(t.memory.taskHeapBytes)}, managed {gigabytes(t.memory.managedBytes)}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {c.pods?.length > 0 && (
+              <ul className="flink__pods" aria-label="Flink pods">
+                {c.pods.map((p) => (
+                  <li key={p.name} className="row">
+                    <StatusBadge kind="health" value={p.ready ? 'ok' : 'error'} label={p.ready ? 'Ready' : (p.phase ?? 'Not ready')} />
+                    <span className="mono">{p.name}</span>
+                    {p.restarts > 0 && <span className="muted">{`${p.restarts} restart${p.restarts === 1 ? '' : 's'}`}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )
+      }}
+    </DataView>
   )
 }
 
 /* ── Jobs ───────────────────────────────────────────────────────────────── */
 
-function Health({ health, detail }) {
+/** The verdict on stream processing, with its reason; shown once, in the Cluster section. */
+function Health({ health }) {
   return (
     <div className="stack flink__health">
       <div className="row" data-testid="stream-health">
         <StatusBadge kind="streamHealth" value={health.status} label={`Stream processing: ${STREAM_HEALTH_LABEL[health.status]}`} />
       </div>
-      {health.reason && <p>{health.reason}</p>}
-      {detail}
+      {health.reason && <p data-testid="stream-health-reason">{health.reason}</p>}
     </div>
   )
+}
+
+/** Where the verdict on stream processing is: the Health pane. The Jobs section gives none of its own. */
+function HealthLink() {
+  return <a href="#health" className="muted" data-testid="health-link">Stream-processing health: see the Health pane</a>
 }
 
 const STREAM_HEALTH_LABEL = { healthy: 'Healthy', degraded: 'Degraded', unhealthy: 'Unhealthy' }
@@ -229,16 +279,16 @@ function Jobs({ result, round, revision = 0, onKmsChanged }) {
   return (
     <Card title="Jobs" className="flink__jobs">
       {failed && (
-        <Health
-          health={{ status: 'unhealthy', reason: null }}
-          detail={<SourceError title="Could not read Flink" error={result.error} onRetry={result.retry} />}
-        />
+        <div className="stack">
+          <HealthLink />
+          <SourceError title="Could not read Flink" error={result.error} onRetry={result.retry} />
+        </div>
       )}
       {!failed && !o && <LoadingState label="Reading the jobs…" />}
       {!failed && o && (
         <div className="stack">
           <div className="row flink__summary">
-            <Health health={o.health} />
+            <HealthLink />
             <ReadAt at={o.checkedAt} />
           </div>
           <div className="table-wrap">
@@ -370,29 +420,41 @@ function Kafka({ round }) {
 }
 
 /**
- * Flink area, read-only: the Flink cluster, the jobs with the health of stream processing and their
- * backpressure (the cluster left, the jobs right), Kafka's health with its topics and consumers on request, and KMS packages. Each section loads and fails on its own; the area reads again every
- * 15 seconds while open.
+ * Flink area in panes, each with its own address: Health (the Flink cluster headed by the one verdict on stream
+ * processing, computed once by streamVerdict and shown nowhere else, and
+ * Kafka's health with its topics and consumers on request), Deployment (the jobs with their backpressure, and KMS
+ * packages; the KMS deployer's actions only for an operator allowed to) and Logs (each job's exceptions and restarts,
+ * and the history of KMS actions). Each section loads and fails on its own; the area reads again every 15 seconds
+ * while open.
  */
 export default function Flink() {
   const [round, setRound] = useState(0)
+  const [pane, choose] = usePane(paneOf)
   // Bumped when the validation is undeployed from its job, so the KMS section reads what it holds again.
   const [kmsRevision, setKmsRevision] = useState(0)
   const overview = useData('streaming', 'getFlinkOverview', [{ fresh: round > 0 }], { refreshMs: REFRESH_MS, refreshKey: round })
+  const content = {
+    health: (
+      <div className="flink__top">
+        <Cluster result={overview} />
+        <Kafka round={round} />
+      </div>
+    ),
+    deployment: (
+      <div className="stack flink__sections">
+        <Jobs result={overview} round={round} revision={kmsRevision} onKmsChanged={() => setKmsRevision((r) => r + 1)} />
+        <KmsPackages round={round + kmsRevision} refreshMs={REFRESH_MS} />
+      </div>
+    ),
+    logs: <FlinkLogs overview={overview} round={round + kmsRevision} refreshMs={REFRESH_MS} />,
+  }
   return (
     <section className="page flink" aria-labelledby="page-title">
       <div className="page__header">
         <h1 id="page-title">Flink</h1>
         <Button size="sm" onClick={() => setRound((r) => r + 1)}>Read again</Button>
       </div>
-      <div className="stack flink__sections">
-        <div className="flink__top">
-          <Cluster result={overview} />
-          <Jobs result={overview} round={round} revision={kmsRevision} onKmsChanged={() => setKmsRevision((r) => r + 1)} />
-        </div>
-        <Kafka round={round} />
-        <KmsPackages round={round + kmsRevision} refreshMs={REFRESH_MS} />
-      </div>
+      <Tabs label="Flink panes" value={pane} onChange={choose} tabs={FLINK_PANES.map((p) => ({ ...p, content: content[p.id] }))} />
     </section>
   )
 }

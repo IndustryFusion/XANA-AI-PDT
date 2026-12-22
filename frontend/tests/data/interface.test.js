@@ -22,7 +22,7 @@ import { areas, bindArea, DataError } from '../../src/data'
 import { writeControls } from '../../src/data/sources/mock/controls'
 import { store } from '../../src/data/sources/mock'
 import { MOCK_DATASPACE_SECRET } from '../../src/data/sources/mock/dataspaceArea'
-import { CORE_ID } from '../../src/data/sources/mock/streamingArea'
+import { CORE_ID, VALIDATION_ID } from '../../src/data/sources/mock/streamingArea'
 import { EARLIER_JOB, NEW_DIGEST } from '../../src/data/sources/mock/kmsArea'
 import { addRun, findRun, resetMock, signInMock } from '../helpers'
 
@@ -159,6 +159,7 @@ describe('mock source matches the documented shapes', () => {
     },
     streaming: {
       getJobBackpressure: () => [CORE_ID],
+      getJobExceptions: () => [VALIDATION_ID],
     },
     users: {
       listUsers: signedIn({ search: 'smith' }),
@@ -175,6 +176,7 @@ describe('mock source matches the documented shapes', () => {
       startAction: () => [{ target: 'model', action: 'import', digest: NEW_DIGEST, dryRun: true }],
       getAction: () => [EARLIER_JOB],
       removePackage: () => [NEW_DIGEST],
+      listKmsHistory: () => [{ limit: 10 }],
     },
   }
   const implemented = Object.entries(SHAPES).filter(([area]) => OPERATIONS[area]).flatMap(([area, ops]) => Object.keys(ops).map((op) => [area, op]))

@@ -1,0 +1,63 @@
+{
+  "note": "Generated from the backend's routes with stand-ins for Flink's REST interface and the KMS deployer (no cluster).",
+  "method": "GET",
+  "path": "/api/kms/history?limit=50",
+  "status": 200,
+  "body": {
+    "enabled": true,
+    "actions": [
+      {
+        "operator": "alex",
+        "action": "deploy",
+        "target": "validation",
+        "dry_run": true,
+        "package": {
+          "name": "example",
+          "version": "1.0.0",
+          "digest": "sha256:2de4dcc5b671a425634a61ed660811d5a622c55afc23b693a64896b659e6c3c7"
+        },
+        "job": "kms-xana-validation-deploy-20261222110538-4646",
+        "result": "running",
+        "reason": null,
+        "id": 3,
+        "at": "2026-12-22T11:05:38.440950+00:00",
+        "finished_at": null
+      },
+      {
+        "operator": "kim",
+        "action": "undeploy",
+        "target": "validation",
+        "dry_run": true,
+        "package": {
+          "name": "example",
+          "version": "0.9.0",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "job": null,
+        "result": "refused",
+        "reason": "Only an operator with the role kms-admin can deploy packages.",
+        "id": 2,
+        "at": "2026-12-22T11:05:38.436754+00:00",
+        "finished_at": null
+      },
+      {
+        "operator": "alex",
+        "action": "deploy",
+        "target": "validation",
+        "dry_run": false,
+        "package": {
+          "name": "example",
+          "version": "1.0.0",
+          "digest": "sha256:2de4dcc5b671a425634a61ed660811d5a622c55afc23b693a64896b659e6c3c7"
+        },
+        "job": "kms-xana-validation-deploy-20261222110538-d723",
+        "result": "failed",
+        "reason": "busy: another deploy holds the Lease",
+        "id": 1,
+        "at": "2026-12-22T11:05:38.421243+00:00",
+        "finished_at": "2026-12-22T11:05:38.425580+00:00"
+      }
+    ],
+    "detail": null
+  }
+}

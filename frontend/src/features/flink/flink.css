@@ -15,7 +15,7 @@
  */
 
 /* Flink area: facts, tables, the topics and their consumers. */
-/* The cluster left, the jobs right; one above the other on a narrow screen. */
+/* Health: the cluster left, Kafka right; one above the other on a narrow screen. */
 .flink__top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-4, 1rem); align-items: start; }
 @media (max-width: 64rem) { .flink__top { grid-template-columns: minmax(0, 1fr); } }
 .flink__details > summary { cursor: pointer; }
@@ -42,3 +42,6 @@
 .flink__steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1, 0.25rem); }
 .flink__log { max-height: 16rem; overflow: auto; font-size: 0.8rem; white-space: pre-wrap; word-break: break-all; }
 .flink__error { color: var(--color-danger, #b42318); }
+
+/* Logs: a job's exceptions, the history of KMS actions. */
+.flink__exception { overflow-wrap: anywhere; font-weight: 600; }

@@ -14,7 +14,10 @@
 // limitations under the License.
 //
 
-/** Stream processing (`/api/streaming`), read-only: the Flink overview, a job's backpressure, Kafka consumer lag. */
+/**
+ * Stream processing (`/api/streaming`), read-only: the Flink overview, a job's backpressure and exceptions, Kafka
+ * consumer lag.
+ */
 import { request, seg } from './http'
 
 const fresh = (options) => (options?.fresh ? { fresh: 'true' } : {})
@@ -23,5 +26,9 @@ export const streaming = {
   getFlinkOverview: (options) => request('streaming', 'GET', '/api/streaming/flink', { params: fresh(options) }),
   getJobBackpressure: (jobId, options) =>
     request('streaming', 'GET', `/api/streaming/flink/jobs/${seg(jobId)}/backpressure`, { params: fresh(options) }),
+  getJobExceptions: (jobId, options) =>
+    request('streaming', 'GET', `/api/streaming/flink/jobs/${seg(jobId)}/exceptions`, {
+      params: { ...fresh(options), ...(options?.limit ? { limit: String(options.limit) } : {}) },
+    }),
   getKafkaLag: (options) => request('streaming', 'GET', '/api/streaming/kafka/lag', { params: fresh(options) }),
 }

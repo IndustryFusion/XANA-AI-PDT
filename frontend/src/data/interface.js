@@ -52,10 +52,11 @@ export const OPERATIONS = {
   // The machine manuals of the operator's realm, which the agent searches during a round.
   knowledgeBase: ['listDocuments', 'uploadDocument', 'getIngestJob', 'updateDescription', 'deleteDocument', 'query'],
   system: ['getHealth', 'getServiceSettings', 'saveServiceSettings', 'listAllowedContexts', 'checkContext', 'allowContext', 'removeAllowedContext'],
-  // Read-only: the Flink cluster and its jobs, a job's backpressure, Kafka consumer lag.
-  streaming: ['getFlinkOverview', 'getJobBackpressure', 'getKafkaLag'],
-  // KMS packages: what the validation and the model hold, upload, deploy/undeploy through the platform's deployer.
-  kms: ['getKmsState', 'uploadPackage', 'startAction', 'getAction', 'removePackage'],
+  // Read-only: the Flink cluster and its jobs, a job's backpressure and exceptions, Kafka consumer lag.
+  streaming: ['getFlinkOverview', 'getJobBackpressure', 'getJobExceptions', 'getKafkaLag'],
+  // KMS packages: what the validation and the model hold, upload, deploy/undeploy through the platform's deployer,
+  // and the history of every deploy, undeploy and import asked for.
+  kms: ['getKmsState', 'uploadPackage', 'startAction', 'getAction', 'removePackage', 'listKmsHistory'],
   // The realm's users, for a tenant superuser: list, create, role sets, disable/enable, reset, delete, and the record.
   users: ['listUsers', 'createUser', 'setUserRoles', 'disableUser', 'enableUser', 'resetUserPassword', 'deleteUser', 'listUserActions'],
 }
@@ -119,6 +120,9 @@ export const KMS_PHASES = ['pending', 'running', 'catching_up', 'finished']
 /** pending: the Job's Pod has not started; running; finished: the result is read. */
 export const KMS_ACTION_STATES = ['pending', 'running', 'finished']
 /** The deployer's outcomes, by its exit code 0–5. */
+/** The result of an action in the history: its Job runs, it succeeded, it failed (also: its Job could not start), or it
+ * was refused before any Job. */
+export const KMS_HISTORY_RESULTS = ['running', 'ok', 'failed', 'refused']
 export const KMS_OUTCOMES = ['succeeded', 'failed', 'invalid', 'rejected', 'busy', 'precondition']
 export const KMS_STEP_STATES = ['started', 'completed', 'failed']
 
@@ -421,6 +425,14 @@ const kmsAction = {
   resync: { $optional: { step: 'number', steps: 'number', name: 'string', status: 'string' } },
 }
 
+const kmsHistoryEntry = {
+  id: 'number', at: 'date', operator: 'string', action: { $enum: ['deploy', 'undeploy', 'import'] }, target: { $enum: KMS_TARGETS },
+  dryRun: 'boolean', package: { $optional: kmsPackageRef }, job: '?string', result: { $enum: KMS_HISTORY_RESULTS }, reason: '?string', finishedAt: '?date',
+}
+const jobException = {
+  at: '?date', name: 'string', message: '?string', stacktrace: '?string', task: '?string', location: '?string', taskmanager: '?string', concurrent: 'number',
+}
+
 export const SHAPES = {
   session: {
     getAuthConfig: { enabled: 'boolean', provider: 'string' },
@@ -599,6 +611,15 @@ export const SHAPES = {
         id: 'string', name: 'string', parallelism: '?number', level: { $enum: BACKPRESSURE_LEVELS }, ratio: '?number', busyRatio: '?number',
       }],
     },
+    getJobExceptions: {
+      jobId: 'string', name: '?string', state: '?string',
+      // null: Flink gave no restart count (see problems).
+      restarts: '?number',
+      exceptions: [jobException],
+      truncated: 'boolean',
+      checkedAt: 'date',
+      problems: ['string'],
+    },
     getKafkaLag: {
       checkedAt: 'date',
       bootstrap: 'string',
@@ -630,6 +651,7 @@ export const SHAPES = {
     removePackage: { removed: kmsPackageRef },
     startAction: kmsAction,
     getAction: kmsAction,
+    listKmsHistory: { enabled: 'boolean', actions: [kmsHistoryEntry], detail: '?string' },
   },
   users: {
     // Off (`configured: false`, with the reason): the role sets, but no users.

@@ -277,6 +277,17 @@ const DATASPACE_SYSTEM_STATES = [
     await kb(page).getByRole('button', { name: 'Delete Scanned wiring diagrams.pdf' }).click()
     await expect(page.getByRole('dialog')).toBeVisible()
   }],
+  ['flink deployment pane', {}, async (page) => {
+    await page.goto('/flink#deployment')
+    await expect(page.getByRole('region', { name: 'Jobs' }).getByTestId('health-link')).toBeVisible()
+    await expect(page.getByRole('region', { name: 'KMS packages' }).getByTestId('kms-target-validation')).toBeVisible()
+  }],
+  ['flink logs pane with a job\'s exception and the KMS actions', {}, async (page) => {
+    await page.goto('/flink#logs')
+    await expect(page.getByTestId('job-exception').first()).toBeVisible()
+    await page.getByTestId('job-exception').first().getByText('Stack trace').click()
+    await expect(page.getByTestId('kms-history-entry').first()).toBeVisible()
+  }],
   ['documents (RAG) test query results', {}, async (page) => {
     await page.goto('/system#documents')
     await kb(page).getByLabel('Question').fill('hydraulic pressure drop')

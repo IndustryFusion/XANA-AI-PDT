@@ -14,8 +14,9 @@
 // limitations under the License.
 //
 
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Tabs } from '../../ui/components'
+import { paneReader, usePane } from '../../ui/panes'
 import AllowedContexts from './AllowedContexts'
 import BulkDeletions from './BulkDeletions'
 import HealthSection, { AccessSection } from './HealthSection'
@@ -32,37 +33,11 @@ export const SYSTEM_PANES = [
   { id: 'logs', label: 'Logs' },
   { id: 'documents', label: 'Documents (RAG)' },
 ]
-const PANE_IDS = SYSTEM_PANES.map((p) => p.id)
 // Addresses the panes had before, still followed.
 const ALIASES = { manuals: 'documents' }
 
 /** The pane the address names, or the first. */
-export function paneOf(hash) {
-  const id = decodeURIComponent(String(hash ?? '').replace(/^#/, '')).toLowerCase()
-  const known = ALIASES[id] ?? id
-  return PANE_IDS.includes(known) ? known : PANE_IDS[0]
-}
-
-/** The pane in the address's fragment, kept in step with back and forward; choosing one adds a history entry. */
-function usePane() {
-  const [pane, setPane] = useState(() => paneOf(window.location.hash))
-  useEffect(() => {
-    const sync = () => setPane(paneOf(window.location.hash))
-    window.addEventListener('hashchange', sync)
-    window.addEventListener('popstate', sync)
-    return () => {
-      window.removeEventListener('hashchange', sync)
-      window.removeEventListener('popstate', sync)
-    }
-  }, [])
-  const choose = useCallback((id) => {
-    if (id !== paneOf(window.location.hash)) {
-      window.history.pushState(null, '', `${window.location.pathname}${window.location.search}#${id}`)
-    }
-    setPane(id)
-  }, [])
-  return [pane, choose]
-}
+export const paneOf = paneReader(SYSTEM_PANES.map((p) => p.id), ALIASES)
 
 /**
  * System area in panes: Health (the dependencies), Access (the session and what the operator may do),
@@ -71,7 +46,7 @@ function usePane() {
  */
 export default function System() {
   const [round, setRound] = useState(0)
-  const [pane, choose] = usePane()
+  const [pane, choose] = usePane(paneOf)
   const checkAgain = () => setRound((r) => r + 1)
   const content = {
     health: <HealthSection round={round} onCheckAgain={checkAgain} />,

@@ -22,7 +22,19 @@ import { renderApp } from '../helpers'
 
 const open = (streaming = {}, controls = {}) =>
   renderApp({ path: '/flink', controls: { authEnabled: false, streaming, ...controls } })
-const region = (name) => screen.findByRole('region', { name })
+// The pane each section is on: Health is shown first.
+const PANE = { Cluster: 'Health', Kafka: 'Health', Jobs: 'Deployment' }
+
+/** Chooses a pane unless it is shown. */
+async function show(label) {
+  const tab = await screen.findByRole('tab', { name: label })
+  if (tab.getAttribute('aria-selected') !== 'true') await userEvent.click(tab)
+}
+
+async function region(name) {
+  await show(PANE[name])
+  return screen.findByRole('region', { name })
+}
 
 /** The Kafka section with its topics and consumers shown. */
 async function kafka() {
@@ -35,6 +47,13 @@ async function kafka() {
 
 async function jobs() {
   const section = await region('Jobs')
+  await within(section).findByRole('table', { name: 'Jobs' })
+  return section
+}
+
+/** The Cluster section with the verdict on stream processing shown: the one place it is. */
+async function health() {
+  const section = await region('Cluster')
   await within(section).findByTestId('stream-health')
   return section
 }
@@ -49,8 +68,8 @@ describe('Flink area', () => {
     expect(within(cluster).getAllByTestId('taskmanager')).toHaveLength(2)
     expect(within(cluster).getAllByTestId('taskmanager')[0]).toHaveTextContent(/3 slots, 1 free/)
     expect(within(cluster).getAllByTestId('taskmanager')[0]).toHaveTextContent(/2\.4 GB/)
+    expect(within(await health()).getByTestId('stream-health')).toHaveTextContent('Stream processing: Healthy')
     const section = await jobs()
-    expect(within(section).getByTestId('stream-health')).toHaveTextContent('Stream processing: Healthy')
     const table = within(section).getByRole('table', { name: 'Jobs' })
     expect(within(table).getByText('Core Services')).toBeVisible()
     expect(within(table).getByText('iff/shacl-validation')).toBeVisible()
@@ -61,13 +80,16 @@ describe('Flink area', () => {
     expect(screen.getAllByText(/Read at/).length).toBeGreaterThan(0)
   })
 
-  test('layout: the cluster left of the jobs, in one row above Kafka', async () => {
+  test('layout: the cluster left of Kafka in the Health pane; the jobs in the Deployment pane', async () => {
     open()
     const cluster = await region('Cluster')
     const top = cluster.parentElement
     expect(top).toHaveClass('flink__top')
-    expect([...top.children]).toEqual([cluster, await region('Jobs')])
-    expect(top.compareDocumentPosition(await region('Kafka')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect([...top.children]).toEqual([cluster, await region('Kafka')])
+    expect(screen.queryByRole('region', { name: 'Jobs' })).toBeNull()
+    expect(within(cluster).getByTestId('stream-health')).toHaveTextContent('Stream processing: Healthy')
+    await region('Jobs')
+    expect(screen.queryByRole('region', { name: 'Cluster' })).toBeNull()
   })
 
   test('no TaskManager: 0 TaskManagers and 0 slots, marked as a problem', async () => {
@@ -91,22 +113,22 @@ describe('Flink area', () => {
 
   test('only Core Services: degraded, with the reason', async () => {
     open({ validationStopped: true })
-    const section = await jobs()
+    const section = await health()
     expect(within(section).getByTestId('stream-health')).toHaveTextContent('Stream processing: Degraded')
     expect(within(section).getByText('SHACL validation is not running.')).toBeVisible()
   })
 
   test('Core Services stopped: unhealthy, and the cancelled job stays listed', async () => {
     open({ coreStopped: true })
+    expect(within(await health()).getByTestId('stream-health')).toHaveTextContent('Stream processing: Unhealthy')
     const section = await jobs()
-    expect(within(section).getByTestId('stream-health')).toHaveTextContent('Stream processing: Unhealthy')
     const core = within(section).getByText('Core Services').closest('tr')
     expect(within(core).getByText('Canceled')).toBeVisible()
   })
 
   test('running again: after the next reading the health is healthy, and the reason is gone', async () => {
     open({ coreStopped: true })
-    const section = await jobs()
+    const section = await health()
     expect(within(section).getByTestId('stream-health')).toHaveTextContent('Stream processing: Unhealthy')
     writeControls({ streaming: {} })
     await userEvent.click(screen.getByRole('button', { name: 'Read again' }))
@@ -116,10 +138,16 @@ describe('Flink area', () => {
 
   test('Flink not reachable: unhealthy, with what was tried; Kafka lag still shown', async () => {
     open({ flinkDown: true })
-    const section = await region('Jobs')
-    expect(await within(section).findByTestId('stream-health')).toHaveTextContent('Stream processing: Unhealthy')
-    expect(within(section).getByText(/Flink can't be reached/)).toBeVisible()
+    const section = await health()
+    expect(within(section).getByTestId('stream-health')).toHaveTextContent('Stream processing: Unhealthy')
+    expect(within(section).getByTestId('stream-health-reason')).toHaveTextContent("Flink can't be reached (ConnectError).")
     expect(within(section).getByText('http://flink-deployment-rest.iff.svc.cluster.local:8081')).toBeVisible()
+    expect(within(section).getByRole('button', { name: 'Retry' })).toBeVisible()
+    // The Jobs section shows the error, and no verdict of its own.
+    const jobsSection = await region('Jobs')
+    expect(await within(jobsSection).findByText(/Flink can't be reached/)).toBeVisible()
+    expect(within(jobsSection).queryByTestId('stream-health')).toBeNull()
+    expect(within(jobsSection).getByTestId('health-link')).toHaveAttribute('href', '#health')
     const lag = await kafka()
     expect(within(lag).getByText('iff.alerts')).toBeVisible()
   })
@@ -195,21 +223,26 @@ describe('Flink area', () => {
     expect(within(flink).getAllByText(/Flink job/)).toHaveLength(2)
   })
 
-  test('read-only: no action but reading again and showing vertices', async () => {
+  test('read-only: in no pane an action but reading again and showing vertices', async () => {
     open()
-    await jobs()
+    const page = () => screen.getByRole('heading', { name: 'Flink', level: 1 }).closest('.page')
+    const names = () => within(page()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)
     await kafka()
-    const page = screen.getByRole('heading', { name: 'Flink', level: 1 }).closest('.page')
-    const names = within(page).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)
-    expect(names.length).toBeGreaterThan(1)
-    for (const name of names) expect(name).toMatch(/^(Vertices of |Read again)/)
+    await jobs()
+    await within(await region('Jobs')).findAllByRole('button', { name: /Vertices of / })
+    await show('Logs')
+    await screen.findByRole('region', { name: 'Job exceptions and restarts' })
+    for (const label of ['Health', 'Deployment', 'Logs']) {
+      await show(label)
+      for (const name of names()) expect(name).toMatch(/^(Vertices of |Read again)/)
+    }
   })
 
   test('read again: every section is read fresh', async () => {
     const overview = vi.spyOn(areas.streaming, 'getFlinkOverview')
     const lag = vi.spyOn(areas.streaming, 'getKafkaLag')
     open()
-    await jobs()
+    await kafka()
     await userEvent.click(screen.getByRole('button', { name: 'Read again' }))
     await waitFor(() => expect(overview).toHaveBeenCalledWith({ fresh: true }))
     expect(lag).toHaveBeenCalledWith({ fresh: true })
@@ -222,7 +255,7 @@ describe('Flink area', () => {
     try {
       const overview = vi.spyOn(areas.streaming, 'getFlinkOverview')
       open()
-      await jobs()
+      await health()
       const before = overview.mock.calls.length
       await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
       expect(overview.mock.calls.length).toBeGreaterThan(before)
@@ -231,6 +264,21 @@ describe('Flink area', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  test.each([
+    ['Flink up, both jobs running', 'Healthy', {}],
+    ['only Core Services running', 'Degraded', { validationStopped: true }],
+    ['Flink down', 'Unhealthy', { flinkDown: true }],
+  ])('one verdict, shown once: %s gives %s in the Cluster section and none in the Jobs section', async (_, verdict, streaming) => {
+    open(streaming)
+    const cluster = await health()
+    expect(within(cluster).getAllByTestId('stream-health')).toHaveLength(1)
+    expect(within(cluster).getByTestId('stream-health')).toHaveTextContent(`Stream processing: ${verdict}`)
+    const section = await region('Jobs')
+    await within(section).findByTestId('health-link')
+    expect(within(section).queryByTestId('stream-health')).toBeNull()
+    expect(screen.queryAllByTestId('stream-health')).toHaveLength(0) // the Health pane is hidden now
   })
 
   test('statement sets are not listed: the jobs\' states are enough', async () => {

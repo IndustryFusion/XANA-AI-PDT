@@ -20,7 +20,7 @@ import { areas } from '../../src/data'
 import { renderAppWith, signInMock } from '../helpers'
 
 const open = (kms = {}, controls = {}) =>
-  renderAppWith(signInMock, { path: '/flink', controls: { authEnabled: true, kms, ...controls } })
+  renderAppWith(signInMock, { path: '/flink#deployment', controls: { authEnabled: true, kms, ...controls } })
 const section = () => screen.findByRole('region', { name: 'KMS packages' })
 const target = async () => within(await section()).findByTestId('kms-target-validation')
 const jobs = () => screen.findByRole('region', { name: 'Jobs' })
@@ -168,7 +168,7 @@ describe('KMS packages', () => {
     const s = await section()
     await user.click(await within(s).findByRole('button', { name: 'Remove example 1.0.0…' }))
     const d = await screen.findByRole('dialog', { name: 'Remove example 1.0.0?' })
-    expect(d).toHaveTextContent('XANA forgets the uploaded file. The validation, the imported entities and the record stay as they are.')
+    expect(d).toHaveTextContent('XANA forgets the uploaded file. The validation, the imported entities and the deployer runs stay as they are.')
     await user.click(within(d).getByRole('button', { name: 'Remove' }))
     expect(await within(s).findByText('No package uploaded.')).toBeVisible()
     await waitFor(() => expect(within(s).getAllByTestId('kms-action')[0]).toHaveTextContent(/operatorRemoved from the listexample 1\.0\.0.*Succeeded/))

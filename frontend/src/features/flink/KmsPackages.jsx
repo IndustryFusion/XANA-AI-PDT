@@ -23,7 +23,9 @@ import { readAsDataUrl } from '../system/documents'
 import { ACTION_POLL_MS, ActionDialog, Digest, PackageStatus, Problems, VALIDATION, blockedBy, describeAction, label, packageStatus, short } from '../kms/KmsAction'
 
 /**
- * KMS packages in the Flink area: what the validation holds, the uploaded packages, and the record of every action.
+ * KMS packages in the Flink area: what the validation holds, the uploaded packages, and the deployer runs (each Job the
+ * KMS deployer ran and each removal). Who asked for which deploy, undeploy or import, refusals included, is the Logs
+ * pane's history of KMS actions.
  * An operator who may import uploads packages (the Data Explorer imports their main model); one with the admin role
  * deploys a package to the validation in a dialog that first runs it as a dry run. Undeploying the validation is an
  * action on its job, in the Jobs section.
@@ -60,7 +62,7 @@ export default function KmsPackages({ round = 0, refreshMs = 0, pollMs = ACTION_
         onConfirm={async () => { await kms.removePackage(removing.digest); reload() }}
         onClose={() => setRemoving(null)}
       >
-        <p>XANA forgets the uploaded file. The validation, the imported entities and the record stay as they are.</p>
+        <p>XANA forgets the uploaded file. The validation, the imported entities and the deployer runs stay as they are.</p>
       </ConfirmDialog>
     </Card>
   )
@@ -176,7 +178,7 @@ function Packages({ state, pollMs, onDeploy, onRemove, onUploaded }) {
           </div>
         )}
       {verifyError && <p className="flink__error" role="alert">{verifyError}</p>}
-      <Record actions={state.actions} />
+      <DeployerRuns actions={state.actions} />
       {state.problems?.length > 0 && (
         <ul className="flink__problems" data-testid="problems">
           {state.problems.map((p) => <li key={p} className="muted">{p}</li>)}
@@ -217,16 +219,20 @@ function Upload({ onUploaded }) {
   )
 }
 
-function Record({ actions }) {
+/** Each Job the KMS deployer ran for a package, and each removal, with its outcome: the latest 50. */
+function DeployerRuns({ actions }) {
   return (
     <>
-      <h3 className="flink__subheading">Record</h3>
+      <h3 className="flink__subheading">Deployer runs</h3>
+      <p className="muted" data-testid="deployer-runs-note">
+        Each Job the KMS deployer ran for a package (verify, deploy, undeploy, import) and each removal, with its outcome; the latest 50.
+      </p>
       {actions.length === 0
         ? <p className="muted">No action yet.</p>
         : (
           <div className="table-wrap">
             <table className="table">
-              <caption className="visually-hidden">Actions on KMS packages</caption>
+              <caption className="visually-hidden">Deployer runs</caption>
               <thead>
                 <tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Package</th><th scope="col">Digest</th><th scope="col">Outcome</th></tr>
               </thead>

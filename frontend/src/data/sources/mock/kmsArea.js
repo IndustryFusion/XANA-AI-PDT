@@ -20,7 +20,9 @@ import { applyControls, currentControls } from './controls'
  * Mock implementation of the `kms` area, as the backend drives the platform's deployer Job: the validation holds
  * `example 0.9.0` and `example 1.0.0` is uploaded; importing a package's main model creates its entities the first
  * time and updates them after. An action advances one step each time it is read. The development controls (`kms`)
- * turn KMS deployment off, take the roles away, make a target busy or make an action on a target fail.
+ * turn KMS deployment off, take the roles away, make a target busy or make an action on a target fail. Every deploy,
+ * undeploy and import asked for goes into the history, as the backend keeps it: refused, failed or running until its
+ * action ends; it starts with an earlier dry run and an undeploy refused to `kim`.
  */
 
 export const ROLE = 'kms-admin'
@@ -29,6 +31,9 @@ export const OLD_DIGEST = `sha256:${'9'.repeat(64)}`
 export const NEW_DIGEST = `sha256:${'1'.repeat(64)}`
 /** An earlier dry run in the record. */
 export const EARLIER_JOB = 'kms-xana-validation-deploy-mock-0000'
+/** The refusal in the history: an undeploy asked for by an operator without kms-admin. */
+export const REFUSED = { operator: 'kim', reason: 'Only an operator with the role kms-admin can deploy packages.' }
+const HISTORY_ACTIONS = ['deploy', 'undeploy', 'import']
 const STEPS = {
   deploy: ['lease', 'fetch', 'verify', 'deploy'], undeploy: ['lease', 'undeploy'], import: ['lease', 'fetch', 'verify', 'import'], verify: ['fetch', 'verify'],
 }
@@ -57,7 +62,15 @@ let state = null
 
 function initial() {
   const at = new Date(Date.now() - 3_600_000).toISOString()
+  const earlier = new Date(Date.now() - 5_400_000).toISOString()
   return {
+    history: [{
+      id: 2, at, operator: 'operator', action: 'deploy', target: 'validation', dryRun: true, package: { name: 'example', version: '1.0.0', digest: NEW_DIGEST },
+      job: EARLIER_JOB, result: 'ok', reason: null, finishedAt: at,
+    }, {
+      id: 1, at: earlier, operator: REFUSED.operator, action: 'undeploy', target: 'validation', dryRun: true,
+      package: { name: 'example', version: '0.9.0', digest: OLD_DIGEST }, job: null, result: 'refused', reason: REFUSED.reason, finishedAt: null,
+    }],
     deployed: { validation: { name: 'example', version: '0.9.0', digest: OLD_DIGEST } },
     imported: new Set(),
     built: new Map([[NEW_DIGEST, BUILD]]),
@@ -234,6 +247,37 @@ function remove(digest) {
   return { removed: pkg }
 }
 
+/** Who asks: the signed-in operator, or XANA when nobody is signed in. */
+const operatorName = () => (currentControls().authEnabled ? 'operator' : 'xana')
+
+function note(entry) {
+  const s = store()
+  s.history.unshift({ id: (s.history[0]?.id ?? 0) + 1, at: new Date().toISOString(), job: null, reason: null, finishedAt: null, ...entry })
+}
+
+/** Starts an action as the backend does; a deploy, undeploy or import goes into the history whatever comes of it. */
+function startRecorded(body = {}) {
+  const { target, action, digest = null, dryRun = true } = body
+  if (!HISTORY_ACTIONS.includes(action)) return start(body)
+  const s = store()
+  const named = action === 'undeploy' ? s.deployed.validation : s.packages.find((p) => p.digest === digest)
+  const base = { operator: operatorName(), action, target, dryRun: Boolean(dryRun), package: named ? ref(named) : digest ? { name: null, version: null, digest } : null }
+  try {
+    const answer = start(body)
+    note({ ...base, package: answer.package ?? base.package, job: answer.job, result: 'running' })
+    return answer
+  } catch (error) {
+    note({ ...base, result: error.kind === 'unavailable' ? 'failed' : 'refused', reason: error.message })
+    throw error
+  }
+}
+
+function history({ limit = 50 } = {}) {
+  if (settings().off) return { enabled: false, actions: [], detail: 'KMS deployment is off in this XANA.' }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw err('invalid', 'limit must be from 1 to 200.')
+  return { enabled: true, actions: store().history.slice(0, limit).map((e) => ({ ...e })), detail: null }
+}
+
 function start({ target, action, digest = null, dryRun = true } = {}, by = null) {
   if (!ALLOWED.includes(`${target}:${action}`)) throw err('invalid', `The ${target} can't be asked to ${action}.`)
   if (!by) requireRole(action === 'import' || action === 'verify')
@@ -351,6 +395,11 @@ function progress(job) {
       s.deployed.validation = ref(record.package)
     } else {
       Object.assign(record, { outcome: result.outcome, exitCode: code, result, make, finishedAt: new Date().toISOString() })
+      const entry = s.history.find((e) => e.job === record.job && !e.finishedAt)
+      if (entry) {
+        const ok = result.outcome === 'succeeded'
+        Object.assign(entry, { result: ok ? 'ok' : 'failed', reason: ok ? null : `${result.outcome}: ${result.message || result.outcome}`, finishedAt: record.finishedAt })
+      }
       if (code === 0 && !record.dryRun && record.target === 'model') s.imported.add(record.package.digest)
       else if (record.target === 'package') { if (result.prepared) s.built.set(record.package.digest, record.build) }
       else if (code === 0 && !record.dryRun) s.deployed[record.target] = record.action === 'deploy' ? ref(record.package) : null
@@ -368,7 +417,8 @@ export function createKmsArea() {
     getKmsState: withControls(() => kmsState()),
     uploadPackage: withControls((file) => upload(file)),
     removePackage: withControls((digest) => remove(digest)),
-    startAction: withControls((body) => start(body)),
+    startAction: withControls((body) => startRecorded(body)),
     getAction: withControls((job) => progress(job)),
+    listKmsHistory: withControls((options) => history(options)),
   }
 }

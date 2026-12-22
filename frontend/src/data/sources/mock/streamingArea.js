@@ -18,7 +18,7 @@ import { applyControls, currentControls } from './controls'
 
 /**
  * Mock implementation of the `streaming` area: a Flink session cluster with Core Services and the SHACL
- * validation running, and the platform's Kafka topics. The development controls (`streaming`) stop either job,
+ * validation running (the validation restarted twice, with its exceptions), and the platform's Kafka topics. The development controls (`streaming`) stop either job,
  * take Flink or Kafka down, add backpressure and lag.
  */
 
@@ -106,6 +106,45 @@ function backpressure(jobId) {
   return { jobId, level: vertices[0].level, vertices, checkedAt: new Date().toISOString() }
 }
 
+/** The exception history of the validation job: two failures a little while ago, each of which restarted it. */
+export const VALIDATION_EXCEPTION = {
+  name: 'java.lang.IllegalStateException',
+  message: 'Constraint record without an entity id',
+  task: 'Join -> Calc -> Sink: alerts (1/1)',
+}
+
+function exceptionsOf(jobId) {
+  const minutes = (n) => ago(n * 60_000)
+  if (jobId !== VALIDATION_ID) return { restarts: 0, exceptions: [] }
+  return {
+    restarts: 2,
+    exceptions: [
+      {
+        at: minutes(42), ...VALIDATION_EXCEPTION,
+        stacktrace: `${VALIDATION_EXCEPTION.name}: ${VALIDATION_EXCEPTION.message}\n\tat org.example.validation.ConstraintJoin.processElement(ConstraintJoin.java:118)\n\tat org.apache.flink.streaming.runtime.tasks.StreamTask.invoke(StreamTask.java:931)`,
+        location: '10.42.0.17:6122', taskmanager: 'flink-deployment-taskmanager-1-2', concurrent: 0,
+      },
+      {
+        at: minutes(97), name: 'java.util.concurrent.TimeoutException', message: 'Heartbeat of TaskManager timed out.',
+        stacktrace: 'java.util.concurrent.TimeoutException: Heartbeat of TaskManager timed out.\n\tat org.apache.flink.runtime.heartbeat.HeartbeatMonitorImpl.run(HeartbeatMonitorImpl.java:158)',
+        task: 'Source: attributes_source -> Calc (1/1)', location: '10.42.0.18:6122', taskmanager: 'flink-deployment-taskmanager-1-1', concurrent: 1,
+      },
+    ],
+  }
+}
+
+function jobExceptions(jobId, { limit = 10 } = {}) {
+  const c = settings()
+  if (c.flinkDown) throw err('unavailable', 'Flink can\'t be reached (ConnectError).', { probe: FLINK_URL, hint: 'Is the FlinkDeployment\'s JobManager running?' })
+  const job = overview().jobs.find((j) => j.id === jobId)
+  if (!job) throw err('not_found', 'Flink doesn\'t know this job.')
+  const { restarts, exceptions } = exceptionsOf(jobId)
+  return {
+    jobId, name: job.name, state: job.state, restarts, exceptions: exceptions.slice(0, limit), truncated: exceptions.length > limit,
+    checkedAt: new Date().toISOString(), problems: [],
+  }
+}
+
 /** The backend's defaults: behind = at least 100 records, in 3 readings in a row, against the end of 30 s ago. */
 export const GRACE = { minRecords: 100, samples: 3, stalenessS: 30 }
 
@@ -143,6 +182,7 @@ export function createStreamingArea() {
   return {
     getFlinkOverview: withControls(() => overview()),
     getJobBackpressure: withControls((jobId) => backpressure(jobId)),
+    getJobExceptions: withControls((jobId, options) => jobExceptions(jobId, options)),
     getKafkaLag: withControls(() => kafkaLag()),
   }
 }

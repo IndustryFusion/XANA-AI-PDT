@@ -25,4 +25,6 @@ export const kms = {
   startAction: ({ target, action, digest = null, dryRun = true }) =>
     request('kms', 'POST', '/api/kms/actions', { body: { target, action, digest, dry_run: dryRun } }),
   getAction: (job) => request('kms', 'GET', `/api/kms/actions/${seg(job)}`),
+  listKmsHistory: (options) =>
+    request('kms', 'GET', '/api/kms/history', { params: options?.limit ? { limit: String(options.limit) } : {} }),
 }

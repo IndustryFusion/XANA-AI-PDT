@@ -237,13 +237,21 @@ export const KMS_STEP = {
   failed: { label: 'Failed', tone: 'danger' },
 }
 
+/** An action in the history of KMS actions; a success reads as in the deployer runs (KMS_OUTCOME). */
+export const KMS_HISTORY_RESULT = {
+  running: { label: 'Running', tone: 'progress' },
+  ok: { label: KMS_OUTCOME.succeeded.label, tone: 'success' },
+  failed: { label: 'Failed', tone: 'danger' },
+  refused: { label: 'Refused', tone: 'warning' },
+}
+
 export const STATUS_KINDS = {
   run: RUN_STATUS, severity: SEVERITY, health: HEALTH, access: ACCESS, connection: CONNECTION,
   delivery: DELIVERY, conversation: CONVERSATION, outcome: INCIDENT_OUTCOME,
   alert: ALERT_STATUS, live: LIVE_UPDATES, import: IMPORT_RESULT, confidence: CONFIDENCE,
   policy: POLICY, request: CAPABILITY_REQUEST, ingest: INGEST, session: SESSION, setting: SETTING,
   streamHealth: STREAM_HEALTH, jobState: JOB_STATE, backpressure: BACKPRESSURE, lag: LAG,
-  kmsOutcome: KMS_OUTCOME, kmsStep: KMS_STEP,
+  kmsOutcome: KMS_OUTCOME, kmsStep: KMS_STEP, kmsHistory: KMS_HISTORY_RESULT,
 }
 
 export function describeStatus(kind, value) {

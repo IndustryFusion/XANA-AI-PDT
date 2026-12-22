@@ -97,6 +97,10 @@ The mock entities are NGSI-LD entities of one factory (lines, machines, componen
 
 The factory is connected to the dataspace with the data-sharing tier `minimal`; after disconnecting, connect again with the credential `plant-north-secret` (shown as a hint below the form). Four machine builders are compatible peers, with seeded policies and five capability requests. The System area checks nine dependencies; a saved service address under the reserved `.invalid` domain does not answer, to show a failing dependency. Details in [`docs/data-interface.md`](docs/data-interface.md).
 
+### Flink
+
+The Flink area has three panes with their own addresses, as the System screen: Health (`/flink#health`, the default: the cluster, headed by the one verdict on stream processing, and Kafka), Deployment (`/flink#deployment`: the jobs, which link to that verdict, and KMS packages with their **Deployer runs**) and Logs (`/flink#logs`: each job's exceptions and restarts, and the **History of KMS actions**). The mock's validation job restarted twice, with two exceptions; Core Services has none. The KMS history starts with an earlier dry run and an undeploy refused to `kim`, and records every deploy, undeploy and import asked for in the mock, refused ones included. The development controls (`streaming`, `kms`) stop jobs, take Flink or Kafka down and take the KMS roles away. Details in [`docs/data-interface.md`](docs/data-interface.md).
+
 ### Documents (RAG)
 
 The System area's Documents (RAG) pane (`/system#documents`) lists the documents the agent searches, such as machine manuals, with upload, description, delete and a test search; simulated runs search them before and after their hypotheses and cite them in the proposed resolution. The mock holds sample manuals; uploads are ingested in a few seconds (divided by the playback speed), Markdown files are searchable by their sections, and a file whose name contains `corrupt` fails.

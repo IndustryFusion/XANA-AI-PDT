@@ -385,8 +385,8 @@ describe('without the mock', () => {
       dataspace: ['getConnection', 'getConnectionConfig', 'getAccessLevels', 'connect', 'disconnect', 'listPeers', 'getPeerCapabilities', 'listCapabilityRequests', 'decideCapabilityRequest', 'setCapabilityPolicy', 'resolveNames', 'resolveBuilders', 'resolveMachines'],
       knowledgeBase: ['listDocuments', 'uploadDocument', 'getIngestJob', 'updateDescription', 'deleteDocument', 'query'],
       system: ['getHealth', 'getServiceSettings', 'saveServiceSettings', 'listAllowedContexts', 'checkContext', 'allowContext', 'removeAllowedContext'],
-      streaming: ['getFlinkOverview', 'getJobBackpressure', 'getKafkaLag'],
-      kms: ['getKmsState', 'uploadPackage', 'removePackage', 'startAction', 'getAction'],
+      streaming: ['getFlinkOverview', 'getJobBackpressure', 'getJobExceptions', 'getKafkaLag'],
+      kms: ['getKmsState', 'uploadPackage', 'removePackage', 'startAction', 'getAction', 'listKmsHistory'],
       users: ['listUsers', 'createUser', 'setUserRoles', 'disableUser', 'enableUser', 'resetUserPassword', 'deleteUser', 'listUserActions'],
     })
     expect(backend.info.signInHint).toBeUndefined()

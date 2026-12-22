@@ -21,8 +21,8 @@ test.beforeEach(async ({ page }) => {
   await presetControls(page, { authEnabled: true, kms: {} })
 })
 
-test('KMS packages: upload, deploy to the validation (the decision at once, a dry run on request), then see it in the record', async ({ page }) => {
-  await openSignedIn(page, '/flink')
+test('KMS packages: upload, deploy to the validation (the decision at once, a dry run on request), then see it in the deployer runs', async ({ page }) => {
+  await openSignedIn(page, '/flink#deployment')
   const kms = page.getByRole('region', { name: 'KMS packages' })
   await expect(kms.getByTestId('kms-target-validation')).toContainText('example 0.9.0')
 
@@ -50,8 +50,8 @@ test('KMS packages: upload, deploy to the validation (the decision at once, a dr
   await expect(kms.getByTestId('kms-action').nth(1)).toContainText('Dry run: Deploy to Validation (Flink)')
 })
 
-test('an upload is checked and built once before it can be deployed; the check is in the record', async ({ page }) => {
-  await openSignedIn(page, '/flink')
+test('an upload is checked and built once before it can be deployed; the check is in the deployer runs', async ({ page }) => {
+  await openSignedIn(page, '/flink#deployment')
   const kms = page.getByRole('region', { name: 'KMS packages' })
   await kms.getByLabel('Upload a package (.kms.zip)').setInputFiles({
     name: 'example-1.3.0.kms.zip', mimeType: 'application/zip', buffer: Buffer.from('PK\u0003\u0004'),
@@ -64,7 +64,7 @@ test('an upload is checked and built once before it can be deployed; the check i
 })
 
 test('a package the verification rejects: its problems, no deploy, but it can be removed', async ({ page }) => {
-  await openSignedIn(page, '/flink')
+  await openSignedIn(page, '/flink#deployment')
   await setControls(page, { kms: { rejectVerify: true } })
   const kms = page.getByRole('region', { name: 'KMS packages' })
   await kms.getByLabel('Upload a package (.kms.zip)').setInputFiles({
@@ -78,7 +78,7 @@ test('a package the verification rejects: its problems, no deploy, but it can be
 })
 
 test('remove a package from the list: the running one cannot be removed, another one can', async ({ page }) => {
-  await openSignedIn(page, '/flink')
+  await openSignedIn(page, '/flink#deployment')
   const kms = page.getByRole('region', { name: 'KMS packages' })
   // The running one: deploy example 1.0.0, then its Remove… is disabled, saying why.
   await kms.getByRole('button', { name: 'Deploy example 1.0.0 to Validation (Flink)…' }).click()
@@ -105,7 +105,7 @@ test('remove a package from the list: the running one cannot be removed, another
 })
 
 test('undeploy the validation from its job, with a dry run and a confirmation', async ({ page }) => {
-  await openSignedIn(page, '/flink')
+  await openSignedIn(page, '/flink#deployment')
   const jobs = page.getByRole('region', { name: 'Jobs' })
   await jobs.getByRole('button', { name: 'Undeploy iff/shacl-validation…' }).click()
   const dialog = page.getByRole('dialog')
@@ -115,6 +115,29 @@ test('undeploy the validation from its job, with a dry run and a confirmation', 
   await expect(dialog.getByTestId('kms-result')).toContainText('Succeeded', { timeout: 15_000 })
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(page.getByRole('region', { name: 'KMS packages' }).getByTestId('kms-target-validation')).toContainText('No package deployed')
+})
+
+test('Logs: a deploy is in the history of KMS actions with its operator, package, version and result', async ({ page }) => {
+  await openSignedIn(page, '/flink#deployment')
+  const kms = page.getByRole('region', { name: 'KMS packages' })
+  await kms.getByRole('button', { name: 'Deploy example 1.0.0 to Validation (Flink)…' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Deploy' }).click()
+  await expect(dialog.getByTestId('kms-result')).toContainText('Succeeded', { timeout: 15_000 })
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('tab', { name: 'Logs' }).click()
+  await expect(page).toHaveURL(/\/flink#logs$/)
+  const history = page.getByRole('region', { name: 'History of KMS actions' })
+  const latest = history.getByTestId('kms-history-entry').first()
+  await expect(latest.getByRole('cell').nth(1)).toHaveText('operator')
+  await expect(latest.getByRole('cell').nth(2)).toHaveText('Deploy to Validation (Flink)')
+  await expect(latest.getByRole('cell').nth(3)).toHaveText('example')
+  await expect(latest.getByRole('cell').nth(4)).toHaveText('1.0.0')
+  await expect(latest.getByRole('cell').nth(5)).toHaveText('Succeeded')
+  // The undeploy an operator without kms-admin asked for, refused, with the reason.
+  const refused = history.getByTestId('kms-history-entry').filter({ hasText: 'kim' })
+  await expect(refused).toContainText('Refused')
+  await expect(refused).toContainText('Only an operator with the role kms-admin can deploy packages.')
 })
 
 test('the Data Explorer imports a .kms.zip: the main model, dry run first', async ({ page }) => {
@@ -140,7 +163,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('KMS packages without kms-admin: upload, but no deploy or undeploy', async ({ page }) => {
-  await openSignedIn(page, '/flink')
+  await openSignedIn(page, '/flink#deployment')
   const kms = page.getByRole('region', { name: 'KMS packages' })
   await expect(kms.getByTestId('kms-no-deploy')).toHaveText('Only an operator with the role kms-admin can deploy to the validation.')
   await expect(kms.getByRole('button', { name: /Deploy|Undeploy/ })).toHaveCount(0)
