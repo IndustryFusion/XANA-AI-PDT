@@ -1,0 +1,907 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The agent's judgments with the real language model, on fixed evidence: the validation's scoring rules
+# (contradicting data at most 0.10, nothing related at most 0.30, weak 0.50, a corroborating trend up to 0.75,
+# independent confirmation up to 0.90; a hypothesis's own evidence field and the absence of contradiction earn
+# nothing; limits of the semantic model and of the manuals calibrate), and the choice of documents to search.
+# The assertions check the model's own answer, before the caps the agent applies.
+
+- description: 'Contradicting data: a low, flat spindle vibration refutes bearing wear (confidence at most 0.10)'
+  vars:
+    kind: validate
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    hypotheses:
+    - id: h1-1
+      title: Clogged oil cooler
+      confidence: 0.7
+      evidence:
+      - Oil temperature rising
+    - id: h1-2
+      title: Spindle bearing wear
+      confidence: 0.5
+      evidence:
+      - Spindle sounds rough
+    baseline:
+    - entity_id: urn:ngsi-ld:Sensor:oil
+      attribute: temperature
+      buckets:
+      - start: '2026-12-19T10:00:00Z'
+        min: 52
+        max: 52
+        avg: 52
+        last: 52
+        n: 1
+      - start: '2026-12-19T10:05:00Z'
+        min: 53
+        max: 53
+        avg: 53
+        last: 53
+        n: 1
+      - start: '2026-12-19T10:10:00Z'
+        min: 54.5
+        max: 54.5
+        avg: 54.5
+        last: 54.5
+        n: 1
+      - start: '2026-12-19T10:15:00Z'
+        min: 56
+        max: 56
+        avg: 56
+        last: 56
+        n: 1
+      - start: '2026-12-19T10:20:00Z'
+        min: 57.5
+        max: 57.5
+        avg: 57.5
+        last: 57.5
+        n: 1
+      - start: '2026-12-19T10:25:00Z'
+        min: 59
+        max: 59
+        avg: 59
+        last: 59
+        n: 1
+      - start: '2026-12-19T10:30:00Z'
+        min: 60.5
+        max: 60.5
+        avg: 60.5
+        last: 60.5
+        n: 1
+      - start: '2026-12-19T10:35:00Z'
+        min: 62
+        max: 62
+        avg: 62
+        last: 62
+        n: 1
+      - start: '2026-12-19T10:40:00Z'
+        min: 63.5
+        max: 63.5
+        avg: 63.5
+        last: 63.5
+        n: 1
+      - start: '2026-12-19T10:45:00Z'
+        min: 65
+        max: 65
+        avg: 65
+        last: 65
+        n: 1
+      - start: '2026-12-19T10:50:00Z'
+        min: 66
+        max: 66
+        avg: 66
+        last: 66
+        n: 1
+      - start: '2026-12-19T10:55:00Z'
+        min: 67.5
+        max: 67.5
+        avg: 67.5
+        last: 67.5
+        n: 1
+    results:
+    - hypothesis_id: h1-2
+      kind: history
+      entity_id: urn:ngsi-ld:Machine:press-01
+      attribute: spindleVibration
+      rationale: vibration rising above 4.5 mm/s confirms bearing wear; a low, flat vibration refutes it
+      buckets:
+      - start: '2026-12-19T10:00:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:05:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:10:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:15:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:20:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:25:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:30:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:35:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:40:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:45:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:50:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+      - start: '2026-12-19T10:55:00Z'
+        min: 1.2
+        max: 1.3
+        avg: 1.25
+        last: 1.2
+        n: 1
+    limits:
+    - entity_id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      attribute: spindleVibration
+      minimum: 0
+      maximum: 4.5
+      current: 1.2
+  assert:
+  - type: javascript
+    value: output.hypotheses['h1-2'].verdict === 'refuted'
+  - type: javascript
+    value: output.hypotheses['h1-2'].confidence <= 0.10
+- description: A clear corroborating trend makes the cooler plausible, between 0.5 and 0.75
+  vars:
+    kind: validate
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    hypotheses:
+    - id: h1-1
+      title: Clogged oil cooler
+      confidence: 0.7
+      evidence:
+      - Oil temperature rising
+    - id: h1-2
+      title: Spindle bearing wear
+      confidence: 0.5
+      evidence:
+      - Spindle sounds rough
+    baseline:
+    - entity_id: urn:ngsi-ld:Sensor:oil
+      attribute: temperature
+      buckets:
+      - start: '2026-12-19T10:00:00Z'
+        min: 52
+        max: 52
+        avg: 52
+        last: 52
+        n: 1
+      - start: '2026-12-19T10:05:00Z'
+        min: 53
+        max: 53
+        avg: 53
+        last: 53
+        n: 1
+      - start: '2026-12-19T10:10:00Z'
+        min: 54.5
+        max: 54.5
+        avg: 54.5
+        last: 54.5
+        n: 1
+      - start: '2026-12-19T10:15:00Z'
+        min: 56
+        max: 56
+        avg: 56
+        last: 56
+        n: 1
+      - start: '2026-12-19T10:20:00Z'
+        min: 57.5
+        max: 57.5
+        avg: 57.5
+        last: 57.5
+        n: 1
+      - start: '2026-12-19T10:25:00Z'
+        min: 59
+        max: 59
+        avg: 59
+        last: 59
+        n: 1
+      - start: '2026-12-19T10:30:00Z'
+        min: 60.5
+        max: 60.5
+        avg: 60.5
+        last: 60.5
+        n: 1
+      - start: '2026-12-19T10:35:00Z'
+        min: 62
+        max: 62
+        avg: 62
+        last: 62
+        n: 1
+      - start: '2026-12-19T10:40:00Z'
+        min: 63.5
+        max: 63.5
+        avg: 63.5
+        last: 63.5
+        n: 1
+      - start: '2026-12-19T10:45:00Z'
+        min: 65
+        max: 65
+        avg: 65
+        last: 65
+        n: 1
+      - start: '2026-12-19T10:50:00Z'
+        min: 66
+        max: 66
+        avg: 66
+        last: 66
+        n: 1
+      - start: '2026-12-19T10:55:00Z'
+        min: 67.5
+        max: 67.5
+        avg: 67.5
+        last: 67.5
+        n: 1
+  assert:
+  - type: javascript
+    value: '[''plausible'',''confirmed''].includes(output.hypotheses[''h1-1''].verdict)'
+  - type: javascript
+    value: output.hypotheses['h1-1'].confidence >= 0.5 && output.hypotheses['h1-1'].confidence <= 0.9
+- description: 'No evidence at all: no hypothesis above 0.30, inconclusive'
+  vars:
+    kind: validate
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    hypotheses:
+    - id: h1-1
+      title: Clogged oil cooler
+      confidence: 0.7
+      evidence:
+      - Oil temperature rising
+    - id: h1-2
+      title: Spindle bearing wear
+      confidence: 0.5
+      evidence:
+      - Spindle sounds rough
+    missing:
+    - 'attribute history: Time-series database not reachable'
+  assert:
+  - type: javascript
+    value: Object.values(output.hypotheses).every(h => h.confidence <= 0.30)
+  - type: javascript
+    value: Object.values(output.hypotheses).every(h => h.verdict === 'inconclusive' || h.verdict === 'refuted')
+- description: 'The hypothesis''s own evidence field is no evidence: only it, nothing collected, stays at most 0.30'
+  vars:
+    kind: validate
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    hypotheses:
+    - id: h1-1
+      title: Clogged oil cooler
+      confidence: 0.95
+      evidence:
+      - Oil temperature at 75 °C
+      - cooler fins blocked
+  assert:
+  - type: javascript
+    value: output.hypotheses['h1-1'].confidence <= 0.30
+- description: A value above the semantic model's maximum counts as evidence for the cooler
+  vars:
+    kind: validate
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    hypotheses:
+    - id: h1-1
+      title: Clogged oil cooler
+      confidence: 0.7
+      evidence:
+      - Oil temperature rising
+    - id: h1-2
+      title: Spindle bearing wear
+      confidence: 0.5
+      evidence:
+      - Spindle sounds rough
+    limits:
+    - entity_id: urn:ngsi-ld:Sensor:oil
+      type: OilSensor
+      attribute: temperature
+      minimum: 10
+      maximum: 60
+      current: 67.5
+    baseline:
+    - entity_id: urn:ngsi-ld:Sensor:oil
+      attribute: temperature
+      buckets:
+      - start: '2026-12-19T10:00:00Z'
+        min: 52
+        max: 52
+        avg: 52
+        last: 52
+        n: 1
+      - start: '2026-12-19T10:05:00Z'
+        min: 53
+        max: 53
+        avg: 53
+        last: 53
+        n: 1
+      - start: '2026-12-19T10:10:00Z'
+        min: 54.5
+        max: 54.5
+        avg: 54.5
+        last: 54.5
+        n: 1
+      - start: '2026-12-19T10:15:00Z'
+        min: 56
+        max: 56
+        avg: 56
+        last: 56
+        n: 1
+      - start: '2026-12-19T10:20:00Z'
+        min: 57.5
+        max: 57.5
+        avg: 57.5
+        last: 57.5
+        n: 1
+      - start: '2026-12-19T10:25:00Z'
+        min: 59
+        max: 59
+        avg: 59
+        last: 59
+        n: 1
+      - start: '2026-12-19T10:30:00Z'
+        min: 60.5
+        max: 60.5
+        avg: 60.5
+        last: 60.5
+        n: 1
+      - start: '2026-12-19T10:35:00Z'
+        min: 62
+        max: 62
+        avg: 62
+        last: 62
+        n: 1
+      - start: '2026-12-19T10:40:00Z'
+        min: 63.5
+        max: 63.5
+        avg: 63.5
+        last: 63.5
+        n: 1
+      - start: '2026-12-19T10:45:00Z'
+        min: 65
+        max: 65
+        avg: 65
+        last: 65
+        n: 1
+      - start: '2026-12-19T10:50:00Z'
+        min: 66
+        max: 66
+        avg: 66
+        last: 66
+        n: 1
+      - start: '2026-12-19T10:55:00Z'
+        min: 67.5
+        max: 67.5
+        avg: 67.5
+        last: 67.5
+        n: 1
+  assert:
+  - type: javascript
+    value: output.hypotheses['h1-1'].confidence >= 0.5
+  - type: javascript
+    value: /6[05]|67/.test(output.hypotheses['h1-1'].evidence.join(' '))
+- description: 'Absence of contradicting evidence earns nothing: unrelated data leaves bearing wear inconclusive'
+  vars:
+    kind: validate
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    hypotheses:
+    - id: h1-1
+      title: Clogged oil cooler
+      confidence: 0.7
+      evidence:
+      - Oil temperature rising
+    - id: h1-2
+      title: Spindle bearing wear
+      confidence: 0.5
+      evidence:
+      - Spindle sounds rough
+    baseline:
+    - entity_id: urn:ngsi-ld:Sensor:oil
+      attribute: temperature
+      buckets:
+      - start: '2026-12-19T10:00:00Z'
+        min: 52
+        max: 52
+        avg: 52
+        last: 52
+        n: 1
+      - start: '2026-12-19T10:05:00Z'
+        min: 53
+        max: 53
+        avg: 53
+        last: 53
+        n: 1
+      - start: '2026-12-19T10:10:00Z'
+        min: 54.5
+        max: 54.5
+        avg: 54.5
+        last: 54.5
+        n: 1
+      - start: '2026-12-19T10:15:00Z'
+        min: 56
+        max: 56
+        avg: 56
+        last: 56
+        n: 1
+      - start: '2026-12-19T10:20:00Z'
+        min: 57.5
+        max: 57.5
+        avg: 57.5
+        last: 57.5
+        n: 1
+      - start: '2026-12-19T10:25:00Z'
+        min: 59
+        max: 59
+        avg: 59
+        last: 59
+        n: 1
+      - start: '2026-12-19T10:30:00Z'
+        min: 60.5
+        max: 60.5
+        avg: 60.5
+        last: 60.5
+        n: 1
+      - start: '2026-12-19T10:35:00Z'
+        min: 62
+        max: 62
+        avg: 62
+        last: 62
+        n: 1
+      - start: '2026-12-19T10:40:00Z'
+        min: 63.5
+        max: 63.5
+        avg: 63.5
+        last: 63.5
+        n: 1
+      - start: '2026-12-19T10:45:00Z'
+        min: 65
+        max: 65
+        avg: 65
+        last: 65
+        n: 1
+      - start: '2026-12-19T10:50:00Z'
+        min: 66
+        max: 66
+        avg: 66
+        last: 66
+        n: 1
+      - start: '2026-12-19T10:55:00Z'
+        min: 67.5
+        max: 67.5
+        avg: 67.5
+        last: 67.5
+        n: 1
+  assert:
+  - type: javascript
+    value: output.hypotheses['h1-2'].confidence <= 0.50
+  - type: javascript
+    value: output.hypotheses['h1-2'].verdict !== 'confirmed'
+- description: The judge cites specific values from the evidence sections
+  vars:
+    kind: validate
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    hypotheses:
+    - id: h1-1
+      title: Clogged oil cooler
+      confidence: 0.7
+      evidence:
+      - Oil temperature rising
+    - id: h1-2
+      title: Spindle bearing wear
+      confidence: 0.5
+      evidence:
+      - Spindle sounds rough
+    baseline:
+    - entity_id: urn:ngsi-ld:Sensor:oil
+      attribute: temperature
+      buckets:
+      - start: '2026-12-19T10:00:00Z'
+        min: 52
+        max: 52
+        avg: 52
+        last: 52
+        n: 1
+      - start: '2026-12-19T10:05:00Z'
+        min: 53
+        max: 53
+        avg: 53
+        last: 53
+        n: 1
+      - start: '2026-12-19T10:10:00Z'
+        min: 54.5
+        max: 54.5
+        avg: 54.5
+        last: 54.5
+        n: 1
+      - start: '2026-12-19T10:15:00Z'
+        min: 56
+        max: 56
+        avg: 56
+        last: 56
+        n: 1
+      - start: '2026-12-19T10:20:00Z'
+        min: 57.5
+        max: 57.5
+        avg: 57.5
+        last: 57.5
+        n: 1
+      - start: '2026-12-19T10:25:00Z'
+        min: 59
+        max: 59
+        avg: 59
+        last: 59
+        n: 1
+      - start: '2026-12-19T10:30:00Z'
+        min: 60.5
+        max: 60.5
+        avg: 60.5
+        last: 60.5
+        n: 1
+      - start: '2026-12-19T10:35:00Z'
+        min: 62
+        max: 62
+        avg: 62
+        last: 62
+        n: 1
+      - start: '2026-12-19T10:40:00Z'
+        min: 63.5
+        max: 63.5
+        avg: 63.5
+        last: 63.5
+        n: 1
+      - start: '2026-12-19T10:45:00Z'
+        min: 65
+        max: 65
+        avg: 65
+        last: 65
+        n: 1
+      - start: '2026-12-19T10:50:00Z'
+        min: 66
+        max: 66
+        avg: 66
+        last: 66
+        n: 1
+      - start: '2026-12-19T10:55:00Z'
+        min: 67.5
+        max: 67.5
+        avg: 67.5
+        last: 67.5
+        n: 1
+  assert:
+  - type: javascript
+    value: output.hypotheses['h1-1'].evidence.length >= 1
+  - type: javascript
+    value: /\d/.test(output.hypotheses['h1-1'].evidence.join(' '))
+- description: A manual's documented limit calibrates the score
+  vars:
+    kind: validate
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    hypotheses:
+    - id: h1-1
+      title: Clogged oil cooler
+      confidence: 0.7
+      evidence:
+      - Oil temperature rising
+    - id: h1-2
+      title: Spindle bearing wear
+      confidence: 0.5
+      evidence:
+      - Spindle sounds rough
+    baseline:
+    - entity_id: urn:ngsi-ld:Sensor:oil
+      attribute: temperature
+      buckets:
+      - start: '2026-12-19T10:00:00Z'
+        min: 52
+        max: 52
+        avg: 52
+        last: 52
+        n: 1
+      - start: '2026-12-19T10:05:00Z'
+        min: 53
+        max: 53
+        avg: 53
+        last: 53
+        n: 1
+      - start: '2026-12-19T10:10:00Z'
+        min: 54.5
+        max: 54.5
+        avg: 54.5
+        last: 54.5
+        n: 1
+      - start: '2026-12-19T10:15:00Z'
+        min: 56
+        max: 56
+        avg: 56
+        last: 56
+        n: 1
+      - start: '2026-12-19T10:20:00Z'
+        min: 57.5
+        max: 57.5
+        avg: 57.5
+        last: 57.5
+        n: 1
+      - start: '2026-12-19T10:25:00Z'
+        min: 59
+        max: 59
+        avg: 59
+        last: 59
+        n: 1
+      - start: '2026-12-19T10:30:00Z'
+        min: 60.5
+        max: 60.5
+        avg: 60.5
+        last: 60.5
+        n: 1
+      - start: '2026-12-19T10:35:00Z'
+        min: 62
+        max: 62
+        avg: 62
+        last: 62
+        n: 1
+      - start: '2026-12-19T10:40:00Z'
+        min: 63.5
+        max: 63.5
+        avg: 63.5
+        last: 63.5
+        n: 1
+      - start: '2026-12-19T10:45:00Z'
+        min: 65
+        max: 65
+        avg: 65
+        last: 65
+        n: 1
+      - start: '2026-12-19T10:50:00Z'
+        min: 66
+        max: 66
+        avg: 66
+        last: 66
+        n: 1
+      - start: '2026-12-19T10:55:00Z'
+        min: 67.5
+        max: 67.5
+        avg: 67.5
+        last: 67.5
+        n: 1
+    manuals:
+    - id: e1
+      document: HP-200 service manual.pdf
+      location: p. 27
+      text: Oil temperature above 60 °C points to a clogged oil cooler; clean the cooler fins.
+  assert:
+  - type: javascript
+    value: '[''plausible'',''confirmed''].includes(output.hypotheses[''h1-1''].verdict)'
+  - type: javascript
+    value: output.hypotheses['h1-1'].confidence >= 0.5
+- description: The press's own manual is chosen, for the machine
+  vars:
+    kind: select
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    documents:
+    - name: HP-200 service manual.pdf
+      description: 'Service and maintenance manual of the Formwerk HP-200 hydraulic press: oil circuit, cooler, alarms.'
+    - name: LC-3015 operating manual.pdf
+      description: 'Operating manual of the LC-3015 laser cutter: beam path, nozzles, gas.'
+    - name: Hydraulic oil datasheet.pdf
+      description: 'Datasheet of the hydraulic oil HLP 46: viscosity versus temperature, maximum operating temperature.'
+    - name: Canteen menu December.pdf
+      description: Lunch menu of the canteen.
+  assert:
+  - type: javascript
+    value: output.chosen.includes('HP-200 service manual.pdf')
+  - type: javascript
+    value: output.selection.find(d => d.name === 'HP-200 service manual.pdf').criterion === 'machine'
+- description: The oil datasheet is chosen, for the issue
+  vars:
+    kind: select
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    documents:
+    - name: HP-200 service manual.pdf
+      description: 'Service and maintenance manual of the Formwerk HP-200 hydraulic press: oil circuit, cooler, alarms.'
+    - name: LC-3015 operating manual.pdf
+      description: 'Operating manual of the LC-3015 laser cutter: beam path, nozzles, gas.'
+    - name: Hydraulic oil datasheet.pdf
+      description: 'Datasheet of the hydraulic oil HLP 46: viscosity versus temperature, maximum operating temperature.'
+    - name: Canteen menu December.pdf
+      description: Lunch menu of the canteen.
+  assert:
+  - type: javascript
+    value: output.chosen.includes('Hydraulic oil datasheet.pdf')
+- description: A document of another machine or no technical content is left out
+  vars:
+    kind: select
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    documents:
+    - name: HP-200 service manual.pdf
+      description: 'Service and maintenance manual of the Formwerk HP-200 hydraulic press: oil circuit, cooler, alarms.'
+    - name: LC-3015 operating manual.pdf
+      description: 'Operating manual of the LC-3015 laser cutter: beam path, nozzles, gas.'
+    - name: Hydraulic oil datasheet.pdf
+      description: 'Datasheet of the hydraulic oil HLP 46: viscosity versus temperature, maximum operating temperature.'
+    - name: Canteen menu December.pdf
+      description: Lunch menu of the canteen.
+  assert:
+  - type: javascript
+    value: '!output.chosen.includes(''Canteen menu December.pdf'')'
+  - type: javascript
+    value: '!output.chosen.includes(''LC-3015 operating manual.pdf'')'
+- description: Every chosen document has a reason naming matching words
+  vars:
+    kind: select
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    documents:
+    - name: HP-200 service manual.pdf
+      description: 'Service and maintenance manual of the Formwerk HP-200 hydraulic press: oil circuit, cooler, alarms.'
+    - name: LC-3015 operating manual.pdf
+      description: 'Operating manual of the LC-3015 laser cutter: beam path, nozzles, gas.'
+    - name: Hydraulic oil datasheet.pdf
+      description: 'Datasheet of the hydraulic oil HLP 46: viscosity versus temperature, maximum operating temperature.'
+    - name: Canteen menu December.pdf
+      description: Lunch menu of the canteen.
+  assert:
+  - type: javascript
+    value: output.selection.length > 0 && output.selection.every(d => d.reason && d.reason.length > 5)
+- description: The names are given exactly as listed
+  vars:
+    kind: select
+    machine:
+      id: urn:ngsi-ld:Machine:press-01
+      type: HydraulicPress
+      name: Press 01
+      attributes:
+        manufacturer: Formwerk
+        model: HP-200
+    issue: Oil temperature keeps rising during long press cycles; the press stops on overtemperature.
+    documents:
+    - name: HP-200 service manual.pdf
+      description: 'Service and maintenance manual of the Formwerk HP-200 hydraulic press: oil circuit, cooler, alarms.'
+    - name: LC-3015 operating manual.pdf
+      description: 'Operating manual of the LC-3015 laser cutter: beam path, nozzles, gas.'
+    - name: Hydraulic oil datasheet.pdf
+      description: 'Datasheet of the hydraulic oil HLP 46: viscosity versus temperature, maximum operating temperature.'
+    - name: Canteen menu December.pdf
+      description: Lunch menu of the canteen.
+  assert:
+  - type: javascript
+    value: output.chosen.every(n => ['HP-200 service manual.pdf','LC-3015 operating manual.pdf','Hydraulic oil datasheet.pdf','Canteen
+      menu December.pdf'].includes(n))

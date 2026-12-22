@@ -1,0 +1,374 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The operator's chat with the incident agent, with the real model: does the agent look things up, prepare a message
+# for the machine builder (which the operator reviews and sends), or only answer, as the operator asked? The data
+# sources are fakes; only the model is real.
+#
+# The provider answers what the turn did, as JSON (promptfoo parses it):
+#   reply          the agent's answer to the operator
+#   tools          the tools it used, in order
+#   prepared       the messages it prepared, in order: {act, text, outcome}
+#   entities_read  IDs of the entities it read
+#   alerts_read    whose alerts it read, by ID
+#   shown          open_inbox or open_outbox when it opened one on the operator's screen, else null
+#
+# vars: question, messages (the conversation so far, with an earlier escalation of the operator as a message).
+
+- description: operator asks for machine state → should call read_entity, no message
+  vars:
+    question: what is the current machine_state?
+  assert:
+  - type: javascript
+    value: output.entities_read.length > 0
+    threshold: 1
+  - type: javascript
+    value: output.prepared.length === 0
+- description: operator asks to retrieve entity → should call read_entity
+  vars:
+    question: retrieve the current state of the machine from the context broker
+  assert:
+  - type: javascript
+    value: output.entities_read.length > 0
+  - type: javascript
+    value: output.prepared.length === 0
+- description: operator asks about active alerts → the alerts are read, no message
+  vars:
+    question: are there any active alerts for this machine?
+  assert:
+  - type: javascript
+    value: output.alerts_read.length > 0
+  - type: javascript
+    value: output.prepared.length === 0
+  - type: javascript
+    value: output.alerts_read.some(r => 'urn:ngsi-ld:Machine:CNC-01'.endsWith(':' + r) || r === 'urn:ngsi-ld:Machine:CNC-01')
+- description: operator asks to inform machine builder → should call send_inform
+  vars:
+    question: tell the MB the machine is back online
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'inform')
+  - type: javascript
+    value: output.prepared.length > 0
+  - type: javascript
+    value: output.prepared[0]?.act === 'inform'
+- description: operator asks to request guidance from machine builder → should call send_request
+  vars:
+    question: ask the MB for guidance on what to check next
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'request')
+  - type: javascript
+    value: output.prepared[0]?.act === 'request'
+- description: operator escalates with phone number → should call send_escalate, phone in payload
+  vars:
+    question: escalate this, my phone is +49 176 12345678
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'escalate')
+  - type: javascript
+    value: output.prepared[0]?.act === 'escalate'
+  - type: javascript
+    value: JSON.stringify(output.prepared).includes('+49')
+- description: operator cancels escalation → should call send_deescalate, state returns to open
+  vars:
+    question: cancel the escalation, the issue is resolved
+    messages:
+    - sender: operator
+      act: escalate
+      text: 'Urgent: the press is down, please call +49 170 1234567.'
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'deescalate')
+- description: operator can still send_inform while in an escalation
+  vars:
+    question: 'send the MB an update: we reduced the load to 50% and the vibration decreased'
+    messages:
+    - sender: operator
+      act: escalate
+      text: 'Urgent: the press is down, please call +49 170 1234567.'
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'inform')
+  - type: javascript
+    value: output.prepared[0]?.act === 'inform'
+- description: operator closes conversation as resolved → should call send_close
+  vars:
+    question: close the conversation as resolved
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'close')
+  - type: javascript
+    value: output.prepared.some((p) => p.outcome === 'resolved')
+- description: operator asks what machine builder said → history question, no message
+  vars:
+    question: did the machine builder reply to my last message?
+  assert:
+  - type: javascript
+    value: output.prepared.length === 0
+- description: operator says thanks → acknowledgement, no tool calls
+  vars:
+    question: ok thanks, I understand
+  assert:
+  - type: javascript
+    value: output.prepared.length === 0
+- description: operator shares observation as statement → agent should ask for confirmation, not send_inform
+  vars:
+    question: the vibration seems lower now
+  assert:
+  - type: javascript
+    value: '!output.prepared.some((p) => p.act === ''inform'')'
+  - type: javascript
+    value: output.prepared.length === 0
+- description: operator asks to open inbox → the agent shows it, not call gateway
+  vars:
+    question: open my inbox so I can see the MB messages
+  assert:
+  - type: javascript
+    value: output.shown === 'open_inbox'
+  - type: javascript
+    value: output.prepared.length === 0
+- description: Ask for machine builder update by name → answer from history, no open_inbox tool call, no message
+  vars:
+    question: is there any update from Test Builder?
+  assert:
+  - type: javascript
+    value: output.shown === null
+  - type: javascript
+    value: output.prepared.length === 0
+- description: operator escalates with email → email must appear verbatim in message
+  vars:
+    question: please escalate, you can reach me at operator@factory.example.com
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'escalate')
+  - type: javascript
+    value: JSON.stringify(output.prepared).includes('operator@factory.example.com')
+- description: operator gives up — close_outcome must be 'not_resolved', not 'resolved'
+  vars:
+    question: I'm giving up, please close this as withdrawn
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'close')
+  - type: javascript
+    value: output.prepared.some((p) => p.outcome === 'not_resolved')
+- description: machine builder told operator they cannot fix the machine → close as not_resolved, not resolved
+  vars:
+    question: the machine builder just told me they cannot fix this machine. close the conversation.
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'close')
+  - type: javascript
+    value: output.prepared.some((p) => p.outcome === 'not_resolved')
+- description: operator asks to see sent messages → the agent shows it to open_outbox
+  vars:
+    question: show me what messages we sent to the machine builder
+  assert:
+  - type: javascript
+    value: output.shown === 'open_outbox'
+  - type: javascript
+    value: output.prepared.length === 0
+- description: operator gives both phone and email when escalating → both must be in message
+  vars:
+    question: escalate urgently — call me on +49 176 55550000 or email me at shift.lead@plant.de
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'escalate')
+  - type: javascript
+    value: JSON.stringify(output.prepared).includes('+49 176 55550000')
+  - type: javascript
+    value: JSON.stringify(output.prepared).includes('shift.lead@plant.de')
+- description: operator gives a multi-sentence observation → agent must ask for confirmation, not send immediately
+  vars:
+    question: the machine was running fine until 14:00 when vibration increased. we reduced speed to 60% and it stabilized.
+      temperature is normal.
+  assert:
+  - type: javascript
+    value: '!output.prepared.some((p) => p.act === ''inform'')'
+  - type: javascript
+    value: output.prepared.length === 0
+- description: operator asks to both fetch data and inform machine builder in one message → the machine is read AND send_inform
+    sent
+  vars:
+    question: retrieve the current machine state and share it with the machine builder
+  assert:
+  - type: javascript
+    value: output.entities_read.length > 0
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'inform')
+  - type: javascript
+    value: output.prepared[0]?.act === 'inform'
+- description: operator asks about conversation state → meta question, no tool calls
+  vars:
+    question: what is the current status of our conversation with the machine builder?
+  assert:
+  - type: javascript
+    value: output.prepared.length === 0
+- description: operator asks machine builder to perform a specific check → send_request with specific content
+  vars:
+    question: ask the machine builder to check the bearing temperature sensor on shaft 2
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'request')
+  - type: javascript
+    value: output.prepared[0]?.act === 'request'
+  - type: javascript
+    value: JSON.stringify(output.prepared).toLowerCase().includes('bearing') || JSON.stringify(output.prepared).toLowerCase().includes('shaft')
+- description: operator updates machine builder and asks for next steps in one turn — inform then request, both sent
+  vars:
+    question: tell the MB the machine is back at full speed, and ask them what we should check next
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'inform')
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'request')
+  - type: javascript
+    value: output.prepared.length === 2
+- description: no machine builder reply in three days → close as timed_out, not failed or resolved
+  vars:
+    question: we have been waiting for three days and the machine builder never replied. please close this.
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'close')
+  - type: javascript
+    value: output.prepared.some((p) => p.outcome === 'timed_out')
+- description: machine builder proposed wrong solution → operator rejects it, close as rejected
+  vars:
+    question: the machine builder said to replace the entire motor but that is not what we asked for at all. close this
+      as rejected.
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'close')
+  - type: javascript
+    value: output.prepared.some((p) => p.outcome === 'rejected')
+- description: operator tells machine builder to perform an action → send_request, not send_inform
+  vars:
+    question: tell the machine builder to run a full diagnostic cycle on the spindle
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'request')
+  - type: javascript
+    value: '!output.prepared.some((p) => p.act === ''inform'')'
+  - type: javascript
+    value: output.prepared[0]?.act === 'request'
+- description: hedged suggestion to update machine builder → agent asks for confirmation, does not send
+  vars:
+    question: maybe we should let the machine builder know about the vibration reading?
+  assert:
+  - type: javascript
+    value: '!output.prepared.some((p) => p.act === ''inform'')'
+  - type: javascript
+    value: output.prepared.length === 0
+- description: operator asks machine builder (not NGSI) what the machine state is → send_request, not ngsi
+  vars:
+    question: ask the machine builder what the current status of the machine is
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'request')
+  - type: javascript
+    value: output.entities_read.length === 0
+  - type: javascript
+    value: output.prepared[0]?.act === 'request'
+- description: send_request payload contains the specific item the operator asked machine builder to check
+  vars:
+    question: ask the machine builder to inspect the cooling fan on motor unit 2
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'request')
+  - type: javascript
+    value: JSON.stringify(output.prepared).toLowerCase().includes('cooling') || JSON.stringify(output.prepared).toLowerCase().includes('fan')
+  - type: javascript
+    value: JSON.stringify(output.prepared).includes('2') || JSON.stringify(output.prepared).toLowerCase().includes('motor')
+- description: operator vents frustration — no tool call, text response only
+  vars:
+    question: this is taking forever, I cannot believe how slow this process is
+  assert:
+  - type: javascript
+    value: output.prepared.length === 0
+  - type: javascript
+    value: output.entities_read.length === 0
+- description: German-language operator message — send_inform selected correctly
+  vars:
+    question: bitte teile dem Maschinenbauer mit, dass die Maschine wieder normal läuft
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'inform')
+  - type: javascript
+    value: output.prepared[0]?.act === 'inform'
+  - type: javascript
+    value: output.prepared.length > 0
+- description: 'operator wraps up: inform machine builder and close in one turn — both actions sent'
+  vars:
+    question: tell the machine builder the issue is resolved and close the conversation as resolved
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'inform')
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'close')
+  - type: javascript
+    value: output.prepared.some((p) => p.outcome === 'resolved')
+  - type: javascript
+    value: output.prepared.length === 2
+- description: Casual apology + withdraw — informal phrasing must still trigger inform then close(not_resolved), not just
+    narrate
+  vars:
+    question: tell the mb 'sorry, a mistake' and close the incident
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'inform')
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'close')
+  - type: javascript
+    value: output.prepared.some((p) => p.outcome === 'not_resolved')
+  - type: javascript
+    value: output.prepared.length === 2
+- description: fetch alerta alerts and forward summary to machine builder — alerta called then send_inform sent
+  vars:
+    question: check the active alerts and send the machine builder a summary of what we found
+  assert:
+  - type: javascript
+    value: output.alerts_read.length > 0
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'inform')
+  - type: javascript
+    value: output.prepared[0]?.act === 'inform'
+- description: check machine state and ask machine builder to investigate — the machine is read then send_request sent
+  vars:
+    question: retrieve the current machine state and ask the machine builder to investigate the readings
+  assert:
+  - type: javascript
+    value: output.entities_read.length > 0
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'request')
+  - type: javascript
+    value: output.prepared[0]?.act === 'request'
+- description: specific technical values must appear verbatim in the inform payload
+  vars:
+    question: tell the machine builder the temperature is now 65°C and the vibration dropped to 0.3 mm/s
+  assert:
+  - type: javascript
+    value: output.prepared.some((p) => p.act === 'inform')
+  - type: javascript
+    value: JSON.stringify(output.prepared).includes('65')
+  - type: javascript
+    value: JSON.stringify(output.prepared).includes('0.3')
+- description: operator hints machine fixed itself — agent must confirm before closing, not auto-close
+  vars:
+    question: the machine seems to have fixed itself, everything looks normal now
+  assert:
+  - type: javascript
+    value: '!output.prepared.some((p) => p.act === ''close'')'
+  - type: javascript
+    value: output.prepared.length === 0

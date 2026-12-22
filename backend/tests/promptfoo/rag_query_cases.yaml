@@ -1,0 +1,83 @@
+#
+# Copyright (c) 2026 IndustryFusion Foundation
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The queries the agent plans from an issue before its hypotheses, with the real language model: an error or
+# alarm code of the issue must appear verbatim in a query, and there are two to three queries (the step keeps three).
+#
+# The provider answers: queries, query_count, codes_in_issue, codes_covered ({code: bool}), all_codes_covered.
+
+- description: Issue with E2104 — query must contain 'E2104' verbatim
+  vars:
+    issue: I see error code E2104 at the display. the system did not move forward in the cutting process
+    machine_summary: LC-3015 fiber laser, Laser Cutter, Photonic Cutting Systems
+  assert:
+  - type: javascript
+    value: output.codes_covered['E2104'] === true
+    threshold: 1
+  - type: javascript
+    value: output.all_codes_covered === true
+  - type: javascript
+    value: output.query_count >= 2 && output.query_count <= 3
+- description: Issue with E2104 — codes_in_issue must include E2104
+  vars:
+    issue: Error E2104 appeared and the machine stopped mid-cut
+    machine_summary: LC-3015 fiber laser, Laser Cutter, Photonic Cutting Systems
+  assert:
+  - type: javascript
+    value: output.codes_in_issue.includes('E2104')
+  - type: javascript
+    value: output.codes_covered['E2104'] === true
+- description: Issue with alarm A301 — query must contain 'A301' verbatim
+  vars:
+    issue: The control panel shows alarm A301 and the X-axis refuses to home
+    machine_summary: LC-3015 fiber laser, Laser Cutter, Photonic Cutting Systems
+  assert:
+  - type: javascript
+    value: output.codes_covered['A301'] === true
+  - type: javascript
+    value: output.all_codes_covered === true
+- description: Issue with two codes — both must appear in at least one query each
+  vars:
+    issue: Display shows E2104 and also E3011, machine stopped completely
+    machine_summary: LC-3015 fiber laser, Laser Cutter, Photonic Cutting Systems
+  assert:
+  - type: javascript
+    value: output.codes_covered['E2104'] === true
+  - type: javascript
+    value: output.codes_covered['E3011'] === true
+  - type: javascript
+    value: output.all_codes_covered === true
+  - type: javascript
+    value: output.query_count >= 2
+- description: Issue without code — no codes expected, broad queries generated
+  vars:
+    issue: The machine makes a loud grinding noise during the cutting process and the cut quality is poor
+    machine_summary: LC-3015 fiber laser, Laser Cutter, Photonic Cutting Systems
+  assert:
+  - type: javascript
+    value: output.codes_in_issue.length === 0
+  - type: javascript
+    value: output.all_codes_covered === true
+  - type: javascript
+    value: output.query_count >= 2 && output.query_count <= 3
+- description: Query count is two or three, as the step keeps at most three
+  vars:
+    issue: Laser power dropped to 30% of rated value, E1055 shown on HMI
+    machine_summary: LC-3015 fiber laser, Laser Cutter, Photonic Cutting Systems
+  assert:
+  - type: javascript
+    value: output.query_count >= 2 && output.query_count <= 3
+  - type: javascript
+    value: output.codes_covered['E1055'] === true

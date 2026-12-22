@@ -61,6 +61,7 @@ testpaths = ["tests", "agent/tests"]
 markers = [
   "db: needs PostgreSQL with TimescaleDB (TEST_DATABASE_URL)",
   "services: needs real platform services, each named by its own TEST_*_URL",
+  "model: runs the promptfoo suites against a real language model (XANA_PROMPTFOO=1)",
 ]
 
 [tool.ruff]
