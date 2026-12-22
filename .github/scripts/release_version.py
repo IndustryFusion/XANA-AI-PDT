@@ -43,6 +43,8 @@ PLACES = [
     ("rag-tool-microservice/ingestion-service/pyproject.toml", PYPROJECT, 1, False),
     ("rag-tool-microservice/retrieval-service/pyproject.toml", PYPROJECT, 1, False),
     ("rag-tool-microservice/mcp/pyproject.toml", PYPROJECT, 1, False),
+    ("rag-tool-microservice/ingestion-service/src/api.py", r'^(    version=")([^"]+)', 1, False),  # the FastAPI app
+    ("rag-tool-microservice/retrieval-service/src/api.py", r'^(    version=")([^"]+)', 1, False),  # the FastAPI app
     ("helm/charts/xana-pdt/Chart.yaml", r'^((?:version|appVersion): "?)([^"\s]+)', 2, False),
     ("helm/charts/rag-tool/Chart.yaml", r'^((?:version|appVersion): "?)([^"\s]+)', 2, False),
     ("helm/environment/production.yaml", r'^(imageTag: "?)([^"\s]+)', 1, True),

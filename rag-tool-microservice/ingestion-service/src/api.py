@@ -69,7 +69,7 @@ app = FastAPI(
         "Ingestion microservice: PDF/DOCX/Markdown parsing, chunking and "
         "vector writes for the multimodal RAG tool."
     ),
-    version="0.1.0",
+    version="1.0.0-rc1",
     lifespan=lifespan,
     dependencies=[Depends(require_api_key), Depends(rate_limit)],
     **api_docs_kwargs(),

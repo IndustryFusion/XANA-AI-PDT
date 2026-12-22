@@ -336,7 +336,7 @@ def create_app(
                 await asyncio.wait_for(app.state.users.record.settled(), DELETIONS_SETTLE_S)
             await db.close()
 
-    app = FastAPI(title="XANA AI PDT backend", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="XANA AI PDT backend", version="1.0.0-rc1", lifespan=lifespan)
     app.state.settings = settings
     app.state.session = session
     app.state.gateway_connection = gateway_connection

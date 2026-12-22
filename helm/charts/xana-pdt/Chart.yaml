@@ -18,5 +18,5 @@ apiVersion: v2
 name: xana-pdt
 description: XANA AI PDT operator UI and backend, next to the IndustryFusion digital twin platform
 type: application
-version: 0.1.0
-appVersion: "0.1.0"
+version: 1.0.0-rc1
+appVersion: "1.0.0-rc1"

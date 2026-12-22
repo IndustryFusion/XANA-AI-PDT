@@ -3,7 +3,7 @@
 
 [tool.poetry]
 name = "rag-mcp"
-version = "0.1.0"
+version = "1.0.0-rc1"
 description = "Thin FastMCP proxy exposing the RAG service as intent-callable tools"
 readme = "README.md"
 authors = []
