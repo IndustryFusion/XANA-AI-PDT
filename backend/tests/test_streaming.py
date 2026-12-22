@@ -485,6 +485,25 @@ def test_backpressure_rejects_a_job_id_that_is_a_path(token_dir):
 # A job's exceptions and restarts
 
 
+def test_exceptions_reach_the_reader_with_their_secrets_redacted(token_dir):
+    flink = Flink()
+    trace = (
+        'org.apache.kafka.common.KafkaException: sasl.jaas.config=PlainLoginModule required password="p1";\n'
+        "\tat org.example.Connect.open(Connect.java:7) url=jdbc:postgresql://admin:p2@db/x\n"
+    )
+    flink.exceptions[SHACL] = {
+        "exceptionHistory": {
+            "entries": [{"exceptionName": "token=p3", "stacktrace": trace, "timestamp": 1766400000000}],
+            "truncated": False,
+        }
+    }
+    answer = client(make_service(flink=flink, token_dir=token_dir)).get(f"/api/streaming/flink/jobs/{SHACL}/exceptions")
+    [shown] = answer.json()["exceptions"]
+    assert all(secret not in str(shown) for secret in ('"p1"', "p2", "p3"))
+    assert shown["name"] == "token=***" and shown["message"] == "sasl.jaas.config=***"
+    assert "Connect.java:7" in shown["stacktrace"] and "admin:***@db" in shown["stacktrace"]
+
+
 def test_exceptions_of_a_job_newest_first_with_its_restarts(token_dir):
     flink = Flink()
     answer = client(make_service(flink=flink, token_dir=token_dir)).get(f"/api/streaming/flink/jobs/{SHACL}/exceptions")

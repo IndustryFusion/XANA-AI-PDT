@@ -66,6 +66,29 @@ def url_password(url: str) -> str | None:
     return unquote(password) if password else None
 
 
+# Secret-looking values in free text such as an exception's message or stack trace, whatever this process knows.
+_JAAS = re.compile(r"(sasl\.jaas\.config\s*[=:]\s*)[^\r\n]*", re.IGNORECASE)
+_HIDDEN_NAME = r"[\w.\-]*(?:password|passwd|pwd|secret|token|api[_\-.]?key|access[_\-.]?key|credentials?)[\w.\-]*"
+_KEY_VALUE = re.compile(
+    rf"\b({_HIDDEN_NAME})(\s*[=:]\s*)(\"[^\"\r\n]*\"|'[^'\r\n]*'|[^\s,;&\"')\]}}]+)",
+    re.IGNORECASE,
+)
+_JDBC_USER = re.compile(r"(jdbc:[^\s]*?[?;&](?:user|username)=)[^\s;&]+", re.IGNORECASE)
+_AUTH = re.compile(r"\b(Bearer|Basic|Key)\s+[\w\-.~+/=]{4,}")
+
+
+def redact_text(text: str) -> str:
+    """Text with the values of what looks like a secret replaced by `***`, the keys kept: `key=value` and
+    `key: value` with a secret's name, a Kafka client's `sasl.jaas.config` to the end of its line, user and password
+    in URLs and JDBC parameters, authorization headers and JWTs."""
+    text = _JAAS.sub(rf"\g<1>{MASK}", text)
+    text = _URL_PASSWORD.sub(rf"\g<1>{MASK}@", text)
+    text = _JDBC_USER.sub(rf"\g<1>{MASK}", text)
+    text = _KEY_VALUE.sub(lambda m: f"{m[1]}{m[2]}{MASK}", text)
+    text = _JWT.sub(MASK, text)
+    return _AUTH.sub(rf"\g<1> {MASK}", text)
+
+
 class Redactor:
     """Replaces known secret values in text."""
 

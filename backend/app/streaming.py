@@ -35,6 +35,7 @@ import httpx
 
 from app.config import Settings
 from app.errors import Refused, invalid, not_found, unavailable
+from app.redact import redact_text
 
 SERVICE_ACCOUNT_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 IN_CLUSTER_API = "https://kubernetes.default.svc"
@@ -600,9 +601,11 @@ def _cut(text: Any, most: int) -> str | None:
 
 
 def _exception(e: dict[str, Any], name_key: str, trace_key: str) -> dict[str, Any]:
-    trace = e.get(trace_key) if isinstance(e.get(trace_key), str) else ""
+    # Redacted before anything is cut, so no part of a secret is left at the cut.
+    trace = redact_text(e[trace_key]) if isinstance(e.get(trace_key), str) else ""
     first = trace.strip().splitlines()[0] if trace.strip() else ""
     name = e.get(name_key) if name_key != trace_key else first.split(":", 1)[0]
+    name = redact_text(name) if isinstance(name, str) else name
     message = first.split(":", 1)[1].strip() if ":" in first else None
     at = e.get("timestamp")
     concurrent = e.get("concurrentExceptions")
