@@ -101,7 +101,16 @@ describe('dates in UTC, in a time zone 14 hours east of UTC', () => {
   afterAll(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
 
   test('each incident shows the UTC day of its closing time, and the date filter says UTC', async () => {
-    open('/history')
+    // Closed at 15:00 UTC, which is 05:00 of the next day in UTC+14: dated absolutely, since the
+    // mock's own incidents are dated relative to now and at night may all close before 10:00 UTC
+    // (#233).
+    renderAppWith(() => {
+      store.update((s) => {
+        s.incidents[0].startedAt = '2026-11-20T14:00:00.000Z'
+        s.incidents[0].closedAt = '2026-11-20T15:00:00.000Z'
+        return s
+      })
+    }, { path: '/history', controls })
     const times = (await rows()).map((li) => li.querySelector('time'))
     for (const time of times) expect(time).toHaveTextContent(formatUtcDate(time.getAttribute('datetime')))
     // the zone matters: some local day differs from the UTC day shown
