@@ -59,6 +59,9 @@ kafkaLagStalenessS: 30
 kmsDeployEnabled: false
 # How often the backend looks for uploaded packages to prepare again for the deployer's current build, in seconds.
 kmsPrepareIntervalS: 60
+# The history of KMS actions keeps at most kmsHistoryMaxEntries entries, none older than kmsHistoryMaxAgeDays days.
+kmsHistoryMaxEntries: 1000
+kmsHistoryMaxAgeDays: 365
 
 # The databases.
 databasePort: 5432

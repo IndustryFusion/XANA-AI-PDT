@@ -240,6 +240,8 @@ Every key is in `environment/default.yaml`, in its section. Each setting becomes
 | `healthCacheS` | `HEALTH_CACHE_S` | `10` |
 | `logLevel` | `LOG_LEVEL` | `INFO` |
 | `kmsPrepareIntervalS` | `KMS_PREPARE_INTERVAL_S` | `60` |
+| `kmsHistoryMaxEntries` | `KMS_HISTORY_MAX_ENTRIES` | `1000` |
+| `kmsHistoryMaxAgeDays` | `KMS_HISTORY_MAX_AGE_DAYS` | `365` |
 
 The chart's own [`values.yaml`](charts/xana-pdt/values.yaml), for an install with plain `helm`, has the same full addresses.
 

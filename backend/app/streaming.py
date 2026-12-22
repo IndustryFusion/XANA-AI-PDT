@@ -34,7 +34,7 @@ from typing import Any, Protocol
 import httpx
 
 from app.config import Settings
-from app.errors import Refused, not_found, unavailable
+from app.errors import Refused, invalid, not_found, unavailable
 
 SERVICE_ACCOUNT_DIR = Path("/var/run/secrets/kubernetes.io/serviceaccount")
 IN_CLUSTER_API = "https://kubernetes.default.svc"
@@ -43,6 +43,11 @@ DONE_STATES = {"FINISHED", "CANCELED", "FAILED", "SUSPENDED"}
 LEVELS = ["ok", "low", "high"]  # the order of how bad a backpressure level is; `unknown` is none of them
 CONCURRENCY = 8  # requests to the JobManager at a time
 JOB_ID = re.compile(r"^[0-9a-f]{32}$")
+# A job's exceptions, newest first: at most EXCEPTIONS_MAX at a time, each stack trace cut to TRACE_MAX characters.
+EXCEPTIONS_LIMIT = 10
+EXCEPTIONS_MAX = 50
+TRACE_MAX = 8_000
+MESSAGE_MAX = 500
 SOURCE_OFFSET = re.compile(r"\.KafkaSourceReader\.topic\.(?P<topic>.+)\.partition\.(?P<partition>\d+)\.currentOffset$")
 
 # The resources read in the platform's namespace: (group or "" for the core API, version, plural).
@@ -424,6 +429,45 @@ class StreamingService:
             "checked_at": _now_iso(),
         }
 
+    async def exceptions(self, job_id: str, limit: int = EXCEPTIONS_LIMIT, fresh: bool = False) -> dict[str, Any]:
+        if not JOB_ID.match(job_id):
+            raise not_found("Flink doesn't know this job.")
+        if not 1 <= limit <= EXCEPTIONS_MAX:
+            raise invalid(f"limit must be from 1 to {EXCEPTIONS_MAX}.")
+        return await self._cached(f"exceptions:{job_id}:{limit}", fresh, lambda: self._read_exceptions(job_id, limit))
+
+    async def _read_exceptions(self, job_id: str, limit: int) -> dict[str, Any]:
+        """The job's exception history from Flink's REST interface (`/jobs/{id}/exceptions`) and its restarts (the
+        job metric `numRestarts`); a restart count Flink does not give is named in `problems`."""
+        problems: list[str] = []
+        restarts: int | None = None
+        try:
+            async with self._flink_client() as client:
+                detail = await self._flink(client, f"/jobs/{job_id}")
+                found = await self._flink(client, f"/jobs/{job_id}/exceptions", {"maxExceptions": str(limit)})
+                try:
+                    metrics = await self._flink(client, f"/jobs/{job_id}/metrics", {"get": "numRestarts"})
+                    restarts = _restarts(metrics)
+                    if restarts is None:
+                        problems.append("Flink reports no restart count (numRestarts) for this job.")
+                except (Refused, httpx.HTTPError, ValueError) as exc:
+                    problems.append(f"Flink's restart count of this job can't be read ({type(exc).__name__}).")
+        except Refused:
+            raise
+        except (httpx.HTTPError, ValueError) as exc:
+            raise self._flink_down(exc) from exc
+        entries, truncated = _exceptions(found if isinstance(found, dict) else {})
+        return {
+            "job_id": job_id,
+            "name": detail.get("name"),
+            "state": detail.get("state"),
+            "restarts": restarts,
+            "exceptions": entries[:limit],
+            "truncated": truncated or len(entries) > limit,
+            "checked_at": _now_iso(),
+            "problems": problems,
+        }
+
     # Kafka lag
 
     async def lag(self, fresh: bool = False) -> dict[str, Any]:
@@ -536,6 +580,59 @@ class StreamingService:
             problems.append(f"Flink can't be read, so its jobs' lag isn't shown ({type(exc).__name__}).")
             return {}
         return found
+
+
+def _restarts(metrics: Any) -> int | None:
+    """The job metric numRestarts from `/jobs/{id}/metrics?get=numRestarts`: `[{"id": "numRestarts", "value": "2"}]`."""
+    for metric in metrics if isinstance(metrics, list) else []:
+        if isinstance(metric, dict) and metric.get("id") == "numRestarts":
+            try:
+                return int(float(metric.get("value")))
+            except (TypeError, ValueError):
+                return None
+    return None
+
+
+def _cut(text: Any, most: int) -> str | None:
+    if not isinstance(text, str) or not text:
+        return None
+    return text if len(text) <= most else text[: most - 1] + "…"
+
+
+def _exception(e: dict[str, Any], name_key: str, trace_key: str) -> dict[str, Any]:
+    trace = e.get(trace_key) if isinstance(e.get(trace_key), str) else ""
+    first = trace.strip().splitlines()[0] if trace.strip() else ""
+    name = e.get(name_key) if name_key != trace_key else first.split(":", 1)[0]
+    message = first.split(":", 1)[1].strip() if ":" in first else None
+    at = e.get("timestamp")
+    concurrent = e.get("concurrentExceptions")
+    return {
+        "at": datetime.fromtimestamp(at / 1000, UTC).isoformat().replace("+00:00", "Z")
+        if isinstance(at, int | float) and at > 0
+        else None,
+        "name": _cut(name, MESSAGE_MAX) or "Exception",
+        "message": _cut(message, MESSAGE_MAX),
+        "stacktrace": _cut(trace, TRACE_MAX),
+        "task": e.get("taskName") or e.get("task"),
+        "location": e.get("endpoint") or e.get("location"),
+        "taskmanager": e.get("taskManagerId"),
+        "concurrent": len(concurrent) if isinstance(concurrent, list) else 0,
+    }
+
+
+def _exceptions(found: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
+    """The exceptions of `/jobs/{id}/exceptions`, newest first: the exception history (each entry one failure, which
+    restarted or failed the job), or, from a Flink without it, the root exception and the task exceptions."""
+    history = found.get("exceptionHistory")
+    if isinstance(history, dict):
+        entries = [e for e in history.get("entries") or [] if isinstance(e, dict)]
+        listed = [_exception(e, "exceptionName", "stacktrace") for e in entries]
+        return sorted(listed, key=lambda e: e["at"] or "", reverse=True), bool(history.get("truncated"))
+    listed = [_exception(e, "exception", "exception") for e in found.get("all-exceptions") or [] if isinstance(e, dict)]
+    root = found.get("root-exception")
+    if not listed and isinstance(root, str) and root:
+        listed = [_exception({"exception": root, "timestamp": found.get("timestamp")}, "exception", "exception")]
+    return sorted(listed, key=lambda e: e["at"] or "", reverse=True), bool(found.get("truncated"))
 
 
 def _lag(end: dict[int, int], read: dict[int, int]) -> int:

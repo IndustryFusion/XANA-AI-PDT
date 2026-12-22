@@ -62,6 +62,7 @@ SETTINGS = {
     "flinkCoreJobName": "FLINK_CORE_JOB_NAME", "flinkValidationStatementset": "FLINK_VALIDATION_STATEMENTSET",
     "kafkaLagMinRecords": "KAFKA_LAG_MIN_RECORDS", "kafkaLagSamples": "KAFKA_LAG_SAMPLES",
     "kafkaLagStalenessS": "KAFKA_LAG_STALENESS_S", "kmsPrepareIntervalS": "KMS_PREPARE_INTERVAL_S",
+    "kmsHistoryMaxEntries": "KMS_HISTORY_MAX_ENTRIES", "kmsHistoryMaxAgeDays": "KMS_HISTORY_MAX_AGE_DAYS",
     "ragGatewayTimeoutS": "RAG_GATEWAY_TIMEOUT_S",
 }
 # Secrets: environment key, backend variable, which is also the shell variable.

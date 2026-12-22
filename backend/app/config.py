@@ -159,6 +159,10 @@ class Settings(BaseSettings):
     kms_job_template: str = Field("kms-deployer-job", min_length=1)
     # How often XANA looks whether the deployer's build key changed, to prepare the packages again.
     kms_prepare_interval_s: float = Field(60, gt=0)
+    # The history of KMS actions keeps at most this many entries, none older than this many days; older ones are
+    # deleted whenever an entry is added.
+    kms_history_max_entries: int = Field(1000, ge=1)
+    kms_history_max_age_days: int = Field(365, ge=1)
 
     health_timeout_s: float = Field(3, gt=0)
     health_cache_s: float = Field(10, ge=0)

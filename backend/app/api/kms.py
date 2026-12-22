@@ -16,12 +16,13 @@
 """KMS packages: upload, deploy and undeploy the validation and import the model through the platform's deployer,
 and serve packages to it."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Header, Request, Response
+from fastapi import APIRouter, Header, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from app.api.operator import KMS, KMS_READ
+from app.kms import HISTORY_LIMIT, HISTORY_MAX
 
 router = APIRouter(prefix="/api/kms", tags=["kms"])
 # Not under /api: neither the frontend's proxy nor the Ingress forward it. Only the deployer's Job calls it.
@@ -62,6 +63,13 @@ async def remove(digest: str, request: Request) -> dict:
 async def start(body: Action, request: Request) -> dict:
     """Starts the deployer's Job; a dry run unless `dry_run` is false."""
     return await request.app.state.kms.start(body.target, body.action, body.digest, body.dry_run)
+
+
+@router.get("/history", dependencies=[KMS_READ])
+async def history(request: Request, limit: Annotated[int, Query(ge=1, le=HISTORY_MAX)] = HISTORY_LIMIT) -> dict:
+    """Every deploy, undeploy and import asked for, also refused and failed ones, newest first: when, who, what, the
+    package and the result."""
+    return await request.app.state.kms.history(limit)
 
 
 @router.get("/actions/{job}", dependencies=[KMS_READ])

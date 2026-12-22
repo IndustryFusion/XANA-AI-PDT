@@ -35,7 +35,7 @@ import re
 import secrets
 import zipfile
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 import yaml
@@ -73,6 +73,16 @@ OUTCOMES = {0: "succeeded", 1: "failed", 2: "invalid", 3: "rejected", 4: "busy",
 AUDIENCE = "kms-deployer-package"
 MAX_PACKAGE_BYTES = 40 * 1024 * 1024
 RECORD_LIMIT = 50
+# The history of KMS actions: every deploy, undeploy and import an operator asks for, whatever came of it. Read newest
+# first, at most HISTORY_MAX entries at a time; a reason is cut to REASON_MAX characters.
+HISTORY_ACTIONS = {"deploy", "undeploy", "import"}
+HISTORY_RESULTS = ("running", "ok", "failed", "refused")
+HISTORY_LIMIT = 50
+HISTORY_MAX = 200
+# What the history keeps (settings KMS_HISTORY_MAX_ENTRIES, KMS_HISTORY_MAX_AGE_DAYS); pruned whenever one is added.
+HISTORY_KEEP_ENTRIES = 1000
+HISTORY_KEEP_DAYS = 365
+REASON_MAX = 300
 JOB_KEPT_S = 24 * 3600  # the deployer's ttlSecondsAfterFinished: an older action's Job and Pod are gone
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 VERSION = re.compile(r"^\d+\.\d+\.\d+$")
@@ -220,6 +230,11 @@ class KmsStore(Protocol):
     async def action(self, job: str) -> dict[str, Any] | None: ...
     async def actions(self, limit: int) -> list[dict[str, Any]]: ...
     async def checks(self) -> list[dict[str, Any]]: ...
+    async def add_history(
+        self, entry: dict[str, Any], *, max_entries: int = HISTORY_KEEP_ENTRIES, max_age_days: int = HISTORY_KEEP_DAYS
+    ) -> None: ...
+    async def finish_history(self, job: str, result: str, reason: str | None) -> None: ...
+    async def history(self, limit: int) -> list[dict[str, Any]]: ...
 
 
 class MemoryKmsStore:
@@ -230,6 +245,8 @@ class MemoryKmsStore:
         self.contents: dict[str, bytes] = {}
         self.records: dict[str, dict[str, Any]] = {}
         self.built: dict[str, tuple[bytes, str]] = {}
+        self.entries: list[dict[str, Any]] = []
+        self._next_id = 0
 
     async def add_package(self, package: dict[str, Any], content: bytes, by: str) -> dict[str, Any]:
         if package["digest"] not in self.uploads:
@@ -283,9 +300,29 @@ class MemoryKmsStore:
             if a.get("action") == "verify" and (a.get("package") or {}).get("digest") in self.uploads
         ]
 
+    async def add_history(
+        self, entry: dict[str, Any], *, max_entries: int = HISTORY_KEEP_ENTRIES, max_age_days: int = HISTORY_KEEP_DAYS
+    ) -> None:
+        self._next_id += 1
+        self.entries.append({**entry, "id": self._next_id, "at": entry.get("at") or now(), "finished_at": None})
+        # Pruned on write: none older than max_age_days, and only the newest max_entries.
+        cutoff = datetime.now(UTC) - timedelta(days=max_age_days)
+        kept = [e for e in self.entries if datetime.fromisoformat(e["at"]) >= cutoff]
+        kept.sort(key=lambda e: (e["at"], e["id"]), reverse=True)
+        self.entries = kept[:max_entries][::-1]
+
+    async def finish_history(self, job: str, result: str, reason: str | None) -> None:
+        for entry in self.entries:
+            if entry.get("job") == job and entry["finished_at"] is None:
+                entry.update(result=result, reason=reason, finished_at=now())
+
+    async def history(self, limit: int) -> list[dict[str, Any]]:
+        newest = sorted(self.entries, key=lambda e: (e["at"], e["id"]), reverse=True)
+        return [dict(e) for e in newest[:limit]]
+
 
 class PostgresKmsStore:
-    """The record in the memory database (migrations 009_kms.sql, 011_kms_prepared.sql)."""
+    """The record in the memory database (migrations 009_kms.sql, 011_kms_prepared.sql, 013_kms_history.sql)."""
 
     def __init__(self, db: Any) -> None:
         self._db = db
@@ -419,6 +456,59 @@ class PostgresKmsStore:
                 " ORDER BY requested_at DESC",
             )
             return [_action_row(row) for row in await cur.fetchall()]
+
+    async def add_history(
+        self, entry: dict[str, Any], *, max_entries: int = HISTORY_KEEP_ENTRIES, max_age_days: int = HISTORY_KEEP_DAYS
+    ) -> None:
+        package = entry.get("package") or {}
+        async with self._db.transaction() as conn:
+            await conn.execute(
+                "INSERT INTO kms_history (operator, action, target, dry_run, package_name, package_version,"
+                " package_digest, job, result, reason) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (
+                    entry["operator"],
+                    entry["action"],
+                    entry["target"],
+                    entry["dry_run"],
+                    package.get("name"),
+                    package.get("version"),
+                    package.get("digest"),
+                    entry.get("job"),
+                    entry["result"],
+                    entry.get("reason"),
+                ),
+            )
+            # Pruned on write, in the same transaction: the entries older than max_age_days, and those beyond the
+            # newest max_entries; both found through the index kms_history_newest (at DESC, id DESC).
+            await conn.execute(
+                "DELETE FROM kms_history WHERE at < now() - make_interval(days => %s)"
+                " OR id IN (SELECT id FROM kms_history ORDER BY at DESC, id DESC OFFSET %s)",
+                (max_age_days, max_entries),
+            )
+
+    async def finish_history(self, job: str, result: str, reason: str | None) -> None:
+        async with self._db.transaction() as conn:
+            await conn.execute(
+                "UPDATE kms_history SET result = %s, reason = %s, finished_at = now()"
+                " WHERE job = %s AND finished_at IS NULL",
+                (result, reason, job),
+            )
+
+    async def history(self, limit: int) -> list[dict[str, Any]]:
+        async with self._db.transaction() as conn:
+            cur = await conn.execute(
+                "SELECT id, at, operator, action, target, dry_run, package_name, package_version, package_digest, job,"
+                " result, reason, finished_at FROM kms_history ORDER BY at DESC, id DESC LIMIT %s",
+                (limit,),
+            )
+            rows = await cur.fetchall()
+        answer = []
+        for row in rows:
+            row = _iso(row)
+            name, version, digest = row.pop("package_name"), row.pop("package_version"), row.pop("package_digest")
+            row["package"] = {"name": name, "version": version, "digest": digest} if digest or name else None
+            answer.append(row)
+        return answer
 
 
 def _iso(row: dict[str, Any]) -> dict[str, Any]:
@@ -762,7 +852,97 @@ class KmsService:
     async def start(
         self, target: str, action: str, digest: str | None, dry_run: bool, *, by: str | None = None
     ) -> dict[str, Any]:
-        """Starts the deployer's Job. `by` names XANA itself (preparing again), which needs no operator's role."""
+        """Starts the deployer's Job. `by` names XANA itself (preparing again), which needs no operator's role. A
+        deploy, undeploy or import goes into the history whatever comes of it: refused, failed to start, or running
+        until its Job ends."""
+        if action not in HISTORY_ACTIONS:
+            return await self._start(target, action, digest, dry_run, by=by)
+        try:
+            answer = await self._start(target, action, digest, dry_run, by=by)
+        except Refused as refused:
+            result = "failed" if refused.kind == "unavailable" else "refused"
+            await self._note(target, action, digest, dry_run, by, result=result, reason=refused.message)
+            raise
+        except Exception as error:
+            await self._note(target, action, digest, dry_run, by, result="failed", reason=type(error).__name__)
+            raise
+        await self._note(
+            target, action, digest, dry_run, by, result="running", job=answer["job"], package=answer["package"]
+        )
+        return answer
+
+    # The history
+
+    def _operator(self, by: str | None) -> str:
+        """Who asked: the operator's username; `xana` when no operator did (sign-in off, or XANA itself)."""
+        return by or str(self._claims().get("preferred_username") or "xana")
+
+    async def _package_of(self, action: str, digest: str | None) -> dict[str, Any] | None:
+        """The package an action names, as far as it can be known: an undeploy's is the one the validation holds."""
+        try:
+            if action == "undeploy":
+                return await self._deployed("validation") if self.enabled else None
+            found = await self._store.package(digest) if digest else None
+        except Exception:  # noqa: BLE001 - the history names what it can
+            found = None
+        if found:
+            return {k: found.get(k) for k in ("name", "version", "digest")}
+        return {"name": None, "version": None, "digest": digest} if digest else None
+
+    async def _note(
+        self,
+        target: str,
+        action: str,
+        digest: str | None,
+        dry_run: bool,
+        by: str | None,
+        *,
+        result: str,
+        reason: str | None = None,
+        job: str | None = None,
+        package: dict[str, Any] | None = None,
+    ) -> None:
+        """Writes the history's log line and its row, pruned to the settings' limits; the action never fails with the
+        row."""
+        entry = {
+            "operator": self._operator(by),
+            "action": action,
+            "target": target,
+            "dry_run": bool(dry_run),
+            "package": package if package is not None else await self._package_of(action, digest),
+            "job": job,
+            "result": result,
+            "reason": _short(reason),
+        }
+        log.info("kms_history %s", json.dumps(entry))
+        try:
+            await self._store.add_history(
+                entry, max_entries=self._s.kms_history_max_entries, max_age_days=self._s.kms_history_max_age_days
+            )
+        except Exception as error:  # noqa: BLE001 - the log line above is the record then
+            log.warning("A KMS action could not be added to the history: %s", type(error).__name__)
+
+    async def _finish_history(self, job: str, outcome: str, result: Any) -> None:
+        ok = outcome == "succeeded"
+        message = (result or {}).get("message") if isinstance(result, dict) else None
+        reason = None if ok else f"{outcome}: {message}" if message else outcome
+        log.info("kms_history_finished %s", json.dumps({"job": job, "result": "ok" if ok else "failed"}))
+        try:
+            await self._store.finish_history(job, "ok" if ok else "failed", _short(reason))
+        except Exception as error:  # noqa: BLE001 - the log line above is the record then
+            log.warning("A KMS action's result could not be added to the history: %s", type(error).__name__)
+
+    async def history(self, limit: int = HISTORY_LIMIT) -> dict[str, Any]:
+        """The history of KMS actions, newest first, at most `limit` (1 to HISTORY_MAX) entries."""
+        if not 1 <= limit <= HISTORY_MAX:
+            raise invalid(f"limit must be from 1 to {HISTORY_MAX}.")
+        if not self.enabled:
+            return {"enabled": False, "actions": [], "detail": "KMS deployment is off in this XANA."}
+        return {"enabled": True, "actions": await self._store.history(limit), "detail": None}
+
+    async def _start(
+        self, target: str, action: str, digest: str | None, dry_run: bool, *, by: str | None = None
+    ) -> dict[str, Any]:
         if (target, action) not in ALLOWED:
             raise invalid(f"The {target} can't be asked to {action}.")
         if by is None:
@@ -948,6 +1128,8 @@ class KmsService:
             result = result_of(terminated.get("message"), log)
             outcome = OUTCOMES.get(code, "failed") if isinstance(code, int) else "failed"
             await self._store.finish_action(job, outcome, code, result)
+            if record.get("action") in HISTORY_ACTIONS:
+                await self._finish_history(job, outcome, result)
             answer.update(outcome=outcome, exit_code=code, result=result, finished_at=now())
         answer["state"] = "finished"
         return answer
@@ -1083,6 +1265,14 @@ def _verification_of(
         "truncated": bool(truncated),
         "message": message,
     }
+
+
+def _short(text: str | None) -> str | None:
+    """A reason for the history, on one line and at most REASON_MAX characters."""
+    if not text:
+        return None
+    line = " ".join(str(text).split())
+    return line if len(line) <= REASON_MAX else line[: REASON_MAX - 1] + "…"
 
 
 def _job_name(target: str, action: str) -> str:

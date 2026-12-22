@@ -167,7 +167,7 @@ async def test_the_migration_makes_the_table(fresh_database):
         "outcome",
         "message",
     ]
-    assert applied[-1] == "012_user_management_record.sql"
+    assert "012_user_management_record.sql" in applied
     assert not any("password" in c or "token" in c for c in columns)
 
 

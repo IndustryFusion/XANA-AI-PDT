@@ -142,10 +142,12 @@ TABLE: dict[tuple[str, str], str] = {
     **{("POST", f"/api/ifric/{path}"): "read" for path in ("resolve", "resolve-machines", "resolve-builders")},
     ("GET", "/api/streaming/flink"): "read",
     ("GET", "/api/streaming/flink/jobs/{job_id}/backpressure"): "read",
+    ("GET", "/api/streaming/flink/jobs/{job_id}/exceptions"): "read",
     ("GET", "/api/streaming/kafka/lag"): "read",
     # The KMS area: its reads also for the deployer's role, the one named GET with an effect (decision 4).
     ("GET", "/api/kms"): "kms_read",
     ("GET", "/api/kms/actions/{job}"): "kms_read",
+    ("GET", "/api/kms/history"): "kms_read",
     ("POST", "/api/kms/packages"): "kms",
     ("DELETE", "/api/kms/packages/{digest}"): "kms",
     ("POST", "/api/kms/actions"): "kms",
@@ -172,6 +174,8 @@ OWN_CHECKS |= {"/internal/kms/packages/{digest}"}
 SAFE_CLASSES = {"open", "session", "read", "manuals_read"}
 # The one GET whose class is not open, session or read: reading the KMS area records an ended Job's outcome.
 GET_EXCEPTIONS = {("GET", "/api/kms"): "kms_read", ("GET", "/api/kms/actions/{job}"): "kms_read"}
+# The history of KMS actions changes nothing; it is read with the KMS area's class, as the record is.
+GET_EXCEPTIONS |= {("GET", "/api/kms/history"): "kms_read"}
 # The Users area's reads change nothing, but show the realm's users to a tenant superuser only.
 GET_EXCEPTIONS |= {("GET", "/api/users"): "superuser", ("GET", "/api/users/actions"): "superuser"}
 

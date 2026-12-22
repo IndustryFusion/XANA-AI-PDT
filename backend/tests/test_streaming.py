@@ -84,6 +84,38 @@ class Flink:
                 "Source__attributes_source[1].pendingRecords": 10,
             },
         }
+        # The exception history of the validation job: two failures, each of which restarted it.
+        self.exceptions = {
+            SHACL: {
+                "exceptionHistory": {
+                    "entries": [
+                        {
+                            "exceptionName": "java.lang.IllegalStateException",
+                            "stacktrace": "java.lang.IllegalStateException: Constraint record without an entity id\n"
+                            "\tat org.example.Validate.check(Validate.java:42)\n",
+                            "timestamp": 1_766_400_000_000,
+                            "taskName": "Join -> Calc -> Sink: alerts (1/1)",
+                            "endpoint": "10.42.0.17:6122",
+                            "taskManagerId": "flink-deployment-taskmanager-1-2",
+                            "failureLabels": {},
+                            "concurrentExceptions": [{}],
+                        },
+                        {
+                            "exceptionName": "java.util.concurrent.TimeoutException",
+                            "stacktrace": "java.util.concurrent.TimeoutException\n"
+                            "\tat org.example.Sink.flush(Sink.java:7)",
+                            "timestamp": 1_766_300_000_000,
+                            "taskName": "Source: attributes_source[1]",
+                            "endpoint": "10.42.0.18:6122",
+                            "taskManagerId": "flink-deployment-taskmanager-1-1",
+                            "concurrentExceptions": [],
+                        },
+                    ],
+                    "truncated": False,
+                }
+            }
+        }
+        self.restarts = {SHACL: "2", CORE: "0"}
         self.down = False
         self.requests: list[httpx.Request] = []
 
@@ -114,6 +146,19 @@ class Flink:
             vertices = self.vertices.get(parts[1], [])
             if len(parts) == 2:
                 return httpx.Response(200, json={**known[parts[1]], "vertices": vertices})
+            if parts[2:] == ["exceptions"]:
+                found = self.exceptions.get(parts[1], {"exceptionHistory": {"entries": [], "truncated": False}})
+                most = int(request.url.params.get("maxExceptions", "100"))
+                history = found.get("exceptionHistory")
+                if history is not None:
+                    entries = history["entries"]
+                    found = {"exceptionHistory": {"entries": entries[:most], "truncated": len(entries) > most}}
+                return httpx.Response(200, json=found)
+            if parts[2:] == ["metrics"]:
+                if request.url.params.get("get") != "numRestarts":
+                    return httpx.Response(400, json={"errors": ["Unknown metric."]})
+                value = self.restarts.get(parts[1])
+                return httpx.Response(200, json=[] if value is None else [{"id": "numRestarts", "value": value}])
             vid = parts[3]
             if parts[4:] == ["backpressure"]:
                 if vid not in self.backpressure:
@@ -437,6 +482,149 @@ def test_backpressure_rejects_a_job_id_that_is_a_path(token_dir):
     assert response.status_code in (404, 422)
 
 
+# A job's exceptions and restarts
+
+
+def test_exceptions_of_a_job_newest_first_with_its_restarts(token_dir):
+    flink = Flink()
+    answer = client(make_service(flink=flink, token_dir=token_dir)).get(f"/api/streaming/flink/jobs/{SHACL}/exceptions")
+    assert answer.status_code == 200
+    body = answer.json()
+    assert (body["job_id"], body["name"], body["state"], body["restarts"]) == (
+        SHACL,
+        "iff/shacl-validation",
+        "RUNNING",
+        2,
+    )
+    assert body["truncated"] is False and body["problems"] == [] and body["checked_at"]
+    first, second = body["exceptions"]
+    assert first == {
+        "at": "2025-12-22T10:40:00Z",
+        "name": "java.lang.IllegalStateException",
+        "message": "Constraint record without an entity id",
+        "stacktrace": "java.lang.IllegalStateException: Constraint record without an entity id\n"
+        "\tat org.example.Validate.check(Validate.java:42)\n",
+        "task": "Join -> Calc -> Sink: alerts (1/1)",
+        "location": "10.42.0.17:6122",
+        "taskmanager": "flink-deployment-taskmanager-1-2",
+        "concurrent": 1,
+    }
+    assert (second["name"], second["message"], second["concurrent"]) == (
+        "java.util.concurrent.TimeoutException",
+        None,
+        0,
+    )
+    [asked] = [r for r in flink.requests if r.url.path.endswith("/exceptions")]
+    assert asked.url.params["maxExceptions"] == "10"
+
+
+def test_exceptions_are_bounded_by_the_limit(token_dir, monkeypatch):
+    from app import streaming as module
+
+    monkeypatch.setattr(module, "TRACE_MAX", 30)
+    c = client(make_service(token_dir=token_dir))
+    body = c.get(f"/api/streaming/flink/jobs/{SHACL}/exceptions", params={"limit": 1}).json()
+    assert len(body["exceptions"]) == 1 and body["truncated"] is True
+    assert len(body["exceptions"][0]["stacktrace"]) == 30 and body["exceptions"][0]["stacktrace"].endswith("…")
+    for limit in (0, 51, "all"):
+        answer = c.get(f"/api/streaming/flink/jobs/{SHACL}/exceptions", params={"limit": limit})
+        assert answer.status_code == 422 and answer.json()["error"]["kind"] == "invalid"
+
+
+def test_a_job_without_exceptions(token_dir):
+    body = client(make_service(token_dir=token_dir)).get(f"/api/streaming/flink/jobs/{CORE}/exceptions").json()
+    assert (body["exceptions"], body["restarts"], body["truncated"]) == ([], 0, False)
+
+
+def test_a_restart_count_flink_does_not_give_is_a_problem_not_an_error(token_dir):
+    flink = Flink()
+    del flink.restarts[SHACL]
+    body = client(make_service(flink=flink, token_dir=token_dir)).get(f"/api/streaming/flink/jobs/{SHACL}/exceptions")
+    assert body.status_code == 200
+    assert body.json()["restarts"] is None and len(body.json()["exceptions"]) == 2
+    assert body.json()["problems"] == ["Flink reports no restart count (numRestarts) for this job."]
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        (lambda request: httpx.Response(404, json={"errors": ["Not found."]}), "Refused"),
+        (lambda request: httpx.Response(500, json={"errors": ["Internal server error."]}), "HTTPStatusError"),
+        (lambda request: httpx.Response(200, content=b"not json"), "JSONDecodeError"),
+        (lambda request: (_ for _ in ()).throw(httpx.ReadTimeout("slow", request=request)), "ReadTimeout"),
+    ],
+    ids=["404", "500", "not-json", "timeout"],
+)
+def test_a_restart_count_whose_metric_cannot_be_read_is_a_problem_not_an_error(token_dir, answer, error):
+    flink = Flink()
+
+    def metric_fails(request: httpx.Request) -> httpx.Response:
+        if request.url.path == f"/jobs/{SHACL}/metrics":
+            flink.requests.append(request)
+            return answer(request)
+        return flink(request)
+
+    response = client(make_service(flink=metric_fails, token_dir=token_dir)).get(
+        f"/api/streaming/flink/jobs/{SHACL}/exceptions"
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["restarts"] is None and len(body["exceptions"]) == 2 and body["truncated"] is False
+    assert body["problems"] == [f"Flink's restart count of this job can't be read ({error})."]
+    assert any(r.url.path == f"/jobs/{SHACL}/metrics" for r in flink.requests)
+
+
+def test_the_root_exception_of_a_flink_without_an_exception_history(token_dir):
+    flink = Flink()
+    flink.exceptions[SHACL] = {
+        "root-exception": "org.apache.flink.runtime.JobException: Recovery is suppressed\n\tat x",
+        "timestamp": 1_766_400_000_000,
+        "all-exceptions": [],
+        "truncated": False,
+    }
+    body = client(make_service(flink=flink, token_dir=token_dir)).get(f"/api/streaming/flink/jobs/{SHACL}/exceptions")
+    [entry] = body.json()["exceptions"]
+    assert (entry["name"], entry["message"]) == ("org.apache.flink.runtime.JobException", "Recovery is suppressed")
+
+
+def test_exceptions_of_an_unknown_job_are_not_found(token_dir):
+    response = client(make_service(token_dir=token_dir)).get("/api/streaming/flink/jobs/" + "d" * 32 + "/exceptions")
+    assert response.status_code == 404 and response.json()["error"]["kind"] == "not_found"
+
+
+@pytest.mark.parametrize("job_id", ["feedbeef", "..%2Foverview", "A" * 32, "g" * 32])
+def test_exceptions_refuse_a_job_id_that_is_not_one_without_asking_flink(token_dir, job_id):
+    flink = Flink()
+    response = client(make_service(flink=flink, token_dir=token_dir)).get(
+        f"/api/streaming/flink/jobs/{job_id}/exceptions"
+    )
+    assert response.status_code in (404, 422)
+    assert not flink.requests
+
+
+def test_exceptions_when_flink_is_down_say_what_was_tried(token_dir):
+    flink = Flink()
+    flink.down = True
+    response = client(make_service(flink=flink, token_dir=token_dir)).get(
+        f"/api/streaming/flink/jobs/{SHACL}/exceptions"
+    )
+    assert response.status_code == 503
+    error = response.json()["error"]
+    assert error["kind"] == "unavailable" and error["details"]["probe"] == FLINK
+
+
+def test_exceptions_are_cached_briefly_unless_fresh(token_dir):
+    flink = Flink()
+    now = [0.0]
+    c = client(make_service(flink=flink, token_dir=token_dir, clock=lambda: now[0], health_cache_s=10))
+    c.get(f"/api/streaming/flink/jobs/{SHACL}/exceptions")
+    seen = len(flink.requests)
+    c.get(f"/api/streaming/flink/jobs/{SHACL}/exceptions")
+    assert len(flink.requests) == seen
+    c.get(f"/api/streaming/flink/jobs/{SHACL}/exceptions", params={"fresh": "true"})
+    assert len(flink.requests) > seen
+
+
 # Kafka lag
 
 
@@ -646,7 +834,13 @@ def test_readings_are_cached_unless_fresh(token_dir):
 
 
 @pytest.mark.parametrize(
-    "path", ["/api/streaming/flink", "/api/streaming/kafka/lag", f"/api/streaming/flink/jobs/{CORE}/backpressure"]
+    "path",
+    [
+        "/api/streaming/flink",
+        "/api/streaming/kafka/lag",
+        f"/api/streaming/flink/jobs/{CORE}/backpressure",
+        f"/api/streaming/flink/jobs/{CORE}/exceptions",
+    ],
 )
 def test_only_get(token_dir, path):
     flink, kube = Flink(), Kube()
@@ -664,4 +858,5 @@ def test_the_app_serves_the_routes(block_network):
         "/api/streaming/flink",
         "/api/streaming/kafka/lag",
         "/api/streaming/flink/jobs/{job_id}/backpressure",
+        "/api/streaming/flink/jobs/{job_id}/exceptions",
     } <= routes

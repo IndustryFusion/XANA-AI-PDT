@@ -26,6 +26,7 @@ import json
 import logging
 import time
 import zipfile
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -34,10 +35,12 @@ from fastapi.testclient import TestClient
 
 from app import kms as kms_module
 from app.api import errors, kms
+from app.auth import KeycloakSession
 from app.errors import Refused
 from app.kms import KmsService, MemoryKmsStore, decode_data_url, identify, parse_steps
 from app.streaming import KubeReader
 from tests.conftest import make_settings
+from tests.session_support import ADMIN, HEADER, READER, URL, Realm, api_sign_in
 
 KUBE = "https://kube.test"
 BASE = "http://xana-pdt-backend.xana-pdt.svc.cluster.local:8000"
@@ -221,8 +224,8 @@ def token_dir(tmp_path):
     return tmp_path
 
 
-def make(kube=None, session=None, token_dir=None, enabled=True, store=None):
-    s = make_settings(kms_deploy_enabled=enabled, kms_package_base_url=BASE, platform_namespace="iff")
+def make(kube=None, session=None, token_dir=None, enabled=True, store=None, **overrides):
+    s = make_settings(kms_deploy_enabled=enabled, kms_package_base_url=BASE, platform_namespace="iff", **overrides)
     reader = KubeReader(
         s, api_url=KUBE, token_dir=token_dir, transport=httpx.MockTransport(kube or Kube()), verify=False
     )
@@ -1788,3 +1791,364 @@ def test_two_reads_after_a_job_ended_record_its_outcome_once_and_reach_only_read
     assert first["outcome"] == second["outcome"] == "succeeded"
     assert store.records[job]["requested_by"] == "alex"  # whoever read it later
     assert {r.method for r in kube.requests} <= {"GET"}
+
+
+# The history of KMS actions
+
+
+def history(c, **params) -> list[dict]:
+    answer = c.get("/api/kms/history", params=params)
+    assert answer.status_code == 200, answer.text
+    return answer.json()["actions"]
+
+
+def test_a_deploy_is_in_the_history_running_then_ok(token_dir, caplog):
+    caplog.set_level(logging.INFO, logger="app.kms")
+    kube = Kube()
+    c = client(make(kube=kube, token_dir=token_dir))
+    digest = uploaded(c)
+    assert history(c) == []  # the upload's own check is XANA's, not an action of the history
+    job = c.post(
+        "/api/kms/actions", json={"target": "validation", "action": "deploy", "digest": digest, "dry_run": False}
+    ).json()["job"]
+    [entry] = history(c)
+    assert {k: entry[k] for k in ("operator", "action", "target", "dry_run", "job", "result", "reason")} == {
+        "operator": "alex",
+        "action": "deploy",
+        "target": "validation",
+        "dry_run": False,
+        "job": job,
+        "result": "running",
+        "reason": None,
+    }
+    assert entry["package"] == {"name": "example", "version": "1.0.0", "digest": digest}
+    assert entry["at"] and entry["finished_at"] is None
+    kube.finish(job, 0, {"contract": 1, "outcome": "succeeded"})
+    c.get(f"/api/kms/actions/{job}")
+    [entry] = history(c)
+    assert (entry["result"], entry["reason"]) == ("ok", None) and entry["finished_at"]
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("kms_history")]
+    assert lines and all("token" not in line.lower() and "data_url" not in line for line in lines)
+
+
+def test_a_deploy_that_fails_is_in_the_history_with_its_reason(token_dir):
+    kube = Kube()
+    c = client(make(kube=kube, token_dir=token_dir))
+    digest = uploaded(c)
+    job = c.post(
+        "/api/kms/actions", json={"target": "validation", "action": "deploy", "digest": digest, "dry_run": True}
+    ).json()["job"]
+    kube.finish(job, 1, {"outcome": "failed", "step": "deploy", "message": "make validation-deploy exited with 2"})
+    # Nobody reads the progress: the state completes the action, and the history learns its result.
+    c.get("/api/kms")
+    [entry] = history(c)
+    assert entry["dry_run"] is True
+    assert (entry["result"], entry["reason"]) == ("failed", "failed: make validation-deploy exited with 2")
+
+
+def test_a_refused_undeploy_is_in_the_history_with_the_operator_and_the_package_it_named(token_dir):
+    kube = Kube()
+    store = MemoryKmsStore()
+    reader = client(make(kube=kube, token_dir=token_dir, store=store, session=Session(roles=(), user="kim")))
+    assert reader.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"}).status_code == 403
+    assert not kube.jobs
+    [entry] = history(client(make(kube=kube, token_dir=token_dir, store=store)))
+    assert (entry["operator"], entry["action"], entry["result"]) == ("kim", "undeploy", "refused")
+    assert "kms-admin" in entry["reason"] and entry["job"] is None and entry["finished_at"] is None
+    # An undeploy names the package the validation held.
+    assert entry["package"] == {"name": "example", "version": "0.9.0", "digest": "sha256:" + "a" * 64}
+
+
+def test_a_deploy_of_an_unknown_package_is_refused_in_the_history(token_dir):
+    kube = Kube()
+    c = client(make(kube=kube, token_dir=token_dir))
+    unknown = "sha256:" + "0" * 64
+    assert (
+        c.post("/api/kms/actions", json={"target": "validation", "action": "deploy", "digest": unknown}).status_code
+        == 404
+    )
+    [entry] = history(c)
+    assert entry["result"] == "refused" and entry["package"] == {"name": None, "version": None, "digest": unknown}
+    assert entry["reason"] == f"No uploaded package has the digest {unknown}."
+
+
+def test_an_undeploy_whose_job_cannot_start_is_failed_in_the_history(token_dir):
+    kube = Kube()
+    kube.refuse_jobs = True
+    c = client(make(kube=kube, token_dir=token_dir))
+    assert c.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"}).status_code == 503
+    [entry] = history(c)
+    assert entry["result"] == "failed" and "kmsDeployer.callers" in entry["reason"]
+
+
+def test_an_import_is_in_the_history_and_a_reason_is_one_short_line(token_dir, monkeypatch):
+    monkeypatch.setattr(kms_module, "REASON_MAX", 40)
+    kube = Kube()
+    c = client(make(kube=kube, token_dir=token_dir))
+    digest = uploaded(c)
+    job = c.post(
+        "/api/kms/actions", json={"target": "model", "action": "import", "digest": digest, "dry_run": False}
+    ).json()["job"]
+    kube.finish(job, 4, {"outcome": "busy", "message": "another deploy holds the Lease\nsince 18:00 and longer"})
+    c.get(f"/api/kms/actions/{job}")
+    [entry] = history(c)
+    assert entry["action"] == "import" and entry["target"] == "model"
+    assert entry["result"] == "failed" and len(entry["reason"]) == 40 and "\n" not in entry["reason"]
+    assert entry["reason"].startswith("busy: another deploy holds the Lease")
+
+
+def test_without_an_operator_the_history_names_xana(token_dir):
+    kube = Kube()
+    c = client(make(kube=kube, token_dir=token_dir, session=Session(enabled=False)))
+    c.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"})
+    [entry] = history(c)
+    assert entry["operator"] == "xana"
+
+
+def test_the_history_is_newest_first_and_bounded(token_dir):
+    kube = Kube()
+    c = client(make(kube=kube, token_dir=token_dir))
+    jobs = [
+        c.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"}).json()["job"] for _ in range(3)
+    ]
+    assert [e["job"] for e in history(c)] == jobs[::-1]
+    assert [e["job"] for e in history(c, limit=2)] == jobs[:0:-1]
+    for limit in (0, 201, "many"):
+        answer = c.get("/api/kms/history", params={"limit": limit})
+        assert answer.status_code == 422 and answer.json()["error"]["kind"] == "invalid"
+
+
+def test_the_history_when_kms_deployment_is_off(token_dir):
+    c = client(make(token_dir=token_dir, enabled=False))
+    assert c.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"}).status_code == 409
+    assert c.get("/api/kms/history").json() == {
+        "enabled": False,
+        "actions": [],
+        "detail": "KMS deployment is off in this XANA.",
+    }
+
+
+def test_a_history_that_cannot_be_written_does_not_stop_the_action(token_dir, caplog):
+    class Broken(MemoryKmsStore):
+        async def add_history(self, entry, **limits):
+            raise OSError("disk full")
+
+    kube = Kube()
+    c = client(make(kube=kube, token_dir=token_dir, store=Broken()))
+    answer = c.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"})
+    assert answer.status_code == 200 and kube.jobs
+    assert "could not be added to the history: OSError" in caplog.text
+
+
+def signed_in_app(kube, store, token_dir):
+    """The whole app with sign-in on, its KMS service on the given platform and store; `kim` has neither KMS role
+    (Factory-Reader only), `fran` has Factory-Admin but not kms-admin, `alex` has both."""
+    from app.main import create_app
+
+    configured = make_settings(
+        keycloak_url=URL,
+        keycloak_client_id="scorpio",
+        llm_provider="scripted",
+        kms_deploy_enabled=True,
+        kms_package_base_url=BASE,
+        platform_namespace="iff",
+        kms_prepare_interval_s=3600,
+    )
+    realm = Realm(alex=ADMIN, kim=READER, fran={"resource_access": {"scorpio": {"roles": ["Factory-Admin"]}}})
+    app = create_app(configured, session=KeycloakSession(configured, transport=httpx.MockTransport(realm)))
+    reader = KubeReader(
+        configured, api_url=KUBE, token_dir=token_dir, transport=httpx.MockTransport(kube), verify=False
+    )
+    app.state.kms = KmsService(configured, store, app.state.session, reader)
+    return app
+
+
+def kept_history(store) -> list[dict]:
+    return asyncio.run(store.history(50))
+
+
+def test_with_sign_in_on_an_operator_with_neither_role_is_refused_and_nothing_is_stored(token_dir):
+    kube = Kube()
+    store = MemoryKmsStore()
+    digest = uploaded(client(make(kube=kube, token_dir=token_dir, store=store)))
+    assert kube.verifies and kept_history(store) == []
+    with TestClient(signed_in_app(kube, store, token_dir), headers=HEADER) as c:
+        assert api_sign_in(c, "kim").status_code == 302
+        answer = c.post(
+            "/api/kms/actions", json={"target": "validation", "action": "deploy", "digest": digest, "dry_run": False}
+        )
+    assert answer.status_code == 403
+    error = answer.json()["error"]
+    assert error["kind"] == "unauthorized" and "kms-admin or Factory-Admin" in error["message"]
+    assert not kube.jobs
+    assert kept_history(store) == []
+    # The same app does create the Job and its entry for an operator with kms-admin.
+    with TestClient(signed_in_app(kube, store, token_dir), headers=HEADER) as c:
+        assert api_sign_in(c, "alex").status_code == 302
+        deploy = {"target": "validation", "action": "deploy", "digest": digest, "dry_run": False}
+        assert c.post("/api/kms/actions", json=deploy).status_code == 200
+    assert len(kube.jobs) == 1
+    assert [(e["operator"], e["result"]) for e in kept_history(store)] == [("alex", "running")]
+
+
+def test_with_sign_in_on_a_factory_admin_is_refused_a_deploy_and_the_refusal_is_in_the_history(token_dir):
+    kube = Kube()
+    store = MemoryKmsStore()
+    digest = uploaded(client(make(kube=kube, token_dir=token_dir, store=store)))
+    with TestClient(signed_in_app(kube, store, token_dir), headers=HEADER) as c:
+        assert api_sign_in(c, "fran").status_code == 302
+        answer = c.post(
+            "/api/kms/actions", json={"target": "validation", "action": "deploy", "digest": digest, "dry_run": False}
+        )
+    assert answer.status_code == 403
+    error = answer.json()["error"]
+    assert error["kind"] == "unauthorized" and "kms-admin" in error["message"]
+    assert not kube.jobs
+    [entry] = kept_history(store)
+    assert (entry["operator"], entry["action"], entry["target"], entry["result"]) == (
+        "fran",
+        "deploy",
+        "validation",
+        "refused",
+    )
+    assert entry["reason"] == error["message"] and entry["job"] is None
+    assert entry["package"] == {"name": "example", "version": "1.0.0", "digest": digest}
+
+
+def test_the_app_serves_the_history_route(block_network):
+    from app.main import create_app
+
+    app = create_app(make_settings())
+    assert "/api/kms/history" in app.openapi()["paths"]
+
+
+def test_the_postgres_store_keeps_the_history(fresh_database):
+    from app.kms import PostgresKmsStore
+    from app.memory.migrate import Migrator
+    from app.memory.store import Database
+
+    url = fresh_database()
+
+    async def run():
+        await Migrator(url).apply()
+        db = Database(url)
+        store = PostgresKmsStore(db)
+        pkg = {"name": "example", "version": "1.0.0", "digest": "sha256:" + "1" * 64}
+        base = {"operator": "alex", "action": "deploy", "target": "validation", "dry_run": False, "package": pkg}
+        await store.add_history({**base, "job": "kms-xana-validation-deploy-1", "result": "running", "reason": None})
+        await store.add_history(
+            {**base, "operator": "kim", "action": "undeploy", "package": None, "job": None, "result": "refused",
+             "reason": "Only an operator with the role kms-admin can deploy packages."}
+        )  # fmt: skip
+        await store.finish_history("kms-xana-validation-deploy-1", "failed", "busy: another deploy holds the Lease")
+        await store.finish_history("kms-xana-validation-deploy-1", "ok", None)  # finished once only
+        newest, oldest = await store.history(50)
+        assert (newest["operator"], newest["result"], newest["package"]) == ("kim", "refused", None)
+        assert (oldest["result"], oldest["reason"]) == ("failed", "busy: another deploy holds the Lease")
+        assert oldest["package"] == pkg and oldest["finished_at"] and oldest["dry_run"] is False
+        assert [e["operator"] for e in await store.history(1)] == ["kim"]
+        await db.close()
+
+    asyncio.run(run())
+
+
+def _aged(days: float) -> str:
+    return (datetime.now(UTC) - timedelta(days=days)).isoformat(timespec="microseconds")
+
+
+HISTORY_ENTRY = {"operator": "alex", "action": "undeploy", "target": "validation", "dry_run": False, "package": None}
+
+
+def test_the_memory_store_prunes_the_history_by_count_and_by_age():
+    async def run():
+        store = MemoryKmsStore()
+        await store.add_history({**HISTORY_ENTRY, "job": "old", "result": "ok", "at": _aged(10)}, max_age_days=365)
+        for n in range(4):
+            await store.add_history({**HISTORY_ENTRY, "job": f"j{n}", "result": "running"}, max_entries=3)
+        # By count: only the newest three stay, the oldest (the 10-day-old one, then j0) are gone.
+        assert [e["job"] for e in await store.history(50)] == ["j3", "j2", "j1"]
+        # By age: an entry older than max_age_days goes when the next one is added, whatever the count.
+        store.entries[0]["at"] = _aged(8)
+        await store.add_history({**HISTORY_ENTRY, "job": "j4", "result": "running"}, max_age_days=7)
+        assert [e["job"] for e in await store.history(50)] == ["j4", "j3", "j2"]
+
+    asyncio.run(run())
+
+
+def test_the_history_keeps_1000_entries_and_365_days_by_default(monkeypatch):
+    from app.kms import HISTORY_KEEP_DAYS, HISTORY_KEEP_ENTRIES
+
+    s = make_settings()
+    assert (s.kms_history_max_entries, s.kms_history_max_age_days) == (1000, 365)
+    assert (HISTORY_KEEP_ENTRIES, HISTORY_KEEP_DAYS) == (1000, 365)
+    monkeypatch.setenv("KMS_HISTORY_MAX_ENTRIES", "20")
+    monkeypatch.setenv("KMS_HISTORY_MAX_AGE_DAYS", "30")
+    s = make_settings()  # the environment's values, as the backend reads them
+    assert (s.kms_history_max_entries, s.kms_history_max_age_days) == (20, 30)
+    for wrong in ({"kms_history_max_entries": 0}, {"kms_history_max_age_days": 0}):
+        with pytest.raises(ValueError):
+            make_settings(**wrong)
+
+
+def test_the_history_settings_bound_what_the_backend_keeps(token_dir):
+    store = MemoryKmsStore()
+    c = client(make(token_dir=token_dir, store=store, kms_history_max_entries=2, kms_history_max_age_days=1))
+    for _ in range(3):
+        assert c.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"}).status_code == 200
+    assert len(store.entries) == 2
+    for entry in store.entries:
+        entry["at"] = _aged(2)
+    assert c.post("/api/kms/actions", json={"target": "validation", "action": "undeploy"}).status_code == 200
+    assert len(history(c)) == 1
+
+
+@pytest.mark.db
+def test_the_postgres_store_prunes_the_history_by_count_and_by_age(fresh_database):
+    import psycopg
+
+    from app.kms import PostgresKmsStore
+    from app.memory.migrate import Migrator
+    from app.memory.store import Database
+
+    url = fresh_database()
+
+    async def run():
+        await Migrator(url).apply()
+        db = Database(url)
+        store = PostgresKmsStore(db)
+        for n in range(4):
+            await store.add_history({**HISTORY_ENTRY, "job": f"j{n}", "result": "running"}, max_entries=3)
+        assert [e["job"] for e in await store.history(50)] == ["j3", "j2", "j1"]
+        with psycopg.connect(url) as conn:
+            conn.execute("UPDATE kms_history SET at = now() - interval '8 days' WHERE job = 'j1'")
+        await store.add_history({**HISTORY_ENTRY, "job": "j4", "result": "running"}, max_age_days=7)
+        assert [e["job"] for e in await store.history(50)] == ["j4", "j3", "j2"]
+        await db.close()
+        with psycopg.connect(url) as conn:
+            indexes = [r[0] for r in conn.execute("SELECT indexdef FROM pg_indexes WHERE tablename = 'kms_history'")]
+        assert any("(at DESC, id DESC)" in i for i in indexes)
+
+    asyncio.run(run())
+
+
+@pytest.mark.db
+def test_the_migration_makes_the_history_table_without_a_token(fresh_database):
+    import psycopg
+
+    from app.memory.migrate import Migrator
+
+    url = fresh_database()
+    asyncio.run(Migrator(url).apply())
+    with psycopg.connect(url) as conn:
+        columns = [
+            r[0]
+            for r in conn.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'kms_history'"
+                " ORDER BY ordinal_position"
+            )
+        ]
+    assert columns == [
+        "id", "at", "operator", "action", "target", "dry_run", "package_name", "package_version", "package_digest",
+        "job", "result", "reason", "finished_at",
+    ]  # fmt: skip
+    assert not any("token" in c or "body" in c for c in columns)
