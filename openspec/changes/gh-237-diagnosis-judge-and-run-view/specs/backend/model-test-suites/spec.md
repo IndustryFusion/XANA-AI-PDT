@@ -1,0 +1,67 @@
+## Purpose
+Measures the agent with a real language model: repeatable cases that run the incident agent, the retrieval's query planning and the diagnosis judgments against a configured model, with every data source faked, and a gate that requires a pass rate.
+
+## ADDED Requirements
+
+### Requirement: Suites against a real model
+The backend SHALL have three model test suites, each with cases in a file of their own: the incident agent's tools and prepared messages, the queries retrieval plans from an issue, and the diagnosis judgments. Each SHALL build the model as the backend does from its settings, or from a model named in the suite's configuration, and fake every data source, so that only the model calls leave the machine.
+
+#### Scenario: Another model
+- **WHEN** a suite's configuration names another provider and model
+- **THEN** the suite runs its cases against that model, without changing the backend's settings
+
+#### Scenario: Nothing but the model
+- **WHEN** a suite runs
+- **THEN** no context broker, time-series store, alert service, document service or dataspace is called
+
+### Requirement: Incident agent suite
+The incident agent suite SHALL run one turn per case, from the case's question and earlier messages, and report the tools used, the messages prepared with their act and close outcome, the entities and alerts read and the reply. It SHALL have 38 cases.
+
+#### Scenario: A message is prepared
+- **WHEN** a case asks to tell the machine builder that the machine is back online
+- **THEN** the case passes only if an inform is prepared
+
+#### Scenario: Data first
+- **WHEN** a case asks for the machine's current state
+- **THEN** the case passes only if the machine is read and no message is prepared
+
+### Requirement: Retrieval query suite
+The retrieval query suite SHALL plan the queries for an issue as retrieve_manuals does and report them, their number, the error and alarm codes of the issue and whether each code appears verbatim in a query. It SHALL have 6 cases.
+
+#### Scenario: An error code
+- **WHEN** the issue names `E2104`
+- **THEN** the case passes only if a query holds `E2104`
+
+#### Scenario: Number of queries
+- **WHEN** the issue names `E1055` and a drop of laser power
+- **THEN** the case passes only with two or three queries, one of them holding `E1055`
+
+### Requirement: Diagnosis judgment suite
+The diagnosis judgment suite SHALL run the validation's judge on fixed hypotheses and evidence, reporting each verdict, the model's confidence, the confidence after the caps and the cited evidence, and the choice of documents, reporting each name with its criterion and reason. It SHALL have 13 cases: 8 on the scoring rules and 5 on the choice of documents.
+
+#### Scenario: Contradicting data
+- **WHEN** a low, flat spindle vibration is the evidence against bearing wear
+- **THEN** the case passes only if bearing wear gets at most 0.10
+
+#### Scenario: Own evidence only
+- **WHEN** a hypothesis has only its own evidence field and nothing was collected
+- **THEN** the case passes only if it stays at most 0.30
+
+#### Scenario: Unrelated document
+- **WHEN** the documents include the canteen's menu
+- **THEN** the case passes only if the menu isn't chosen
+
+### Requirement: Gate on the pass rate
+A backend test SHALL run each suite against the configured model, only when `XANA_PROMPTFOO=1`, and fail a suite whose passed cases fall below `XANA_PROMPTFOO_RATE` of all its cases, 0.99 by default. A case that errors SHALL count as not passed. The command that runs a suite SHALL be `PROMPTFOO_BIN` when set.
+
+#### Scenario: Not requested
+- **WHEN** the backend's tests run without `XANA_PROMPTFOO`
+- **THEN** the gate is skipped and no model is called
+
+#### Scenario: Below the rate
+- **WHEN** a suite of 38 cases passes 37 with the default rate
+- **THEN** the gate fails for that suite and names how many of how many passed
+
+#### Scenario: Rate set
+- **WHEN** `XANA_PROMPTFOO_RATE` is `0.9` and a suite passes 12 of 13 cases
+- **THEN** the gate passes for that suite
