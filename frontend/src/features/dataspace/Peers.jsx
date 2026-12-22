@@ -21,6 +21,8 @@ import { Link } from '../../app/router'
 import { useRevealOnChange } from '../../app/reveal'
 import { Button, Card, DataView, EmptyState, StatusBadge, useToast } from '../../ui/components'
 import { ConfirmDialog } from '../../ui/structured'
+import { useContextMenu } from '../../ui/ContextMenu'
+import { useCopy } from '../explorer/Iri'
 import { capabilityDescription, capabilityLabel, capabilitySensitivity, dataspacePath, participantTypeLabel, policyActionsFor } from './model'
 
 /**
@@ -46,8 +48,7 @@ export default function Peers({ selected, factoryName, policyKey, onPolicyChange
           <div className="peers__layout">
             <ul className="peer-list" aria-label="Peers">
               {list.map((p) => (
-                <li key={p.id}>
-                  <Link to={dataspacePath(p.id)} className="peer-list__link" aria-current={selected === p.id ? 'true' : undefined}>
+                <PeerItem key={p.id} peer={p} selected={selected === p.id}>
                     <span className="peer-list__name">{p.name}</span>
                     <span className="mono muted">{p.id}</span>
                     {p.participantType && <span className="peer-list__type">{participantTypeLabel(p.participantType)}</span>}
@@ -64,8 +65,7 @@ export default function Peers({ selected, factoryName, policyKey, onPolicyChange
                         ))}
                       </span>
                     )}
-                  </Link>
-                </li>
+                </PeerItem>
               ))}
             </ul>
             <div className="peers__detail" ref={detailRef}>
@@ -80,6 +80,44 @@ export default function Peers({ selected, factoryName, policyKey, onPolicyChange
   )
 }
 
+/** Copy the participant's name or ID: right click, Shift+F10 or the menu key on the card or its heading. */
+function usePeerMenu(name, id) {
+  const copy = useCopy()
+  return useContextMenu({
+    label: `Actions for ${name}`,
+    items: [
+      { label: 'Copy name', onSelect: () => copy(name, 'the name') },
+      { label: 'Copy ID', onSelect: () => copy(id, 'the participant ID') },
+    ],
+  })
+}
+
+function PeerItem({ peer, selected, children }) {
+  const menu = usePeerMenu(peer.name, peer.id)
+  return (
+    <li>
+      <Link to={dataspacePath(peer.id)} className="peer-list__link" aria-current={selected ? 'true' : undefined} {...menu.triggerProps}>
+        {children}
+        <span className="visually-hidden"> (context menu: copy the name or the ID)</span>
+      </Link>
+      {menu.menu}
+    </li>
+  )
+}
+
+/** The selected peer's name and ID as text that can be selected, with the same menu. */
+function PeerHeading({ name, id }) {
+  const menu = usePeerMenu(name, id)
+  return (
+    <div className="peer-heading" tabIndex={0} {...menu.triggerProps}>
+      <h3>{name}</h3>
+      <p className="mono muted peer-heading__id">{id}</p>
+      <span className="visually-hidden">Context menu: copy the name or the ID.</span>
+      {menu.menu}
+    </div>
+  )
+}
+
 function PeerCapabilities({ peerId, factoryName, policyKey, onPolicyChange }) {
   const result = useData('dataspace', 'getPeerCapabilities', [peerId], { refreshKey: policyKey })
   const [pending, setPending] = useState(null)
@@ -89,7 +127,7 @@ function PeerCapabilities({ peerId, factoryName, policyKey, onPolicyChange }) {
     <DataView result={result} errorTitle="Could not load the peer’s capabilities">
       {(caps) => (
         <section className="stack" aria-label={`Capabilities of ${caps.name}`}>
-          <h3>{caps.name}</h3>
+          <PeerHeading name={caps.name} id={peerId} />
           <CapabilityTable
             caption={`What ${factoryName} may access at ${caps.name}`}
             rows={caps.atPeer}

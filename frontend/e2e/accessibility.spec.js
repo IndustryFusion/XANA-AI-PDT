@@ -51,6 +51,11 @@ const RUN_STATES = [
     await page.getByRole('button', { name: 'Contact machine builder' }).click()
     await expect(page.getByRole('dialog').getByText('Formwerk Press Technology')).toBeVisible()
   }],
+  ['messages with the machine builder', null, async (page) => {
+    await page.goto('/incidents/run-1003')
+    await page.getByRole('group', { name: /^Messages with/ }).getByRole('button', { name: 'History' }).click()
+    await expect(page.getByRole('dialog').getByRole('region', { name: 'All messages' })).toBeVisible()
+  }],
   ['conversation awaiting the machine builder', null, async (page) => {
     await page.goto('/incidents/run-1003')
     await expect(page.getByRole('region', { name: 'Message thread' })).toContainText('Policy check')
@@ -449,7 +454,7 @@ test('keyboard only: clarify, open and leave the escalation dialog, and use the 
   const escalateButton = page.getByRole('button', { name: 'Contact machine builder' })
   await expect(escalateButton).toBeFocused()
   await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog', { name: 'Escalate to the machine builder' })
+  const dialog = page.getByRole('dialog', { name: 'Send a support request to the machine builder' })
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Close dialog' })).toBeFocused()
   await page.keyboard.press('Escape')

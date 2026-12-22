@@ -15,7 +15,7 @@
 //
 
 import { test, expect } from '@playwright/test'
-import { escalate, expectStatus, panel, sendAct, sendEscalation, startScenario, thread } from './helpers'
+import { escalate, expectStatus, panel, sendAct, setControls, sendEscalation, startScenario, thread } from './helpers'
 
 // One test per mock scenario: the UI drives the run from start to the
 // scenario's documented end state at high playback speed.
@@ -144,9 +144,9 @@ test('stop and reopen: the conversation continues', async ({ page }) => {
 test('direct contact: close as escalated, not reopenable', async ({ page }) => {
   await startScenario(page, 'direct_contact', { machine: 'laser-cutter-01' })
   await escalate(page)
-  await sendAct(page, 'Ask for direct contact')
+  await sendAct(page, 'Request direct contact')
   await expect(page.getByText('Direct contact requested by you')).toBeVisible()
-  await sendAct(page, 'Close with outcome', { outcome: 'Escalated to direct contact' })
+  await sendAct(page, 'Close with outcome', { outcome: 'Escalated: continued elsewhere' })
   await expectStatus(page, 'stopped')
   const stopped = panel(page, 'Stopped')
   await expect(stopped).toContainText('This run cannot be reopened.')
@@ -179,5 +179,45 @@ test('when a proposed resolution did not help, the machine builder can be contac
   await expectStatus(page, 'awaiting_confirmation')
   await expect(panel(page, /Did this solve the problem/).getByRole('button', { name: 'No — still not fixed' })).toBeVisible()
   await escalate(page)
-  await expect(page.getByText(/^Escalated as ESC-/)).toBeVisible()
+  await expect(page.getByText(/^Support request ESC-/)).toBeVisible()
+})
+
+test('support request, then a request of the operator withdrawn: the protocol\'s cancel, the conversation goes on', async ({ page }) => {
+  await startScenario(page, 'direct_contact', { machine: 'laser-cutter-01' })
+  await escalate(page)
+  await expect(page.getByText(/^Support request ESC-/)).toBeVisible()
+  const form = page.getByRole('form', { name: 'Send to the machine builder' })
+  await expect(form.getByLabel('Act').locator('option', { hasText: 'Request direct contact' })).toHaveCount(1)
+  await expect(thread(page)).toContainText('are reviewing the shared data')
+  // The demo's machine builder answers a request by asking for direct contact; it must not do so before the withdrawal.
+  await setControls(page, { speed: 0.1 })
+  await sendAct(page, 'Request', { text: 'Please send the service manual of the cutting head.' })
+  await expect(thread(page)).toContainText('Please send the service manual of the cutting head.')
+  await form.getByLabel('Act').selectOption({ label: 'Withdraw a request' })
+  await expect(form.getByLabel('Request to withdraw')).toContainText('Please send the service manual')
+  await form.getByLabel('Request to withdraw').selectOption({ label: 'Please send the service manual of the cutting head.' })
+  await form.getByRole('button', { name: 'Send' }).click()
+  await expect(thread(page)).toContainText('We withdraw this request.')
+  await expectStatus(page, 'awaiting_machine_builder')
+  await expect(form.getByLabel('Act').locator('option', { hasText: 'Inform' })).toHaveCount(1)
+  await expect(form.getByLabel('Act').locator('option', { hasText: 'Withdraw a request' })).toHaveCount(0)
+})
+
+test('the messages with the machine builder open from every tab and fit a narrow window', async ({ page }) => {
+  await startScenario(page, 'escalation_within_tier', { machine: 'chiller-01' })
+  await escalate(page)
+  await page.getByRole('tab', { name: 'AI Diagnostics' }).click()
+  // the tab's content keeps the card's padding
+  const [card, feed] = await Promise.all([page.locator('.run-view').boundingBox(), page.getByRole('region', { name: 'Agent steps' }).boundingBox()])
+  expect(feed.x - card.x).toBeGreaterThan(8)
+  const bar = page.getByRole('group', { name: /^Messages with/ })
+  await bar.getByRole('button', { name: /^Outbox/ }).click()
+  await expect(page.getByRole('dialog').getByRole('region', { name: 'Sent messages' })).toContainText('Support request')
+  expect((await page.getByRole('dialog').boundingBox()).width).toBeGreaterThan(700)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 480, height: 800 })
+  await bar.getByRole('button', { name: 'History' }).click()
+  const box = await page.getByRole('dialog').boundingBox()
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(480)
 })

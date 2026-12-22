@@ -18,23 +18,24 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { filesHref, runs } from '../../data'
 import { useData } from '../../data/useData'
 import {
-  ACTS, allowedActs, CLOSE_OUTCOMES, closeOutcomes, CONVERSATION_STATUSES, OUTCOME_LABELS,
+  ACTS, allowedActs, CLOSE_OUTCOMES, closeOutcomes, CONVERSATION_STATUSES, OUTCOME_LABELS, openRequestsOf, RECORDED_OUTCOMES,
   conversationState, MESSAGE_KINDS, pendingRequest,
 } from '../../data/conversationActs'
 import { Button, EmptyState, StatusBadge } from '../../ui/components'
 import { ConfirmDialog, StructuredFields } from '../../ui/structured'
 import { formatTime } from '../../ui/format'
+import { useCopy } from '../explorer/Iri'
 import { latestSuggestions } from './runModel'
 
 const OUTBOX_POLL_MS = 1000
 
 
-/** Conversation entries after the escalation: messages and policy checks, in time order. */
+/** The conversation in time order: the support request that opened it, then messages and policy checks. */
 export function threadEntries(steps = []) {
   const start = steps.findIndex((s) => s.node === 'escalate')
   return steps
-    .slice(start < 0 ? steps.length : start + 1)
-    .filter((s) => s.node === 'message' || s.node === 'policy_check')
+    .slice(start < 0 ? steps.length : start)
+    .filter((s) => s.node === 'escalate' || s.node === 'message' || s.node === 'policy_check')
 }
 
 function senderLabel(sender, builder) {
@@ -44,7 +45,7 @@ function senderLabel(sender, builder) {
 }
 
 /** Delivery state of the operator's messages: the run's outbox, refreshed while anything is pending. */
-function useOutbox(run) {
+export function useOutbox(run) {
   const known = new Map(run.outbox?.map((o) => [o.messageId, o.status]))
   const sent = threadEntries(run.steps).filter((s) => s.node === 'message' && s.output.sender === 'operator' && !s.output.internal)
   const pendingLocally = sent.some((s) => (known.get(s.output.messageId) ?? 'pending') === 'pending')
@@ -59,7 +60,19 @@ function useOutbox(run) {
 
 /* ── Thread ─────────────────────────────────────────────────────────────── */
 
-function Message({ message, at, builder, delivery }) {
+/** An ID of the dataspace, to be compared with the machine builder's side: selectable, and copied with its button. */
+export function MessageId({ label, id }) {
+  const copy = useCopy()
+  if (!id) return null
+  return (
+    <p className="message__id">
+      <span className="muted">{label}</span> <span className="mono">{id}</span>
+      <button type="button" className="message__copy" onClick={() => copy(id, `the ${label.toLowerCase().replace(/ id$/, ' ID')}`)}>Copy<span className="visually-hidden"> {label} {id}</span></button>
+    </p>
+  )
+}
+
+function Message({ message, at, builder, delivery, fresh = false, answered = false, showIds = false }) {
   const outgoing = message.sender === 'operator' && !message.internal
   return (
     <li className={`message message--${message.sender}${message.internal ? ' message--internal' : ''}`}>
@@ -68,6 +81,8 @@ function Message({ message, at, builder, delivery }) {
         <span className="message__act">{MESSAGE_KINDS[message.act] ?? message.act}</span>
         <time className="muted" dateTime={at}>{formatTime(at)}</time>
         {outgoing && delivery && <StatusBadge kind="delivery" value={delivery} />}
+        {outgoing && answered && <span className="badge badge--special">Answered</span>}
+        {fresh && <span className="badge badge--special">New</span>}
       </div>
       <p className="message__text">{message.text}</p>
       {message.outcome && <p className="message__meta">Outcome: {OUTCOME_LABELS[message.outcome] ?? message.outcome}</p>}
@@ -84,27 +99,43 @@ function Message({ message, at, builder, delivery }) {
       {message.recommendation && (
         <ol className="action-items">{message.recommendation.actions.map((a) => <li key={a}>{a}</li>)}</ol>
       )}
+      {/* a close the operator recorded was no message of the dataspace, so it has no ID there */}
+      {showIds && !message.recordedByOperator && <MessageId label="Message ID" id={message.messageId} />}
     </li>
   )
 }
 
-export function MessageThread({ entries, escalation, builder, deliveryOf = () => null }) {
-  const messages = entries.filter((e) => e.node === 'message')
+/** The support request that opened the conversation: the issue, and the data that went with it. */
+function SupportRequest({ entry, issue, escalation, showIds, requestId }) {
+  const data = escalation?.data?.map((d) => d.label) ?? entry.output.sent ?? []
   return (
-    <section className="thread" aria-label="Message thread">
-      {messages.length === 0 && (
-        <EmptyState title="No messages exchanged yet.">
-          {escalation && (
-            <div className="stack">
-              <p>Sent with escalation <span className="mono">{escalation.ref}</span> to {escalation.recipient?.name} under {escalation.tier}:</p>
-              <ul className="plain-list">{escalation.data.map((d) => <li key={d.label}>{d.label}</li>)}</ul>
-            </div>
-          )}
-        </EmptyState>
-      )}
+    <li className="message message--operator">
+      <div className="message__head">
+        <strong>You</strong>
+        <span className="message__act">Support request</span>
+        <time className="muted" dateTime={entry.at}>{formatTime(entry.at)}</time>
+      </div>
+      {issue && <p className="message__text">{issue}</p>}
+      <div className="message__meta">
+        Sent as <span className="mono">{entry.output.escalationRef}</span> to {entry.output.recipient} under {entry.output.tier}
+        {data.length > 0 && <>, with:<ul className="plain-list">{data.map((label) => <li key={label}>{label}</li>)}</ul></>}
+      </div>
+      {showIds && <MessageId label="Message ID" id={entry.output.messageId ?? requestId} />}
+      {showIds && <MessageId label="Data message ID" id={entry.output.filesMessageId} />}
+    </li>
+  )
+}
+
+export function MessageThread({ entries, escalation, builder, issue, label = 'Message thread', deliveryOf = () => null, fresh = [], answered = new Set(), showIds = false, requestId }) {
+  return (
+    <section className="thread" aria-label={label}>
+      {entries.length === 0 && <EmptyState title="No messages exchanged yet." />}
       <ol className="thread__list">
-        {entries.map((e, i) => (e.node === 'message'
-          ? <Message key={e.output.messageId ?? i} message={e.output} at={e.at} builder={builder} delivery={deliveryOf(e.output.messageId)} />
+        {entries.map((e, i) => (e.node === 'escalate'
+          ? <SupportRequest key={`request-${i}`} entry={e} issue={issue} escalation={escalation} showIds={showIds} requestId={requestId} />
+          : e.node === 'message'
+          ? <Message key={e.output.messageId ?? i} message={e.output} at={e.at} builder={builder} delivery={deliveryOf(e.output.messageId)}
+              fresh={fresh.includes(e.output.messageId)} answered={answered.has(e.output.messageId)} showIds={showIds} />
           : (
             <li key={`policy-${i}`} className="message message--policy">
               <div className="message__head">
@@ -124,14 +155,16 @@ export function MessageThread({ entries, escalation, builder, deliveryOf = () =>
 /* ── Composer, suggestions, agent questions ─────────────────────────────── */
 
 function ActComposer({ run, convState, pending, draft, onSent }) {
-  const acts = allowedActs(convState, { requestPending: !!pending })
+  const openRequests = openRequestsOf(run.steps)
+  const acts = allowedActs(convState, { requestPending: !!pending, openRequests: openRequests.length })
   const [act, setAct] = useState(acts[0])
   const [text, setText] = useState('')
   const [outcome, setOutcome] = useState('')
+  const [withdrawn, setWithdrawn] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const textRef = useRef(null)
-  const ids = { act: useId(), text: useId(), outcome: useId() }
+  const ids = { act: useId(), text: useId(), outcome: useId(), withdrawn: useId() }
 
   useEffect(() => {
     if (!draft) return
@@ -150,7 +183,8 @@ function ActComposer({ run, convState, pending, draft, onSent }) {
     setBusy(true)
     setError(null)
     try {
-      await runs.sendConversationAct(run.runId, { act: current, text, outcome: current === 'close' ? outcome : undefined, inReplyTo: pending?.messageId })
+      const inReplyTo = current === 'cancel' ? (withdrawn || openRequests.at(-1)?.messageId) : pending?.messageId
+      await runs.sendConversationAct(run.runId, { act: current, text, outcome: current === 'close' ? outcome : undefined, inReplyTo })
       setText('')
       setOutcome('')
       onSent?.()
@@ -171,6 +205,14 @@ function ActComposer({ run, convState, pending, draft, onSent }) {
             {acts.map((a) => <option key={a} value={a}>{ACTS[a].label}</option>)}
           </select>
         </div>
+        {current === 'cancel' && (
+          <div className="field">
+            <label className="field__label" htmlFor={ids.withdrawn}>Request to withdraw</label>
+            <select id={ids.withdrawn} value={withdrawn || openRequests.at(-1)?.messageId} disabled={busy} onChange={(e) => setWithdrawn(e.target.value)}>
+              {openRequests.map((m) => <option key={m.messageId} value={m.messageId}>{m.text.length > 60 ? `${m.text.slice(0, 57)}…` : m.text}</option>)}
+            </select>
+          </div>
+        )}
         {current === 'close' && (
           <div className="field">
             <label className="field__label" htmlFor={ids.outcome}>Outcome</label>
@@ -212,7 +254,7 @@ function SuggestedActions({ suggestions, acts, onUse }) {
   )
 }
 
-function AgentQuestion({ run }) {
+function AgentQuestion({ run, onOpenMessages }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -224,8 +266,9 @@ function AgentQuestion({ run }) {
     setBusy(true)
     setError(null)
     try {
-      await runs.askAgent(run.runId, text)
+      const { showMessages } = await runs.askAgent(run.runId, text) ?? {}
       setText('')
+      if (showMessages) onOpenMessages?.(showMessages)
     } catch (err) {
       setError(err)
     } finally {
@@ -286,7 +329,7 @@ function StatusTools({ run }) {
         <div className="field">
           <label className="field__label" htmlFor={ids.outcome}>Outcome</label>
           <select id={ids.outcome} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-            {Object.entries(CLOSE_OUTCOMES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            {Object.entries(RECORDED_OUTCOMES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </div>
         <div className="field">
@@ -300,12 +343,12 @@ function StatusTools({ run }) {
 
 /* ── Conversation view ──────────────────────────────────────────────────── */
 
-export default function Conversation({ run }) {
+export default function Conversation({ run, onOpenMessages }) {
   const [draft, setDraft] = useState(null)
   const convState = conversationState(run.steps) ?? 'open'
   const pending = pendingRequest(run.steps)
   const active = CONVERSATION_STATUSES.includes(run.status) && convState !== 'closed'
-  const acts = active ? allowedActs(convState, { requestPending: !!pending }) : []
+  const acts = active ? allowedActs(convState, { requestPending: !!pending, openRequests: openRequestsOf(run.steps).length }) : []
   const deliveryOf = useOutbox(run)
   const builder = run.escalation?.recipient?.name
 
@@ -318,11 +361,11 @@ export default function Conversation({ run }) {
         </span>
         {CONVERSATION_STATUSES.includes(run.status) && <StatusTools run={run} />}
       </div>
-      <MessageThread entries={threadEntries(run.steps)} escalation={run.escalation} builder={builder} deliveryOf={deliveryOf} />
+      <MessageThread entries={threadEntries(run.steps)} escalation={run.escalation} builder={builder} issue={run.issue} deliveryOf={deliveryOf} />
       {active && <SuggestedActions suggestions={latestSuggestions(run.steps)} acts={acts} onUse={setDraft} />}
       {active && acts.length > 0 && <ActComposer key={convState} run={run} convState={convState} pending={pending} draft={draft} onSent={() => setDraft(null)} />}
       {!active && <p className="muted">The conversation does not accept messages in the run’s current state.</p>}
-      {run.escalation && <AgentQuestion run={run} />}
+      {run.escalation && <AgentQuestion run={run} onOpenMessages={onOpenMessages} />}
     </div>
   )
 }

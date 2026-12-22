@@ -15,7 +15,7 @@
 //
 
 import { SCENARIOS } from '../../src/data/sources/mock/scenarios'
-import { createRunRecord, initialCounters, simulate } from '../../src/data/sources/mock/runCore'
+import { createRunRecord, initialCounters, performAction, simulate } from '../../src/data/sources/mock/runCore'
 import { conversationState, messagesOf } from '../../src/data/conversationActs'
 
 const confirm = ['confirmResolution', { confirmed: true }]
@@ -115,6 +115,25 @@ test('machine builder closes: the close is seen only after a status check', () =
   expect(run.status).toBe('awaiting_machine_builder')
   const checked = play('mb_closes', ACTIONS.mb_closes).run
   expect(checked.data).toMatchObject({ outcome: 'resolved', recordedBy: 'machine_builder', reason: expect.any(String) })
+})
+
+test('a withdrawal naming a message that is not an open request of the operator is refused as invalid', () => {
+  const env = { state: { counters: initialCounters() }, connected: true }
+  const run = createRunRecord({ runId: 'run-w', machineId: 'urn:ngsi-ld:Machine:laser-cutter-01', issue: 'Scenario test', scenario: 'escalation_within_tier', at: '2026-11-02T10:00:00.000Z' })
+  simulate(run, env, [escalate], { t: Date.parse(run.startedAt), scale: 1 })
+  const at = '2026-11-02T12:00:00.000Z'
+  performAction(run, 'sendConversationAct', { act: 'request', text: 'Please send the service manual.' }, at, env)
+  const supportRequest = run.steps.find((s) => s.node === 'escalate').output.messageId
+  const request = messagesOf(run.steps).filter((m) => m.sender === 'operator' && m.act === 'request').at(-1).messageId
+  const steps = run.steps.length
+  for (const inReplyTo of ['msg-unknown', supportRequest]) {
+    expect(() => performAction(run, 'sendConversationAct', { act: 'cancel', inReplyTo }, at, env)).toThrow(expect.objectContaining({ kind: 'invalid' }))
+  }
+  expect(run.steps).toHaveLength(steps)
+  performAction(run, 'sendConversationAct', { act: 'cancel', inReplyTo: request }, at, env)
+  expect(messagesOf(run.steps).at(-1)).toMatchObject({ act: 'cancel', inReplyTo: request, text: 'We withdraw this request.' })
+  // withdrawn now, so naming it again is refused too
+  expect(() => performAction(run, 'sendConversationAct', { act: 'cancel', inReplyTo: request }, at, env)).toThrow()
 })
 
 test('scenarios play for every machine kind', () => {

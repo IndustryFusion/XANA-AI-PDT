@@ -339,4 +339,17 @@
 .run-header__input, .run-header__stop { white-space: nowrap; flex-shrink: 0; }
 .step-feed .step__toggle { color: var(--text-muted); text-decoration: none; }
 .step-feed .step__toggle:hover, .step-feed .step__toggle:focus-visible { color: var(--accent); text-decoration: underline; }
-.run-view .tabs { margin: 0 calc(-1 * var(--space-4)); }
+.run-view > .tabs > [role="tablist"] { margin: 0 calc(-1 * var(--space-4)); padding: 0 var(--space-4); }
+
+/* ── Messages with the machine builder, from every tab ──────────────────── */
+
+.mailbox { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-size: var(--text-sm); }
+.mailbox__button { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; color: var(--text); font: inherit; cursor: pointer; }
+.mailbox__button:hover { border-color: var(--accent); }
+.mailbox__count { font-weight: 700; color: var(--accent); }
+.dialog.dialog--wide { width: min(900px, calc(100vw - 2 * var(--space-4))); max-width: none; }
+.message__id { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0 0; font-size: var(--text-xs); }
+.message__id .mono { overflow-wrap: anywhere; user-select: all; }
+.message__copy { padding: 0; background: none; border: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+/* A long machine ID breaks anywhere rather than running out of the header. */
+.run-header :is(.entity-ref, .entity-ref__link) { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

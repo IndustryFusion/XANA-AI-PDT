@@ -15,7 +15,7 @@
 //
 
 import { test, expect } from '@playwright/test'
-import { AREAS, misalignedControls, presetControls, startScenario } from './helpers'
+import { AREAS, expectStatus, misalignedControls, presetControls, startScenario } from './helpers'
 
 test.use({ viewport: { width: 800, height: 900 } })
 
@@ -193,4 +193,45 @@ test('a past incident with a long IRI stays inside its card in the history list 
     expect(await value.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     expect(await overflow(), `the incident detail scrolls sideways at ${width} px`).toBeLessThanOrEqual(0)
   }
+})
+
+test('a long machine ID stays inside its card and clear of the status badge: dashboard, active and past incidents', async ({ page }) => {
+  await startScenario(page, 'confident')  // the demo keeps its data from the first change on
+  await expectStatus(page, 'awaiting_confirmation')
+  await page.evaluate(() => {
+    const key = 'xana.mock.store.v1'
+    const long = (id) => `urn:ifric:example-site-machine-00000000-0000-4000-8000-${id.split(':').at(-1)}-000000000000`
+    const state = JSON.parse(sessionStorage.getItem(key))
+    const ids = new Set([...state.runs, ...state.incidents].map((r) => r.machineId))
+    let text = JSON.stringify(state)
+    for (const id of ids) text = text.replaceAll(`"${id}"`, `"${long(id)}"`)
+    sessionStorage.setItem(key, text)
+  })
+  for (const [path, card] of [['/', '.tile__item--toned'], ['/incidents/run-1003', '.run-header'], ['/history/32', '.run-header']]) {
+    for (const width of [1500, 1000, 480]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(path)
+      await expect(page.locator(`${card} .entity-ref__link`).first()).toBeVisible()
+      const problems = await page.evaluate((selector) => {
+        const found = []
+        for (const el of document.querySelectorAll(selector)) {
+          const box = el.getBoundingClientRect()
+          const badges = [...el.querySelectorAll('.badge')].map((b) => b.getBoundingClientRect())
+          for (const link of el.querySelectorAll('.entity-ref__link')) {
+            for (const r of link.getClientRects()) {
+              if (r.right > box.right + 1) found.push(`outside: ${link.textContent}`)
+              if (badges.some((b) => r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom)) found.push(`under a badge: ${link.textContent}`)
+            }
+          }
+          if (badges.some((b) => b.right > box.right + 1)) found.push('a badge is outside')
+        }
+        return found
+      }, card)
+      expect(problems, `${path} at ${width} px`).toEqual([])
+    }
+  }
+  await page.setViewportSize({ width: 1500, height: 700 })
+  await page.goto('/')
+  await expect(page.locator('.tile__item--toned .entity-ref__link').first()).toBeVisible()
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
 })

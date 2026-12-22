@@ -42,15 +42,15 @@ export default function EscalationDialog({ open, runId, onClose }) {
   return (
     <ConfirmDialog
       open={open}
-      title="Escalate to the machine builder"
-      confirmLabel="Escalate"
+      title="Send a support request to the machine builder"
+      confirmLabel="Send request"
       cancelLabel={pre && !pre.possible ? 'Close' : 'Cancel'}
       canConfirm={check.status === 'success' && pre.possible}
       onConfirm={() => runs.escalate(runId)}
       onClose={onClose}
     >
-      {check.status === 'loading' && <LoadingState label="Checking whether escalation is possible…" />}
-      {check.status === 'error' && <ErrorState title="Could not check the escalation" error={check.error} onRetry={() => setAttempt((a) => a + 1)} />}
+      {check.status === 'loading' && <LoadingState label="Checking whether a support request is possible…" />}
+      {check.status === 'error' && <ErrorState title="Could not check the support request" error={check.error} onRetry={() => setAttempt((a) => a + 1)} />}
       {check.status === 'success' && pre.possible && (
         <>
           <dl className="details">
@@ -58,15 +58,15 @@ export default function EscalationDialog({ open, runId, onClose }) {
             <dt>Data-sharing tier</dt><dd>{pre.sharingTier}</dd>
           </dl>
           <div>
-            <p className="field__label">Data sent with the escalation</p>
+            <p className="field__label">Data sent with the request</p>
             <ul className="plain-list">{pre.data.map((d) => <li key={d.label}>{d.label}</li>)}</ul>
           </div>
-          <p className="muted">Nothing is sent until you confirm. Requests for more data are checked against the tier.</p>
+          <p className="muted">This opens a normal conversation with the machine builder. Nothing is sent until you confirm. Requests for more data are checked against the tier. Direct contact (an escalation) is a separate step in the conversation.</p>
         </>
       )}
       {check.status === 'success' && !pre.possible && (
         <div className="stack">
-          <p><strong>Escalation is not possible.</strong></p>
+          <p><strong>A support request is not possible.</strong></p>
           <p>{pre.reason}</p>
         </div>
       )}

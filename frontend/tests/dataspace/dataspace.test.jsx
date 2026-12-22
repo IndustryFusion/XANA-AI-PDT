@@ -14,7 +14,7 @@
 // limitations under the License.
 //
 
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { remaining } from '../../src/features/dataspace/ConnectionSection'
 import { participantTypeLabel } from '../../src/features/dataspace/model'
 import userEvent from '@testing-library/user-event'
@@ -226,6 +226,26 @@ describe('area works when not configured or failing', () => {
 })
 
 describe('compatible peers', () => {
+  test('a peer\'s name and ID can be copied from its card and its heading (right click), and the ID selected', async () => {
+    const user = userEvent.setup()
+    open()
+    const peers = await region('Compatible peers')
+    const card = await within(peers).findByRole('link', { name: /Formwerk Press Technology/ })
+    fireEvent.contextMenu(card, { clientX: 10, clientY: 10 })
+    let menu = screen.getByRole('menu', { name: 'Actions for Formwerk Press Technology' })
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Copy name', 'Copy ID'])
+    await user.click(within(menu).getByRole('menuitem', { name: 'Copy ID' }))
+    expect(await navigator.clipboard.readText()).toBe('peer-formwerk')
+    await user.click(card)
+    const heading = await within(peers).findByRole('heading', { name: 'Formwerk Press Technology', level: 3 })
+    const box = heading.closest('.peer-heading')
+    expect(within(box).getByText('peer-formwerk')).toHaveClass('peer-heading__id')
+    fireEvent.contextMenu(box, { clientX: 10, clientY: 10 })
+    menu = screen.getByRole('menu', { name: 'Actions for Formwerk Press Technology' })
+    await user.click(within(menu).getByRole('menuitem', { name: 'Copy name' }))
+    expect(await navigator.clipboard.readText()).toBe('Formwerk Press Technology')
+  })
+
   test('selecting a peer lists both directions with granted, denied or default status', async () => {
     const user = userEvent.setup()
     open()

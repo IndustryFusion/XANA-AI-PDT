@@ -26,6 +26,7 @@ import { formatUtcDate, formatUtcTime, runSourceLabel, triggeredBy } from '../..
 import { useRevealOnChange } from '../../app/reveal'
 import { INCIDENT_OUTCOME, toneOf } from '../../ui/status'
 import { MessageThread, threadEntries } from '../incidents/Conversation'
+import { MailboxBar } from '../incidents/Mailbox'
 import { StepItem } from '../incidents/StepFeed'
 import '../incidents/incidents.css'
 
@@ -154,6 +155,7 @@ export function IncidentDetail({ id }) {
   const result = useData('incidents', 'getIncident', [id])
   const { navigate } = useRoute()
   const [reopening, setReopening] = useState(false)
+  const [messages, setMessages] = useState(null)
   const machineId = result.data?.machineId
   const machineName = useMachineNames(machineId ? [machineId] : [])[machineId]
 
@@ -196,6 +198,10 @@ export function IncidentDetail({ id }) {
         )}
       </header>
 
+      {incident.escalated && (
+        <MailboxBar steps={incident.trace} builder={incident.builder} issue={incident.issue} escalation={incident.escalation} open={messages} onOpen={setMessages} />
+      )}
+
       <Card title="Summary" headingLevel={3}>
         <dl className="details">
           <dt>Issue</dt><dd>{incident.issue}</dd>
@@ -216,7 +222,7 @@ export function IncidentDetail({ id }) {
         <section className="card" aria-labelledby="conversation-title">
           <header className="card__header"><h3 id="conversation-title" className="card__title">Conversation with {incident.builder}</h3></header>
           <div className="card__body">
-            <MessageThread entries={threadEntries(incident.trace)} escalation={incident.escalation} builder={incident.builder} />
+            <MessageThread entries={threadEntries(incident.trace)} escalation={incident.escalation} builder={incident.builder} issue={incident.issue} />
           </div>
         </section>
       )}

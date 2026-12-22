@@ -56,7 +56,7 @@ export const SCENARIOS = [
   {
     id: 'low_confidence',
     label: 'Low confidence',
-    description: 'Confidence below the threshold; the agent asks a question, the operator clarifies, then confirms.',
+    description: 'Confidence below the threshold; the run asks for more information, the operator adds it, then confirms.',
     actions: ['Submit a clarification', 'Confirm the resolution'],
     path: ['running', 'awaiting_input', 'running', 'awaiting_confirmation', 'running', 'completed'],
     stages: lowConfidenceStart,
@@ -72,7 +72,7 @@ export const SCENARIOS = [
   {
     id: 'escalation_within_tier',
     label: 'Escalation within tier',
-    description: 'Escalation; the machine builder requests data within the sharing tier, which is sent automatically, and answers requests.',
+    description: 'Support request; the machine builder requests data within the sharing tier, which is sent automatically, and answers requests.',
     actions: ['Escalate', 'Send a request'],
     path: ['running', 'awaiting_input', 'awaiting_machine_builder'],
     stages: lowConfidenceStart,
@@ -143,7 +143,7 @@ export const SCENARIOS = [
     id: 'direct_contact',
     label: 'Direct contact',
     description: 'The operator asks for direct contact and closes the conversation as escalated; a request makes the machine builder ask for direct contact instead.',
-    actions: ['Escalate', 'Ask for direct contact', 'Close with outcome "escalated"'],
+    actions: ['Send a support request', 'Request direct contact', 'Close with outcome "escalated"'],
     path: ['running', 'awaiting_input', 'awaiting_machine_builder', 'stopped'],
     stages: lowConfidenceStart,
     reactions: {

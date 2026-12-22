@@ -29,10 +29,10 @@ export const ACTS = {
   request: { label: 'Request', hint: 'Ask the machine builder for something.' },
   grant: { label: 'Grant request', hint: 'Grant the machine builder’s pending request.' },
   deny: { label: 'Deny request', hint: 'Deny the machine builder’s pending request.' },
-  escalate: { label: 'Ask for direct contact', hint: 'Continue outside the application, person to person.' },
-  deescalate: { label: 'End direct contact', hint: 'Return to the structured conversation.' },
+  escalate: { label: 'Request direct contact', hint: 'Escalate: continue person to person (a call or a meeting). Until you end it, only you can close the conversation.' },
+  deescalate: { label: 'End direct contact', hint: 'Return to the normal conversation.' },
   close: { label: 'Close with outcome', hint: 'Close the conversation; the run is stopped.' },
-  cancel: { label: 'Cancel escalation', hint: 'Withdraw the escalation; the run is stopped.' },
+  cancel: { label: 'Withdraw a request', hint: 'Withdraw one of your open requests; the conversation goes on.' },
 }
 
 /** Labels of acts that appear in a thread but are not sent by the operator as acts. */
@@ -46,21 +46,34 @@ export const MESSAGE_KINDS = {
 /** Conversation states (labels are in ui/status.js). */
 export const CONVERSATION_STATES = ['open', 'direct_contact_operator', 'direct_contact_machine_builder', 'closed']
 
+/** The dataspace protocol's close outcomes the operator may choose. */
 export const CLOSE_OUTCOMES = {
-  resolved: 'Resolved',
-  not_resolved: 'Not resolved',
-  rejected: 'Rejected',
-  timed_out: 'Timed out',
-  escalated: 'Escalated to direct contact',
+  resolved: 'Resolved: the issue is fixed',
+  withdrawn: 'Withdrawn: we give up or no longer need help',
+  rejected: 'Rejected: the proposed solution is not accepted',
+  failed: 'Failed: the machine builder cannot fix it',
+  timed_out: 'Timed out: no answer in time',
+  escalated: 'Escalated: continued elsewhere',
 }
 
-/** Every outcome a conversation can have, as the machine builder can close with the protocol's others. */
+/** The outcomes a machine builder can close with: the operator's and superseded. */
+export const RECORDED_OUTCOMES = { ...CLOSE_OUTCOMES, superseded: 'Superseded: replaced by another case' }
+
+/** Every outcome a conversation can have: the machine builder can also close as superseded. */
 export const OUTCOME_LABELS = {
-  ...CLOSE_OUTCOMES,
-  failed: 'Not resolved',
+  resolved: 'Resolved',
   withdrawn: 'Withdrawn',
+  rejected: 'Rejected',
+  failed: 'Failed',
+  timed_out: 'Timed out',
+  escalated: 'Escalated',
   superseded: 'Superseded',
+  not_resolved: 'Failed',  // what earlier versions stored
 }
+
+/** An outcome with its explanation, also superseded and what earlier versions stored (not_resolved reads as failed). */
+export const outcomeDescription = (outcome) =>
+  RECORDED_OUTCOMES[outcome === 'not_resolved' ? 'failed' : outcome] ?? outcome
 
 /** Outcomes after which a closed run cannot be reopened. */
 export const FINAL_OUTCOMES = ['escalated', 'superseded']
@@ -68,18 +81,29 @@ export const FINAL_OUTCOMES = ['escalated', 'superseded']
 /** Run states in which the conversation accepts acts. */
 export const CONVERSATION_STATUSES = ['awaiting_machine_builder', 'awaiting_operator_approval', 'awaiting_recommendation_review']
 
+/**
+ * Acts per conversation state (protocol.md "State rules"): an open conversation is the normal exchange; escalating
+ * it (direct contact) is an explicit act, after which only the side that escalated may de-escalate or close.
+ */
 const BY_STATE = {
-  open: ['inform', 'request', 'escalate', 'close', 'cancel'],
-  direct_contact_operator: ['inform', 'request', 'deescalate', 'close', 'cancel'],
-  direct_contact_machine_builder: ['inform', 'request'],
+  open: ['inform', 'request', 'cancel', 'escalate', 'close'],
+  direct_contact_operator: ['inform', 'request', 'cancel', 'deescalate', 'close'],
+  direct_contact_machine_builder: ['inform', 'request', 'cancel'],
   closed: [],
 }
 
-/** Acts the operator may send in a conversation state. */
-export function allowedActs(convState, { requestPending = false } = {}) {
-  const acts = [...(BY_STATE[convState] ?? [])]
+/** Acts the operator may send in a conversation state; cancel only while a request of the operator is open. */
+export function allowedActs(convState, { requestPending = false, openRequests = 0 } = {}) {
+  const acts = (BY_STATE[convState] ?? []).filter((a) => a !== 'cancel' || openRequests > 0)
   if (requestPending && acts.length > 0) acts.splice(2, 0, 'grant', 'deny')
   return acts
+}
+
+/** The operator's requests without a reply that were not withdrawn: what "Withdraw a request" may withdraw. */
+export function openRequestsOf(steps = []) {
+  const messages = messagesOf(steps)
+  const answered = new Set(messages.map((m) => m.inReplyTo).filter(Boolean))
+  return messages.filter((m) => m.sender === 'operator' && m.act === 'request' && !answered.has(m.messageId))
 }
 
 /**

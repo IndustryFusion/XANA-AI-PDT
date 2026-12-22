@@ -147,7 +147,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * Modal dialog. Focus moves in on open, is trapped while open, Escape closes
  * it unless `busy`, and focus returns to the opener on close.
  */
-export function Dialog({ open, title, onClose, busy = false, children, footer }) {
+export function Dialog({ open, title, onClose, busy = false, wide = false, children, footer }) {
   const ref = useRef(null)
   const titleId = useId()
   const openerRef = useRef(null)
@@ -183,7 +183,7 @@ export function Dialog({ open, title, onClose, busy = false, children, footer })
 
   return (
     <div className="dialog-backdrop">
-      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} tabIndex={-1} className="dialog" onKeyDown={onKeyDown}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy} tabIndex={-1} className={`dialog${wide ? ' dialog--wide' : ''}`} onKeyDown={onKeyDown}>
         <header className="dialog__header">
           <h2 id={titleId} className="dialog__title">{title}</h2>
           <Button variant="ghost" size="sm" onClick={onClose} disabled={busy} aria-label="Close dialog">✕</Button>

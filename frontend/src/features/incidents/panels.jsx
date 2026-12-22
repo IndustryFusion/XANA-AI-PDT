@@ -17,7 +17,7 @@
 import { useId, useState } from 'react'
 import { runs } from '../../data'
 import { useData } from '../../data/useData'
-import { CLOSE_OUTCOMES } from '../../data/conversationActs'
+import { outcomeDescription } from '../../data/conversationActs'
 import { Button, Card, StatusBadge, useToast } from '../../ui/components'
 import { ConfidenceMeter, ConfirmDialog, FileAttachments } from '../../ui/structured'
 import { percent } from '../../ui/format'
@@ -305,7 +305,7 @@ export function WaitingPanel({ run }) {
   return (
     <Card headingLevel={3} title={`Waiting for ${run.data.builder ?? 'the machine builder'}`} className="panel panel--special">
       <p className="muted">
-        Escalated as <span className="mono">{run.escalationRef}</span>. Replies, requests and recommendations appear in the conversation.
+        Support request <span className="mono">{run.escalationRef}</span> sent. Replies, requests and recommendations appear in the conversation.
       </p>
       <EscalationDelivery run={run} />
     </Card>
@@ -374,7 +374,7 @@ export function OutcomePanel({ run, onArchived }) {
         {status === 'stopped' && (
           <dl className="details">
             <dt>Reason</dt><dd>{data.reason}</dd>
-            {data.outcome && <><dt>Outcome</dt><dd>{CLOSE_OUTCOMES[data.outcome] ?? data.outcome}</dd></>}
+            {data.outcome && <><dt>Outcome</dt><dd>{outcomeDescription(data.outcome)}</dd></>}
             {data.closePending && (
               <>
                 <dt>Machine builder</dt>
@@ -385,7 +385,7 @@ export function OutcomePanel({ run, onArchived }) {
         )}
         {status === 'mb_closed' && (
           <dl className="details">
-            <dt>Outcome</dt><dd>{CLOSE_OUTCOMES[data.outcome] ?? data.outcome}</dd>
+            <dt>Outcome</dt><dd>{outcomeDescription(data.outcome)}</dd>
             <dt>Reason</dt><dd>{data.reason}</dd>
           </dl>
         )}

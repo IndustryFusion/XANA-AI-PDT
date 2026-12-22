@@ -440,6 +440,15 @@ describe('a decision names what the operator looked at', () => {
   })
 })
 
+describe('the incident agent\'s answer', () => {
+  test.each([['outbox', 'outbox'], ['inbox', 'inbox'], [null, null]])('show_messages %s becomes showMessages %s', async (shown, expected) => {
+    const fetch = fakeFetch({ 'POST /api/agent/ask/r': { body: { reply: 'Here they are.', show_messages: shown } } })
+    const answer = await runs.askAgent('r', 'Show me what we sent')
+    expect(fetch.calls).toEqual([{ key: 'POST /api/agent/ask/r', search: '', body: { message: 'Show me what we sent' } }])
+    expect(answer).toEqual({ reply: 'Here they are.', showMessages: expected })
+  })
+})
+
 describe('dataspace', () => {
   const dataspace = bindArea('dataspace', backend.dataspace)
   const lastCall = () => {

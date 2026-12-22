@@ -25,8 +25,8 @@
  */
 import { DataError } from '../../errors'
 import {
-  allowedActs, CLOSE_OUTCOMES, closeOutcomes, CONVERSATION_STATUSES, conversationState,
-  FINAL_OUTCOMES, messagesOf, pendingRequest,
+  allowedActs, closeOutcomes, CONVERSATION_STATUSES, conversationState,
+  FINAL_OUTCOMES, messagesOf, openRequestsOf, OUTCOME_LABELS, pendingRequest, RECORDED_OUTCOMES,
 } from '../../conversationActs'
 import { builderFor, SHARING_TIER } from './catalog'
 import { contentFor } from './scenarios/content'
@@ -217,7 +217,7 @@ export function preflight(run, env) {
   const no = (reason) => ({ possible: false, reason, ...base })
   if (!builder) return { ...no('No machine builder is registered for this machine in the dataspace.'), data: [] }
   if (run.escalation) return no('This run has already been escalated.')
-  if (!ESCALATABLE.includes(run.status)) return no('Escalation is possible while the run waits for input or for the confirmation of a resolution.')
+  if (!ESCALATABLE.includes(run.status)) return no('A support request is possible while the run waits for input or for the confirmation of a resolution.')
   if (!env.connected) return no('The dataspace is not connected. Connect in the Dataspace area and try again.')
   return { possible: true, reason: null, ...base }
 }
@@ -256,7 +256,7 @@ function agentAnswer(run) {
   const last = fromBuilder[fromBuilder.length - 1]
   const pending = pendingRequest(run.steps)
   return [
-    `Escalation ${run.escalationRef} went to ${builderName(run)} under ${SHARING_TIER.label}.`,
+    `Support request ${run.escalationRef} went to ${builderName(run)} under ${SHARING_TIER.label}.`,
     last ? `Their latest message: “${last.text}”` : 'They have not replied yet.',
     pending ? 'Their request is waiting for you to grant or deny it.' : 'Nothing of theirs is waiting for your answer.',
   ].join(' ')
@@ -304,7 +304,7 @@ const ACTIONS = {
     run.escalationRef = ref
     run.wait = null
     run.escalation = { ref, recipient: pre.recipient, tier: pre.sharingTier, data: pre.data, sentAt: x.at }
-    x.step('escalate', { escalationRef: ref, recipient: pre.recipient.name, tier: pre.sharingTier, sent: pre.data.map((d) => d.label) }, { confidence: run.data.confidence ?? null })
+    x.step('escalate', { escalationRef: ref, recipient: pre.recipient.name, tier: pre.sharingTier, sent: pre.data.map((d) => d.label), conversationId: `conv-${ref}`, messageId: `msg-${ref}-request`, filesMessageId: `msg-${ref}-files` }, { confidence: run.data.confidence ?? null })
     x.status('awaiting_machine_builder', waitingData(run))
     x.react('escalate')
     return { status: run.status, escalationRef: ref }
@@ -347,11 +347,12 @@ const ACTIONS = {
     return { status: run.status }
   },
 
-  sendConversationAct(run, { act, outcome, text = '' } = {}, x) {
+  sendConversationAct(run, { act, outcome, text = '', inReplyTo } = {}, x) {
     requireStatus(run, CONVERSATION_STATUSES, 'sending to the machine builder')
     const convState = conversationState(run.steps)
     const pending = pendingRequest(run.steps)
-    if (!allowedActs(convState, { requestPending: !!pending }).includes(act)) {
+    const openRequests = openRequestsOf(run.steps)
+    if (!allowedActs(convState, { requestPending: !!pending, openRequests: openRequests.length }).includes(act)) {
       throw conflict(`“${act}” is not possible while the conversation is ${convState?.replace(/_/g, ' ') ?? 'not open'}.`)
     }
     if ((act === 'inform' || act === 'request') && !text.trim()) throw invalid('Enter a message.')
@@ -360,17 +361,17 @@ const ACTIONS = {
       run.queue = []
       // As the backend: closing as escalated from an open conversation escalates first.
       if (outcome === 'escalated' && convState === 'open') x.send('escalate', '', { convState: 'direct_contact_operator' })
-      x.send('close', text || `Closed with outcome: ${CLOSE_OUTCOMES[outcome]}.`, { outcome, convState: 'closed' })
-      stop(run, x, { reason: `Conversation closed with outcome: ${CLOSE_OUTCOMES[outcome]}`, outcome, reopenable: !FINAL_OUTCOMES.includes(outcome) })
+      x.send('close', text || `Closed with outcome: ${OUTCOME_LABELS[outcome]}.`, { outcome, convState: 'closed' })
+      stop(run, x, { reason: `Conversation closed with outcome: ${OUTCOME_LABELS[outcome]}`, outcome, reopenable: !FINAL_OUTCOMES.includes(outcome) })
       run.queue.push(...run.outbox.filter((o) => o.status === 'pending').map((o) => ({ delay: DELIVERY_MS, deliver: o.messageId })))
       return { status: run.status, convState: 'closed' }
     }
     if (act === 'cancel') {
-      run.queue = []
-      x.send('cancel', text || 'We withdraw the escalation.', { convState: 'closed' })
-      stop(run, x, { reason: 'Escalation cancelled by the operator', reopenable: true })
-      run.queue.push(...run.outbox.filter((o) => o.status === 'pending').map((o) => ({ delay: DELIVERY_MS, deliver: o.messageId })))
-      return { status: run.status, convState: 'closed' }
+      // As the protocol: withdraws one of the operator's open requests; the conversation goes on.
+      const target = openRequests.find((m) => m.messageId === inReplyTo) ?? (inReplyTo ? null : openRequests.at(-1))
+      if (!target) throw invalid('Choose which of your open requests to withdraw.')
+      x.send('cancel', text || 'We withdraw this request.', { inReplyTo: target.messageId })
+      return { status: run.status, convState }
     }
     const extra = {}
     if (act === 'grant' || act === 'deny') extra.inReplyTo = pending.messageId
@@ -390,9 +391,12 @@ const ACTIONS = {
   },
 
   answerQuestion(run, _args, x) {
+    const asked = messagesOf(run.steps).filter((m) => m.act === 'question').at(-1)?.text ?? ''
+    // As the agent's open_inbox and open_outbox tools.
+    const showMessages = /\b(sent|outbox)\b/i.test(asked) ? 'outbox' : /\b(received|inbox)\b/i.test(asked) ? 'inbox' : null
     const reply = agentAnswer(run)
     x.message({ sender: 'agent', act: 'answer', text: reply, internal: true })
-    return { reply }
+    return { reply, showMessages }
   },
 
   refreshConversationStatus(run, _args, x) {
@@ -408,7 +412,7 @@ const ACTIONS = {
 
   recordMachineBuilderClose(run, { outcome, reason = '' } = {}, x) {
     requireStatus(run, CONVERSATION_STATUSES, 'recording a close')
-    if (!CLOSE_OUTCOMES[outcome]) throw invalid('Choose the outcome the machine builder closed with.')
+    if (!RECORDED_OUTCOMES[outcome]) throw invalid('Choose the outcome the machine builder closed with.')
     if (!reason.trim()) throw invalid('Enter the reason the machine builder gave.')
     run.queue = []
     run.remoteClose = null

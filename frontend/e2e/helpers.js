@@ -95,8 +95,8 @@ export async function openEscalation(page) {
  */
 export async function sendEscalation(page) {
   await openEscalation(page)
-  const dialog = page.getByRole('dialog', { name: 'Escalate to the machine builder' })
-  await dialog.getByRole('button', { name: 'Escalate' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Send a support request to the machine builder' })
+  await dialog.getByRole('button', { name: 'Send request' }).click()
   await expect(dialog).toHaveCount(0)
 }
 

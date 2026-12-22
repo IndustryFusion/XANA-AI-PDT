@@ -18,14 +18,14 @@ import { useMachineNames } from '../../app/machineNames'
 import { useEffect, useRef, useState } from 'react'
 import { runs } from '../../data'
 import { useRun } from '../../data/useRun'
-import { messagesOf } from '../../data/conversationActs'
 import { EntityRef } from '../../app/EntityRef'
 import { Link, paths } from '../../app/router'
 import { Button, ErrorState, LoadingState, StatusBadge, Tabs } from '../../ui/components'
 import { ConfirmDialog } from '../../ui/structured'
 import { formatTime, runSourceLabel } from '../../ui/format'
 import { DecisionCard, HypothesisList } from './Analysis'
-import Conversation from './Conversation'
+import Conversation, { useOutbox } from './Conversation'
+import { MailboxBar, useUnseen } from './Mailbox'
 import { StatePanel } from './panels'
 import { isOpen } from './runModel'
 import StepFeed from './StepFeed'
@@ -74,14 +74,16 @@ function Diagnostics({ run }) {
   )
 }
 
-/** Count of machine-builder messages that arrived while the conversation was not shown. */
-function useUnread(run, showing) {
-  const count = run ? messagesOf(run.steps).filter((m) => m.sender === 'machine_builder').length : 0
-  const [seen, setSeen] = useState(null)
-  useEffect(() => {
-    if (run && (showing || seen === null)) setSeen(count)
-  }, [run, showing, count, seen])
-  return showing || seen === null ? 0 : Math.max(0, count - seen)
+const NO_STEPS = []
+
+/** The run's messages: the bar that opens them from every tab and in every state of the run. */
+function RunMessages({ run, unseen, markSeen, open, onOpen }) {
+  const deliveryOf = useOutbox(run)
+  return (
+    <MailboxBar steps={run.steps} builder={run.escalation.recipient?.name} issue={run.issue} escalation={run.escalation}
+      unseen={unseen} markSeen={markSeen} open={open} onOpen={onOpen} deliveryOf={deliveryOf}
+      requestId={run.outbox?.find((o) => o.kind === 'request')?.messageId} />
+  )
 }
 
 /**
@@ -93,7 +95,9 @@ export default function RunView({ runId, onStatusChange, onArchived }) {
   const [tab, setTab] = useState('diagnostics')
   const escalatedBefore = useRef(null)
   const escalated = !!run?.escalation
-  const unread = useUnread(run, tab === 'conversation')
+  const { unseen, markSeen } = useUnseen(run?.escalation?.ref, run?.steps ?? NO_STEPS, escalated && tab === 'conversation')
+  const unread = unseen.length
+  const [messages, setMessages] = useState(null)
   const inputRef = useRef(null)
   const showInput = () => {
     const panel = inputRef.current
@@ -134,6 +138,7 @@ export default function RunView({ runId, onStatusChange, onArchived }) {
     <article className="run-view stack" aria-labelledby="run-title">
       <RunHeader run={run} onShowInput={showInput} />
       {connection === 'reconnecting' && <p className="run-view__reconnecting" role="status">Connection lost. Reconnecting…</p>}
+      {escalated && <RunMessages run={run} unseen={unseen} markSeen={markSeen} open={messages} onOpen={setMessages} />}
       {escalated ? (
         <Tabs
           label="Run views"
@@ -144,7 +149,7 @@ export default function RunView({ runId, onStatusChange, onArchived }) {
             {
               id: 'conversation',
               label: <>Incident Agent{unread > 0 && <span className="badge badge--special tab-badge">{unread} unread</span>}</>,
-              content: <Conversation run={run} />,
+              content: <Conversation run={run} onOpenMessages={setMessages} />,
             },
           ]}
         />

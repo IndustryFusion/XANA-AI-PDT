@@ -89,3 +89,35 @@ test('the gateway being unreachable is reported distinctly', async ({ page }) =>
   await connection.getByRole('button', { name: 'Connect' }).click()
   await expect(connection.getByRole('alert')).toContainText('The dataspace gateway can’t be reached. Check the gateway in the System area or try again later.')
 })
+
+test.describe('copying a peer', () => {
+  test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
+
+  test('right click on a peer card copies its ID; the selected peer\'s ID can be selected as text', async ({ page }) => {
+    await presetControls(page, { authEnabled: false })
+    await page.goto('/dataspace')
+    const card = page.getByRole('region', { name: 'Compatible peers' }).getByRole('link', { name: /Formwerk Press Technology/ })
+    await card.click({ button: 'right' })
+    const menu = page.getByRole('menu', { name: 'Actions for Formwerk Press Technology' })
+    await menu.getByRole('menuitem', { name: 'Copy ID' }).click()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('peer-formwerk')
+    await card.click()
+    const id = page.locator('.peer-heading__id')
+    await expect(id).toHaveText('peer-formwerk')
+    await id.dblclick()
+    expect(await page.evaluate(() => window.getSelection().toString().trim())).toBe('peer-formwerk')
+  })
+
+  test('without the Clipboard API, as on a platform served over plain HTTP, copying still works', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.realClipboard = navigator.clipboard
+      Object.defineProperty(Navigator.prototype, 'clipboard', { get: () => undefined, configurable: true })
+    })
+    await page.goto('/dataspace')
+    const card = page.getByRole('region', { name: 'Compatible peers' }).getByRole('link', { name: /Formwerk Press Technology/ })
+    await card.click({ button: 'right' })
+    await page.getByRole('menu', { name: 'Actions for Formwerk Press Technology' }).getByRole('menuitem', { name: 'Copy ID' }).click()
+    await expect(page.getByText('Copied the participant ID')).toBeVisible()
+    expect(await page.evaluate(() => window.realClipboard.readText())).toBe('peer-formwerk')
+  })
+})

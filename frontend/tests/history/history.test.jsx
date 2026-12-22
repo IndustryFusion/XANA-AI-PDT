@@ -191,6 +191,8 @@ describe('incident detail', () => {
     expect(field('Machine-builder reference')).toHaveTextContent(/ESC-\d+ · CoolFlow Process Cooling/)
     const conversation = screen.getByRole('region', { name: 'Conversation with CoolFlow Process Cooling' })
     expect(within(conversation).getAllByRole('listitem').length).toBeGreaterThan(1)
+    await userEvent.click(within(screen.getByRole('group', { name: 'Messages with CoolFlow Process Cooling' })).getByRole('button', { name: /^Outbox/ }))
+    expect(within(screen.getByRole('dialog')).getByText('Support request')).toBeVisible()
   })
 
   test('expanding a trace step shows its inputs and outputs as labelled fields', async () => {
@@ -209,6 +211,19 @@ describe('incident detail', () => {
     expect(await screen.findByText('Resolved without the machine builder: this incident was never escalated.')).toBeVisible()
     expect(screen.queryByRole('region', { name: /^Conversation/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Machine-builder reference')).not.toBeInTheDocument()
+  })
+
+  test('a never escalated incident shows no messages bar', async () => {
+    open(paths.incident('30'))
+    await screen.findByText('Resolved without the machine builder: this incident was never escalated.')
+    expect(screen.queryByRole('group', { name: /^Messages with/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Outbox/ })).not.toBeInTheDocument()
+  })
+
+  test('a past incident\'s messages bar counts no new messages', async () => {
+    open(paths.incident('32'))
+    const bar = await screen.findByRole('group', { name: 'Messages with CoolFlow Process Cooling' })
+    expect(within(bar).getByRole('button', { name: /^Inbox/ })).not.toHaveTextContent(/new/)
   })
 
   test('reopening starts a new run with the conversation and opens it in Active incidents', async () => {

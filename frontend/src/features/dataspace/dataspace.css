@@ -131,3 +131,9 @@
 .token-box--danger { --token-tone: var(--tone-danger); }
 .sharing-tier__more summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-muted); }
 .sharing-tier__more[open] { margin-top: var(--space-2); }
+
+/* The selected peer's name and ID can be selected and copied (the card is a link, whose text can't be). */
+.peer-heading { user-select: text; border-radius: var(--radius); }
+.peer-heading h3 { margin: 0; }
+.peer-heading__id { margin: var(--space-1) 0 0; overflow-wrap: anywhere; user-select: all; }
+.peer-heading:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

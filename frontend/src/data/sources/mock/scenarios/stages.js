@@ -201,7 +201,7 @@ export const suggest = (list, delay = 700) => ({ delay, suggest: list.map(([act,
 /** Default reactions of the simulated machine builder, used unless a scenario overrides them. */
 export const DEFAULT_REACTIONS = {
   escalate: (ctx) => [
-    mb.say(`Thank you. We received escalation for ${ctx.content.machineName} and are reviewing the shared data.`),
+    mb.say(`Thank you. We received your support request for ${ctx.content.machineName} and are reviewing the shared data.`),
     suggest([['request', 'Could you share an estimate of when you can give a first assessment?']]),
   ],
   inform: () => [mb.say('Noted, thank you. We include this in our analysis.')],

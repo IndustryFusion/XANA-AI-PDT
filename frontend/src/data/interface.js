@@ -344,7 +344,7 @@ const runSummary = {
   machineBuilder: { $optional: { id: 'string', name: '?string' } },
 }
 const step = { node: 'string', input: { $optional: {} }, output: {}, at: 'date' }
-const outbox = [{ messageId: 'string', status: { $enum: DELIVERY_STATES } }]
+const outbox = [{ messageId: 'string', status: { $enum: DELIVERY_STATES }, kind: { $optional: 'string' } }]
 const run = {
   ...runSummary,
   data: {},
@@ -446,7 +446,7 @@ export const SHAPES = {
     approveDataRequest: status,
     replyToRecommendation: status,
     sendConversationAct: { ...status, convState: 'string' },
-    askAgent: { reply: 'string' },
+    askAgent: { reply: 'string', showMessages: '?string' },
     getOutboxStatus: outbox,
     refreshConversationStatus: status,
     recordMachineBuilderClose: status,

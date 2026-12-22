@@ -20,6 +20,32 @@ export async function copyText(text) {
     await navigator.clipboard.writeText(text)
     return true
   } catch {
-    return false
+    // The Clipboard API exists only in secure contexts (HTTPS or localhost): a platform served over plain HTTP,
+    // such as http://xana.local, has none, whatever the site's permissions say. Copying a selection still works there.
+    return copyBySelection(text)
   }
+}
+
+/** Copies through a selected, hidden text field: the way that works without the Clipboard API. */
+export function copyBySelection(text) {
+  const field = document.createElement('textarea')
+  field.value = text
+  field.setAttribute('readonly', '')
+  field.style.position = 'fixed'
+  field.style.top = '-1000px'
+  field.style.opacity = '0'
+  const active = document.activeElement
+  document.body.appendChild(field)
+  field.focus({ preventScroll: true })
+  field.select()
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  } finally {
+    field.remove()
+    if (active instanceof HTMLElement) active.focus({ preventScroll: true })
+  }
+  return ok
 }

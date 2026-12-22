@@ -19,6 +19,7 @@ import userEvent from '@testing-library/user-event'
 import { writeControls } from '../../src/data/sources/mock/controls'
 import { paths } from '../../src/app/router'
 import { MessageThread } from '../../src/features/incidents/Conversation'
+import { latestSuggestions } from '../../src/features/incidents/runModel'
 import { runs } from '../../src/data'
 import { DataError } from '../../src/data/errors'
 import { addRun, findRun, renderApp, renderAppWith, renderWithRouter } from '../helpers'
@@ -39,7 +40,7 @@ describe('conversation view after escalation', () => {
     expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'Contact machine builder' }))
     const dialog = await screen.findByRole('dialog')
-    await user.click(await within(dialog).findByRole('button', { name: 'Escalate' }))
+    await user.click(await within(dialog).findByRole('button', { name: 'Send request' }))
     expect(await screen.findByRole('tab', { name: 'Incident Agent' })).toHaveAttribute('aria-selected', 'true')
     await user.click(screen.getByRole('tab', { name: 'AI Diagnostics' }))
     expect(screen.getByRole('region', { name: 'Agent steps' })).toBeVisible()
@@ -63,7 +64,12 @@ describe('message thread', () => {
     const user = userEvent.setup()
     openRun('run-1003')
     const list = await thread()
-    const first = within(list).getAllByRole('listitem')[0]
+    const request = within(list).getByText('Support request').closest('li')
+    expect(request).toHaveTextContent('You')
+    expect(request).toHaveTextContent('Coolant temperature above set point')
+    expect(request).toHaveTextContent('Current sensor values')
+    expect(request.compareDocumentPosition(within(list).getByText('Policy check')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const first = within(list).getAllByText('Inform')[0].closest('li')
     expect(first).toHaveTextContent('CoolFlow Process Cooling')
     expect(first).toHaveTextContent('Inform')
     expect(first.querySelector('time')).toHaveAttribute('datetime')
@@ -86,24 +92,27 @@ describe('message thread', () => {
     await within(mine).findByText('Delivery failed', {}, { timeout: 3000 })
   })
 
-  test('an empty thread says so and shows what was sent with the escalation', () => {
+  test('a conversation nobody answered yet shows the support request and the data that went with it', () => {
     const escalation = { ref: 'ESC-1', recipient: { name: 'Formwerk Press Technology' }, tier: 'Tier 1 · machine data', data: [{ label: 'Machine attributes' }, { label: 'Current sensor values' }] }
-    renderWithRouter(<MessageThread entries={[]} escalation={escalation} />)
-    expect(screen.getByText('No messages exchanged yet.')).toBeVisible()
-    expect(screen.getByText(/Sent with escalation/)).toHaveTextContent('ESC-1')
+    const entry = { node: 'escalate', at: '2026-12-20T10:00:00Z', output: { escalationRef: 'ESC-1', recipient: 'Formwerk Press Technology', tier: 'Tier 1 · machine data', sent: ['Machine attributes'] } }
+    renderWithRouter(<MessageThread entries={[entry]} escalation={escalation} issue="Pressure drops" />)
+    expect(screen.queryByText('No messages exchanged yet.')).not.toBeInTheDocument()
+    expect(screen.getByText('Pressure drops')).toBeVisible()
+    expect(screen.getByText('ESC-1')).toBeVisible()
     expect(screen.getByText('Current sensor values')).toBeVisible()
   })
 })
 
 describe('structured acts', () => {
-  test('an open conversation offers inform, request, direct contact, close and cancel; grant and deny only with a pending request', async () => {
+  test('an open conversation offers inform, request, direct contact and close; withdrawing only with an open request of yours; grant and deny only with a pending request', async () => {
     const user = userEvent.setup()
     openRun('run-1003')
     await screen.findByLabelText('Act')
-    expect(actOptions()).toEqual(['Inform', 'Request', 'Ask for direct contact', 'Close with outcome', 'Cancel escalation'])
+    expect(actOptions()).toEqual(['Inform', 'Request', 'Request direct contact', 'Close with outcome'])
     await user.selectOptions(screen.getByLabelText('Act'), 'request')
     await user.type(screen.getByLabelText('Message'), 'Is a spare part needed?')
     await user.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(actOptions()).toContain('Withdraw a request'))
     await waitFor(() => expect(actOptions()).toContain('Grant request'), { timeout: 3000 })
     expect(actOptions()).toContain('Deny request')
     await user.selectOptions(screen.getByLabelText('Act'), 'grant')
@@ -119,7 +128,8 @@ describe('structured acts', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Choose an outcome')
     expect(within(screen.getByLabelText('Outcome')).getAllByRole('option').map((o) => o.textContent))
-      .toEqual(['Choose…', 'Resolved', 'Not resolved', 'Rejected', 'Timed out', 'Escalated to direct contact'])
+      .toEqual(['Choose…', 'Resolved: the issue is fixed', 'Withdrawn: we give up or no longer need help', 'Rejected: the proposed solution is not accepted',
+        'Failed: the machine builder cannot fix it', 'Timed out: no answer in time', 'Escalated: continued elsewhere'])
     await user.selectOptions(screen.getByLabelText('Outcome'), 'resolved')
     await user.click(screen.getByRole('button', { name: 'Send' }))
     expect(await screen.findByRole('region', { name: 'Stopped' })).toHaveTextContent('Resolved')
@@ -167,7 +177,7 @@ describe('structured acts', () => {
   test('direct contact requested by the machine builder: no close or end of direct contact', async () => {
     openNew({ scenario: 'direct_contact', machine: 'press-brake-01', actions: [escalate, act('request', { text: 'What do you recommend?' })] })
     expect(await screen.findByText('Direct contact requested by the machine builder')).toBeVisible()
-    expect(actOptions()).toEqual(['Inform', 'Request'])
+    expect(actOptions()).toEqual(['Inform', 'Request', 'Withdraw a request'])
   })
 
   test('closing as escalated after the operator asked for direct contact: stopped and not reopenable', async () => {
@@ -179,7 +189,7 @@ describe('structured acts', () => {
     await user.selectOptions(screen.getByLabelText('Outcome'), 'escalated')
     await user.click(screen.getByRole('button', { name: 'Send' }))
     const stopped = await screen.findByRole('region', { name: 'Stopped' })
-    expect(stopped).toHaveTextContent('Escalated to direct contact')
+    expect(stopped).toHaveTextContent('Escalated')
     expect(within(stopped).getByText('This run cannot be reopened.')).toBeVisible()
     expect(within(stopped).queryByRole('button', { name: 'Reopen…' })).not.toBeInTheDocument()
   })
@@ -207,7 +217,7 @@ describe('suggested actions and questions to the agent', () => {
     const list = await thread()
     const question = (await within(list).findByText('What did they ask for?')).closest('li')
     expect(question).toHaveTextContent('Question to the agent')
-    const answer = (await within(list).findByText(/Escalation ESC-2047 went to CoolFlow Process Cooling/)).closest('li')
+    const answer = (await within(list).findByText(/Support request ESC-2047 went to CoolFlow Process Cooling/)).closest('li')
     expect(within(answer).getByText('Incident agent')).toBeVisible()
     expect(answer).toHaveTextContent('not sent to the machine builder')
     expect(findRun('run-1003').outbox).toHaveLength(outboxBefore)
@@ -238,12 +248,46 @@ describe('conversation status check', () => {
     const dialog = screen.getByRole('dialog', { name: 'Record a close by the machine builder' })
     await user.click(within(dialog).getByRole('button', { name: 'Record close' }))
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Enter the reason')
-    await user.selectOptions(within(dialog).getByLabelText('Outcome'), 'not_resolved')
+    await user.selectOptions(within(dialog).getByLabelText('Outcome'), 'failed')
     await user.type(within(dialog).getByLabelText('Reason given by the machine builder'), 'Agreed by phone to replace the chiller.')
     await user.click(within(dialog).getByRole('button', { name: 'Record close' }))
     const closed = await screen.findByRole('region', { name: 'Closed by the machine builder (recorded by you)' })
-    expect(closed).toHaveTextContent('Not resolved')
+    expect(closed).toHaveTextContent('Failed')
     const note = (await within(await thread()).findByText(/Close recorded by the operator: Agreed by phone/)).closest('li')
     expect(note).toHaveTextContent('Recorded by the operator')
+  })
+})
+
+describe('outcomes of a recorded close and earlier outcomes', () => {
+  test('recording the machine builder\'s close offers the operator\'s outcomes and superseded', async () => {
+    const user = userEvent.setup()
+    openRun('run-1003')
+    await user.click(await screen.findByRole('button', { name: 'Record close…' }))
+    const dialog = screen.getByRole('dialog', { name: 'Record a close by the machine builder' })
+    const options = within(within(dialog).getByLabelText('Outcome')).getAllByRole('option')
+    expect(options.map((o) => o.value)).toEqual(['resolved', 'withdrawn', 'rejected', 'failed', 'timed_out', 'escalated', 'superseded'])
+    expect(options.map((o) => o.textContent.split(':')[0])).toEqual(['Resolved', 'Withdrawn', 'Rejected', 'Failed', 'Timed out', 'Escalated', 'Superseded'])
+  })
+
+  test('a close stored as not_resolved, as earlier versions did, shows its outcome as Failed', () => {
+    const entries = [
+      { node: 'escalate', at: '2026-12-20T10:00:00Z', output: { escalationRef: 'ESC-1', recipient: 'Test Builder', tier: 'Tier 1 · machine data' } },
+      { node: 'message', at: '2026-12-20T11:00:00Z', output: { messageId: 'm-3', sender: 'operator', act: 'close', text: 'They cannot fix it.', outcome: 'not_resolved', convState: 'closed' } },
+    ]
+    renderWithRouter(<MessageThread entries={entries} />)
+    expect(screen.getByText('Outcome: Failed')).toBeVisible()
+    expect(screen.queryByText(/not_resolved/)).not.toBeInTheDocument()
+  })
+})
+
+describe('suggestions follow the conversation', () => {
+  const step = (node, output) => ({ node, output, at: '2026-12-20T10:00:00Z' })
+  const suggest = step('suggest', { suggestions: [{ act: 'request', text: 'When can you assess it?' }] })
+
+  test('the latest suggestions show until the machine builder writes again', () => {
+    expect(latestSuggestions([step('message', { sender: 'machine_builder', act: 'inform' }), suggest]).map((s) => s.text)).toEqual(['When can you assess it?'])
+    expect(latestSuggestions([suggest, step('message', { sender: 'operator', act: 'inform' })])).toHaveLength(1)
+    expect(latestSuggestions([suggest, step('message', { sender: 'machine_builder', act: 'escalate' })])).toEqual([])
+    expect(latestSuggestions([])).toEqual([])
   })
 })

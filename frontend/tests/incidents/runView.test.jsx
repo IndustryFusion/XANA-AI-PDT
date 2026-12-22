@@ -153,6 +153,14 @@ describe('live step feed', () => {
     ])
   })
 
+  test('a support request is a step "Support request" with its reference and recipient', () => {
+    const sent = { node: 'escalate', input: null, output: { escalationRef: 'ESC-7', recipient: 'Test Builder', tier: 'Tier 1 · machine data', sent: ['Machine attributes'] }, at: '2026-11-02T10:03:00Z' }
+    renderWithRouter(<StepFeed steps={[sent]} running={false} />)
+    const item = screen.getByText('Support request').closest('li')
+    expect(item.dataset.node).toBe('escalate')
+    expect(within(item).getByText('Support request ESC-7 sent to Test Builder')).toBeVisible()
+  })
+
   test('without steps the feed says the diagnostics are in progress, or that none were recorded', () => {
     const { rerender } = renderWithRouter(<StepFeed steps={[]} running />)
     expect(screen.getByText('Diagnostics in progress…')).toBeVisible()
@@ -324,9 +332,9 @@ describe('state panels', () => {
     const p = await panel(/Did this solve the problem/)
     await user.click(within(p).getByRole('button', { name: 'No — still not fixed' }))
     await user.click(within(p).getByRole('button', { name: 'Contact machine builder' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Escalate to the machine builder' })
-    await user.click(await within(dialog).findByRole('button', { name: 'Escalate' }))
-    expect(await screen.findByText(/^Escalated as/)).toBeVisible()
+    const dialog = await screen.findByRole('dialog', { name: 'Send a support request to the machine builder' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Send request' }))
+    expect(await screen.findByRole('region', { name: /^Waiting for/ })).toHaveTextContent(/Support request ESC-\d+ sent/)
     expect(screen.queryByRole('region', { name: /Did this solve the problem/ })).not.toBeInTheDocument()
   })
 
@@ -443,12 +451,12 @@ describe('escalation pre-flight', () => {
     const user = userEvent.setup()
     openRun('run-1002')
     await user.click(await screen.findByRole('button', { name: 'Contact machine builder' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Escalate to the machine builder' })
+    const dialog = await screen.findByRole('dialog', { name: 'Send a support request to the machine builder' })
     expect(await within(dialog).findByText('Formwerk Press Technology')).toBeVisible()
     expect(dialog).toHaveTextContent('minimal · machine entity only')
     expect(dialog).toHaveTextContent('Current sensor values')
     expect(findRun('run-1002').status).toBe('awaiting_input')
-    await user.click(within(dialog).getByRole('button', { name: 'Escalate' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Send request' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(findRun('run-1002').status).toBe('awaiting_machine_builder')
   })
@@ -457,10 +465,10 @@ describe('escalation pre-flight', () => {
     const user = userEvent.setup()
     openRun('run-1002', { connection: 'disconnected' })
     await user.click(await screen.findByRole('button', { name: 'Contact machine builder' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Escalate to the machine builder' })
-    expect(await within(dialog).findByText('Escalation is not possible.')).toBeVisible()
+    const dialog = await screen.findByRole('dialog', { name: 'Send a support request to the machine builder' })
+    expect(await within(dialog).findByText('A support request is not possible.')).toBeVisible()
     expect(dialog).toHaveTextContent('The dataspace is not connected')
-    expect(within(dialog).queryByRole('button', { name: 'Escalate' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Send request' })).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeVisible()
   })
 })
@@ -501,6 +509,17 @@ describe('outcomes, stop, reopen and archive', () => {
 
     renderWithRouter(<OutcomePanel run={{ runId: 'r', status: 'mb_closed', data: { outcome: 'escalated', reason: 'Handed to service' }, escalation: { ref: 'E' }, reopenable: false }} />)
     expect(screen.getByText('This run cannot be reopened.')).toBeVisible()
+  })
+
+  test.each([
+    ['stopped', 'not_resolved', 'Failed: the machine builder cannot fix it'],
+    ['mb_closed', 'not_resolved', 'Failed: the machine builder cannot fix it'],
+    ['mb_closed', 'superseded', 'Superseded: replaced by another case'],
+  ])('a %s run stored with %s shows its outcome as "%s"', (status, outcome, shown) => {
+    const data = { by: 'operator', reason: 'Done', outcome }
+    renderWithRouter(<OutcomePanel run={{ runId: 'r', status, data, escalation: { ref: 'E' }, reopenable: false }} />)
+    expect(screen.getByText(shown)).toBeVisible()
+    expect(screen.queryByText(outcome)).toBeNull()
   })
 
   test('stop after confirmation, reopen continues the conversation, archive moves it to the history', async () => {

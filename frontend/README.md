@@ -52,7 +52,7 @@ An unknown value shows a configuration error naming the setting and the accepted
 
 **On the backend:** start the backend (`backend/README.md`, for example the local environment with `LLM_PROVIDER=scripted`), then `VITE_DATA_SOURCE=backend npm run dev`. The development server forwards `/api` and `/ws` to `XANA_BACKEND_URL` (default `http://localhost:8000`). Which operations the backend serves is listed in [`docs/data-interface.md`](docs/data-interface.md#backend-source). With sign-in on, each browser has its own session: requests send its cookie on the UI's own origin and `X-XANA-Request: 1` on every change, and a request refused for want of a session shows the sign-in screen. *Sign in* goes to the identity provider's page, which returns to the screen; with sign-in on, the backend's `PUBLIC_URL` must be this server's address (`http://localhost:5173` by default), which the identity provider returns to.
 
-**End-to-end tests on the backend:** with the local environment running on the scripted model, `npm run test:e2e:backend` runs `e2e/backend/` against it (`XANA_BACKEND_URL` to point elsewhere). `npm run test:e2e` keeps running the mock tests only. To refresh the recorded backend answers used by the unit tests: `node scripts/record-backend-fixtures.mjs` (`BACKEND_URL`, default `http://localhost:8000`).
+**End-to-end tests on the backend:** with the local environment running on the scripted model, `npm run test:e2e:backend` runs `e2e/backend/` against it (`XANA_BACKEND_URL` to point elsewhere). `e2e/backend/dataspace.spec.js` needs the dataspace stub (backend README, *With a dataspace, for tests*) and `XANA_E2E_DATASPACE_URL`; without it, it is skipped. `npm run test:e2e` keeps running the mock tests only. To refresh the recorded backend answers used by the unit tests: `node scripts/record-backend-fixtures.mjs` (`BACKEND_URL`, default `http://localhost:8000`).
 
 `VITE_SESSION_CHECK_MS` (optional) overrides how often the session is re-checked (default 60000 ms); the end-to-end tests use it to exercise session expiry.
 
@@ -71,23 +71,23 @@ In development builds a **Mock data controls** button (bottom left) opens a pane
 
 ### Simulated runs
 
-A run engine in the mock plays the agent workflow with realistic delays (divided by the playback speed) and a simulated machine builder that answers escalations and acts. Started runs follow the scenario chosen in the controls (default: happy path):
+A run engine in the mock plays the agent workflow with realistic delays (divided by the playback speed) and a simulated machine builder that answers support requests and acts. Started runs follow the scenario chosen in the controls (default: happy path):
 
 | Scenario | Operator actions | Run states |
 |---|---|---|
 | Happy path | Confirm | running → awaiting_confirmation → running → completed |
 | Low confidence | Clarify, confirm | running → awaiting_input → running → awaiting_confirmation → running → completed |
 | Rejected resolution | Reject with reason, confirm | running → awaiting_confirmation → running → awaiting_confirmation → running → completed |
-| Escalation within tier | Escalate, send a request | running → awaiting_input → awaiting_machine_builder |
-| Request beyond tier | Escalate, approve or decline | … → awaiting_machine_builder → awaiting_operator_approval → awaiting_machine_builder |
-| Machine-builder recommendation | Escalate, answer "resolved" | … → awaiting_machine_builder → awaiting_recommendation_review → completed |
-| Machine builder closes | Escalate, check status | … → awaiting_machine_builder → mb_closed |
-| Stop and reopen | Escalate, stop, reopen | … → awaiting_machine_builder → stopped → awaiting_machine_builder |
-| Direct contact | Escalate, ask for direct contact, close as escalated | … → awaiting_machine_builder → stopped (not reopenable) |
+| Escalation within tier | Send a support request, send a request | running → awaiting_input → awaiting_machine_builder |
+| Request beyond tier | Send a support request, approve or decline | … → awaiting_machine_builder → awaiting_operator_approval → awaiting_machine_builder |
+| Machine-builder recommendation | Send a support request, answer "resolved" | … → awaiting_machine_builder → awaiting_recommendation_review → completed |
+| Machine builder closes | Send a support request, check status | … → awaiting_machine_builder → mb_closed |
+| Stop and reopen | Send a support request, stop, reopen | … → awaiting_machine_builder → stopped → awaiting_machine_builder |
+| Direct contact | Send a support request, request direct contact, close as escalated | … → awaiting_machine_builder → stopped (not reopenable) |
 | Failure | — | running → failed |
 | Degraded data | Confirm | running (time-series database unavailable) → awaiting_confirmation → running → completed |
 
-The seeded open runs and the twelve past incidents are produced by the same engine. The scenarios are defined as data in `src/data/sources/mock/scenarios/`.
+In the simulated conversation, a support request's step holds a conversation ID and the IDs of the request and the data message; withdrawing a request sends a `cancel` naming one of the operator's open requests ("We withdraw this request." without a text) and leaves the conversation and the run as they are, and one naming anything else is refused; a question to the incident agent about what was sent or received opens the outbox or the inbox. The seeded open runs and the twelve past incidents are produced by the same engine. The scenarios are defined as data in `src/data/sources/mock/scenarios/`.
 
 ### Entities and alerts
 

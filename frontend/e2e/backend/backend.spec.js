@@ -107,14 +107,15 @@ test('a rejected resolution is not proposed again and is listed with its reason'
   await expect(rejected).toContainText('The axis bearings were replaced last week.')
 })
 
-test('escalation is not offered: the dialog gives the backend reason', async ({ page }) => {
+test('a support request is not offered without a dataspace: the dialog gives the backend reason', async ({ page }) => {
+  test.skip(!!process.env.XANA_E2E_DATASPACE_URL, 'this backend has a dataspace')
   await startIncident(page, unique('Gas pressure warning'))
   await expectStatus(page, 'awaiting_input')
   await page.getByRole('region', { name: /Insufficient confidence/ }).getByRole('button', { name: 'Contact machine builder' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Escalate to the machine builder' })
-  await expect(dialog).toContainText('Escalation is not possible.')
+  const dialog = page.getByRole('dialog', { name: 'Send a support request to the machine builder' })
+  await expect(dialog).toContainText('A support request is not possible.')
   await expect(dialog).toContainText('No dataspace is configured for this installation.')
-  await expect(dialog.getByRole('button', { name: 'Escalate', exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: 'Send request', exact: true })).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expectStatus(page, 'awaiting_input')

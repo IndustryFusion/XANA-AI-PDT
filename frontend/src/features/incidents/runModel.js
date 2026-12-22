@@ -36,7 +36,7 @@ const STEP_LABELS = {
   policy_check: 'Policy check',
   clarification: 'Clarification',
   resolution: 'Resolution',
-  escalate: 'Escalation',
+  escalate: 'Support request',
   suggest: 'Suggested actions',
   message: 'Message',
 }
@@ -66,6 +66,10 @@ export function currentDecision(steps = []) {
   return latest(steps, (s) => s.node === 'decide' && s.output?.rootCause)?.output ?? null
 }
 
+/** The incident agent's latest suggestions, unless the machine builder wrote since: they answered an older state. */
 export function latestSuggestions(steps = []) {
-  return latest(steps, (s) => s.node === 'suggest')?.output?.suggestions ?? []
+  const at = steps.findLastIndex((s) => s.node === 'suggest')
+  if (at < 0) return []
+  const answeredLater = steps.slice(at + 1).some((s) => s.node === 'message' && s.output?.sender === 'machine_builder')
+  return answeredLater ? [] : steps[at].output?.suggestions ?? []
 }

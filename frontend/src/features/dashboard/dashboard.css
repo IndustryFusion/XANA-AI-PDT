@@ -48,7 +48,8 @@
   white-space: nowrap;
 }
 .tile__count { flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
-.tile__item--toned { padding-left: var(--space-2); padding-right: var(--space-2); border-radius: var(--radius); }
+/* A title and a badge: the badge goes below when the tile is too narrow for both. */
+.tile__item--toned { flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding-left: var(--space-2); padding-right: var(--space-2); border-radius: var(--radius); }
 
 .tile__item-main {
   display: flex;
@@ -56,6 +57,12 @@
   gap: 2px;
   min-width: 0;
 }
+
+.tile__item--toned .tile__item-main { flex: 1 1 12rem; }
+.tile__item--toned .badge { flex: none; }
+/* A long ID breaks anywhere rather than running over the badge and out of the tile. */
+.tile__item-main .row { min-width: 0; }
+.tile__item-main :is(.entity-ref, .entity-ref__link) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 
 .tile__item-title {
   color: var(--text);
