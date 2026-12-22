@@ -134,17 +134,6 @@ When the backend data source loses a run's live connection, it SHALL report that
 - **WHEN** the watched run has been archived by another operator
 - **THEN** the stream reports `not_found` and the run view shows that the run is no longer active
 
-### Requirement: Knowledge base area is optional
-The data layer SHALL expose the knowledge base area only while the knowledge base is turned on, on every data source.
-
-#### Scenario: Area absent by default
-- **WHEN** the UI is built with default settings
-- **THEN** the data layer has no knowledge base area on either data source
-
-#### Scenario: Backend build shows no mock documents
-- **WHEN** the UI is built with the backend data source and default settings
-- **THEN** no screen shows documents from the mock data source
-
 ### Requirement: Live updates from the backend
 The backend data source SHALL serve `subscribeEntities` and `getLiveUpdateHealth` from the backend.
 
@@ -249,16 +238,16 @@ The backend data source SHALL serve `sendConversationAct`, `askAgent`, `refreshC
 The backend source SHALL serve every operation of the interface itself, and SHALL NOT use the mock source.
 
 #### Scenario: Every operation
-- **WHEN** the interface's operations are compared with what the backend source serves, without the optional knowledge base
-- **THEN** all are served
+- **WHEN** the interface's operations are compared with what the backend source serves
+- **THEN** all are served, the knowledge base's included
 
 #### Scenario: No way to the mock
 - **WHEN** a test reads the backend source's files
 - **THEN** none imports the mock source, and its operations differ from the mock's
 
 #### Scenario: The optional knowledge base
-- **WHEN** a backend build has the knowledge base turned on
-- **THEN** its operations reject as `unavailable`, and show no sample documents
+- **WHEN** a backend build lists the documents
+- **THEN** they come from the backend's `/api/manuals`, and no sample documents of the mock are shown
 
 #### Scenario: Development controls
 - **WHEN** a backend build runs in development
@@ -314,3 +303,18 @@ busy or an action fail.
 #### Scenario: Mock without the role
 - **WHEN** the role is turned off in the development controls
 - **THEN** the mock refuses upload and actions as `unauthorized`
+
+### Requirement: Documents (RAG) from the backend and the mock
+The data interface SHALL have a `knowledgeBase` area (list, upload, follow an ingestion, describe, delete, test search) without a pipeline or realm, served by the backend's `/api/manuals` routes and by the mock. A running ingestion SHALL give its stage, since when, and while indexing its count. The test search SHALL take a limit of 1 to 20 passages, 8 by default.
+
+#### Scenario: Shapes
+- **WHEN** the data-interface tests run the `knowledgeBase` area on the mock and on answers recorded from the backend
+- **THEN** every operation returns the documented shape
+
+#### Scenario: No realm from the UI
+- **WHEN** the backend source lists, uploads, describes, deletes and searches
+- **THEN** it calls `/api/manuals` without a realm or a pipeline, and maps the answers to the interface's names
+
+#### Scenario: Mock limit
+- **WHEN** the mock's test search is asked for 21 passages
+- **THEN** it refuses as `invalid`
