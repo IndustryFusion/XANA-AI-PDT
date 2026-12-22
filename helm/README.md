@@ -9,8 +9,8 @@ The shortest way from a cluster running the platform to the operator UI. The sec
 1. **What you need:**
    - `kubectl` pointing at the platform's cluster, and Docker to build the images.
    - Helm 3 with the [helm-diff](https://github.com/databus23/helm-diff) plugin, which `helmfile apply` needs: `helm plugin install https://github.com/databus23/helm-diff`. Without it, use `sync` instead of `apply` below.
-   - The platform with the `memory` database in its PostgreSQL chart: DigitalTwin's `main` has it since 2026-10-07 ([DigitalTwin#904](https://github.com/IndustryFusion/DigitalTwin/pull/904)), and no release holds it yet. On an older platform, create a database `memory` owned by the platform's database user.
-2. **Images.** No release of XANA is published yet, so build and push your own, from the repository root (see [Images](#images)):
+   - The platform with the `memory` database in its PostgreSQL chart: DigitalTwin's `main` has it since 2026-10-07 ([DigitalTwin#904](https://github.com/IndustryFusion/DigitalTwin/pull/904)), and its releases from `v1.0.0` on, candidates included. A release of XANA names the DigitalTwin release it needs in [`docs/digitaltwin-release`](../docs/digitaltwin-release) and in its release notes. On an older platform, create a database `memory` owned by the platform's database user.
+2. **Images.** A version tag publishes XANA's images to `ghcr.io/industryfusion` (see [Images](#images)). To install a release, check out its tag: the chart's app version and `imageTag` of the `production` environment name the images of that tag, so leave `imageRegistry` and `imageTag` out of your values in step 3. On `main`, or with changes of your own, build and push your own images, from the repository root:
 
    ```bash
    REGISTRY=<registry>/<path> IMAGE_TAG=0.1.0 ./build.sh
@@ -20,8 +20,8 @@ The shortest way from a cluster running the platform to the operator UI. The sec
 3. **Your values,** in a file of your own outside the repository, for example `~/xana/values.yaml`. Every key is described in [`environment/default.yaml`](environment/default.yaml):
 
    ```yaml
-   imageRegistry: <registry>/<path>        # as in step 2
-   imageTag: "0.1.0"
+   imageRegistry: <registry>/<path>        # as in step 2, only for images of your own
+   imageTag: "0.1.0"                       # as in step 2, only for images of your own
    ingressHost: xana.local                 # the address operators open
    keycloakUrl: http://keycloak.local/auth # Keycloak's external address, as the broker checks tokens
    fusekiGraphBase: http://fuseki.local/iff
