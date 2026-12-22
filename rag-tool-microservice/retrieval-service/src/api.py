@@ -41,7 +41,7 @@ app = FastAPI(
         "Retrieval + answer-generation microservice for image/table-heavy "
         "PDFs (multimodal embeddings + reranker + VLM)."
     ),
-    version="0.1.0",
+    version="1.0.0-rc1",
     dependencies=[Depends(require_read_access), Depends(rate_limit)],
     **api_docs_kwargs(),
 )
