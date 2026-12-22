@@ -94,6 +94,15 @@ class ContextSource(Protocol):
 
 
 @runtime_checkable
+class EntitySearch(Protocol):
+    """What a context source may offer besides single entities: a search over all of them. Only reads."""
+
+    async def find(self, entity_type: str | None, text: str | None, limit: int) -> list[dict[str, Any]]:
+        """Entities of a type (local name or IRI, any case) that hold `text` in their ID, name, type or a value."""
+        ...
+
+
+@runtime_checkable
 class HistorySource(Protocol):
     """Attribute history (time-series store)."""
 
@@ -137,6 +146,28 @@ class AlertSource(Protocol):
 
     async def active(self, entity_id: str) -> list[dict[str, Any]]:
         """Open and acknowledged alerts whose resource is exactly this entity ID."""
+        ...
+
+
+@runtime_checkable
+class AllAlertsSource(Protocol):
+    """What an alert source may offer besides one entity's alerts."""
+
+    async def all_active(self, limit: int) -> list[dict[str, Any]]:
+        """Open and acknowledged alerts of every entity."""
+        ...
+
+
+@runtime_checkable
+class IncidentHistorySource(Protocol):
+    """The archived incidents, whatever their outcome. Only reads."""
+
+    async def past_incidents(self, machine_id: str | None, limit: int) -> list[dict[str, Any]]:
+        """Newest first, of one machine or of all."""
+        ...
+
+    async def past_incident(self, incident_id: str) -> dict[str, Any] | None:
+        """One incident with its decision, resolution and messages."""
         ...
 
 

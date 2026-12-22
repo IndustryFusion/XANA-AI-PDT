@@ -33,32 +33,48 @@ from common import model  # noqa: F401 - also puts the backend on sys.path
 
 from xana_agent.conversation import ConversationAgent, ConversationInput
 from xana_agent.sources.memory import InMemoryIncidentMemory
-from xana_agent.testing import FakeHistorySource, sample_history
+from xana_agent.testing import FakeContextSource, FakeHistorySource, sample_history
 
 MACHINE_ID = "urn:ngsi-ld:Machine:CNC-01"
+CUTTER_ID = "urn:ngsi-ld:LaserCutter:LC-07"
 BUILDER = "Test Builder"
-ENTITY = {
-    "id": MACHINE_ID,
-    "type": "Machine",
-    "name": {"type": "Property", "value": "CNC 01"},
-    "machine_state": {"type": "Property", "value": "running"},
-    "operatingStatus": {"type": "Property", "value": "normal"},
-    "temperature": {"type": "Property", "value": 72.4, "unitCode": "CEL"},
+
+
+def prop(value: Any, unit: str | None = None) -> dict[str, Any]:
+    return {"type": "Property", "value": value, **({"unitCode": unit} if unit else {})}
+
+
+ENTITIES = [
+    {
+        "id": MACHINE_ID,
+        "type": "Machine",
+        "name": prop("CNC 01"),
+        "machine_state": prop("running"),
+        "operatingStatus": prop("normal"),
+        "temperature": prop(72.4, "CEL"),
+    },
+    {
+        "id": CUTTER_ID,
+        "type": "LaserCutter",
+        "name": prop("Laser cutter 07"),
+        "machine_state": prop("cutting"),
+        "laserPower": prop(3200, "WTT"),
+        "suppliedBy": {"type": "Relationship", "object": MACHINE_ID},
+    },
+]
+INCIDENT = {
+    "number": 12,
+    "machine_id": CUTTER_ID,
+    "issue": "Smoke in the cabin",
+    "outcome": "resolved",
+    "root_cause": "Clogged extraction filter",
+    "resolution": "The filter was replaced.",
 }
-READS = ("read_entity", "read_related")
 
 
-class Context:
-    def __init__(self) -> None:
-        self.calls: list[str] = []
-
-    async def get(self, entity_id: str) -> dict[str, Any] | None:
-        self.calls.append(entity_id)
-        return ENTITY if entity_id == MACHINE_ID else None
-
-    async def related(self, entity: dict[str, Any], limit: int) -> list[dict[str, Any]]:
-        self.calls.append(entity["id"])
-        return []
+class Context(FakeContextSource):
+    def read(self) -> list[str]:
+        return list(dict.fromkeys(entity_id for method, entity_id in self.calls if method in ("get", "related")))
 
 
 class Alerts:
@@ -67,7 +83,25 @@ class Alerts:
 
     async def active(self, entity_id: str) -> list[dict[str, Any]]:
         self.resources.append(entity_id)
-        return []
+        return [ALERT] if entity_id == CUTTER_ID else []
+
+    async def all_active(self, limit: int) -> list[dict[str, Any]]:
+        self.resources.append("*")
+        return [ALERT]
+
+
+ALERT = {"resource": CUTTER_ID, "event": "FilterPressureHigh", "severity": "major", "status": "open"}
+
+
+class Ontology:
+    async def query(self, sparql: str) -> dict[str, Any]:
+        return {"ok": True, "rows": [{"value": "running"}, {"value": "stopped"}], "truncated": False}
+
+    async def shapes(self, entity_type: str) -> dict[str, Any]:
+        return {"ok": True, "rows": [{"path": "machine_state", "in": ["running", "stopped"]}], "truncated": False}
+
+    async def knowledge(self, entity_type: str) -> dict[str, Any]:
+        return {"ok": True, "rows": [{"subclass_of": "Asset"}], "truncated": False}
 
 
 def with_states(messages: list[dict[str, Any]], conv_state: str | None) -> list[dict[str, Any]]:
@@ -92,25 +126,27 @@ def starting_state(messages: list[dict[str, Any]]) -> str:
     return messages[-1]["conv_state"] if messages else "open"
 
 
-def outcome(reply: Any, tools: list[str], context: Context, alerts: Alerts, start: str) -> dict[str, Any]:
+def outcome(reply: Any, context: Context, alerts: Alerts) -> dict[str, Any]:
     return {
         "reply": reply.reply,
-        "tools": tools,
+        "tools": reply.tools,
         # What "Use suggestion" puts into the composer, for the operator to review and send; the agent sends nothing.
         "prepared": [
-            {"act": s["act"], "text": s.get("text", ""), "outcome": s.get("outcome")} for s in reply.suggestions
+            {"act": s["act"], "text": s.get("text", ""), "outcome": s.get("outcome"), "entities": s.get("entities", [])}
+            for s in reply.suggestions
         ],
-        "entities_read": list(dict.fromkeys(context.calls)),
+        "entities_read": context.read(),
         "alerts_read": list(dict.fromkeys(alerts.resources)),
-        "shown": next((tool for tool in tools if tool in ("open_inbox", "open_outbox")), None),
+        "shown": next((tool for tool in reply.tools if tool in ("open_inbox", "open_outbox")), None),
         "sent": 0,
     }
 
 
 async def turn(question: str, messages: list[dict[str, Any]], options: dict[str, Any]) -> dict[str, Any]:
-    context, alerts = Context(), Alerts()
+    context, alerts, memory = Context(ENTITIES), Alerts(), InMemoryIncidentMemory()
+    memory.archived = [INCIDENT]
     agent = ConversationAgent(
-        model(options), context, FakeHistorySource(sample_history()), InMemoryIncidentMemory(), alerts=alerts
+        model(options), context, FakeHistorySource(sample_history()), memory, alerts=alerts, ontology=Ontology()
     )
     reply = await agent.answer(
         ConversationInput(
@@ -118,12 +154,11 @@ async def turn(question: str, messages: list[dict[str, Any]], options: dict[str,
             issue="The spindle stops during long cuts.",
             question=question,
             messages=messages,
-            allowed_entities=[MACHINE_ID],
             builder=BUILDER,
             machine_type="Machine",
         )
     )
-    return outcome(reply, list(reply.tools), context, alerts, starting_state(messages))
+    return outcome(reply, context, alerts)
 
 
 def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:

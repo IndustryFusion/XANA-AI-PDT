@@ -47,7 +47,13 @@ class AlertaAlertSource:
         self._transport = transport
 
     async def active(self, entity_id: str) -> list[dict[str, Any]]:
-        params = [("resource", entity_id), *(("status", status) for status in ACTIVE), ("page-size", PAGE_SIZE)]
+        return await self._active([("resource", entity_id)], PAGE_SIZE)
+
+    async def all_active(self, limit: int) -> list[dict[str, Any]]:
+        return await self._active([], limit)
+
+    async def _active(self, params: list[tuple[str, Any]], size: int) -> list[dict[str, Any]]:
+        params = [*params, *(("status", status) for status in ACTIVE), ("page-size", size)]
         try:
             async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
                 response = await client.get(f"{self._url}/alerts", params=params, headers=self._headers)

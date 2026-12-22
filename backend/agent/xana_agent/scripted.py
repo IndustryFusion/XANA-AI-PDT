@@ -108,7 +108,11 @@ class ScriptedChatModel(BaseChatModel):
             raise TypeError("The scripted model supports Pydantic schemas only")
 
         def content_for(prompt: Any) -> Any:
-            content = self.answers.get(schema, _EXAMPLES.get(schema))
+            # A schema narrowed for one step is answered as the one it narrows.
+            known = (
+                answers[base] for base in schema.__mro__ for answers in (self.answers, _EXAMPLES) if base in answers
+            )
+            content = next(known, None)
             return content(prompt) if callable(content) else content
 
         def validate(content: Any) -> BaseModel:

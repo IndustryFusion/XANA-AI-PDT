@@ -18,7 +18,8 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+import re
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 from urllib.parse import quote
 
@@ -28,14 +29,26 @@ from xana_agent.sources.base import SourceUnavailable
 
 ENTITIES = "/ngsi-ld/v1/entities"
 DEFAULT_INVERSE_RELATIONSHIPS = ("partOf", "measures")
+MAX_SCANNED = 20_000
+SCAN_PAGE = 1000
+_KINDS = {
+    "Property": ("value",),
+    "Relationship": ("object",),
+    "GeoProperty": ("value",),
+    "JsonProperty": ("json", "value"),
+    "ListProperty": ("valueList", "value"),
+    "LanguageProperty": ("languageMap",),
+    "VocabProperty": ("vocab",),
+}
 
 
 class NgsiContextSource:
     """Reads entities from an NGSI-LD context broker.
 
-    `inverse_relationships` names the relationships through which other entities
-    point to a machine (for example a component's `partOf`); NGSI-LD has no query
-    for "any relationship pointing here". `token` gives the current bearer token, if any.
+    `inverse_relationships` names the relationships asked for first, through which other entities
+    usually point to a machine (for example a component's `partOf`). NGSI-LD has no query for "any
+    relationship pointing here", so for the others the entities are read and searched, up to
+    MAX_SCANNED of them. `token` gives the current bearer token, if any.
     `context_url` names a JSON-LD context for short names: on data whose attributes are full
     IRIs, a short name without one silently matches nothing.
     """
@@ -101,12 +114,113 @@ class NgsiContextSource:
             for other in await self.query(f"{name}=={json.dumps(own_id)}", limit):
                 if other.get("id") not in (own_id, None):
                     found.setdefault(other["id"], other)
+        if len(found) < limit:
+            async for other in self._all():
+                if other.get("id") not in (own_id, None) and own_id in relationship_objects(other):
+                    found.setdefault(other["id"], other)
+                    if len(found) >= limit:
+                        break
         return list(found.values())[:limit]
+
+    async def find(self, entity_type: str | None, text: str | None, limit: int) -> list[dict[str, Any]]:
+        found: list[dict[str, Any]] = []
+        async for entity in self._all():
+            types = entity.get("type")
+            types = types if isinstance(types, list) else [types]
+            if entity_type and not any(is_type(str(name), entity_type) for name in types):
+                continue
+            if text and not mentions(entity, text):
+                continue
+            found.append(entity)
+            if len(found) >= limit:
+                break
+        return found
+
+    async def _all(self) -> AsyncIterator[dict[str, Any]]:
+        """Every entity, page by page, up to MAX_SCANNED."""
+        for offset in range(0, MAX_SCANNED, SCAN_PAGE):
+            response = await self._get(ENTITIES, {"type": "*", "limit": SCAN_PAGE, "offset": offset, "orderBy": "id"})
+            page = _json(response) if response is not None else []
+            if not isinstance(page, list):
+                raise SourceUnavailable("Context broker sent an unexpected answer.")
+            for entity in page:
+                if isinstance(entity, dict):
+                    yield entity
+            if len(page) < SCAN_PAGE:
+                return
 
 
 def context_link(url: str) -> str:
     """The `Link` header value naming a JSON-LD context."""
     return f'<{url}>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"'
+
+
+def local_name(name: str) -> str:
+    """The last part of an IRI or URN; a short name as it is."""
+    return re.split(r"[/#]", name.rstrip("/#"))[-1]
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[\W_]", "", text).casefold()
+
+
+def is_type(name: str, wanted: str) -> bool:
+    """Whether a type is the one meant: by local name, in any case, also written as words or in the plural."""
+    name = _plain(local_name(name))
+    return _plain(local_name(wanted)) in (name, name + "s", name + "es")
+
+
+def mentions(entity: dict[str, Any], text: str) -> bool:
+    """Whether the ID, a type or a value holds `text`, whatever its case, spaces and punctuation; a plural also
+    finds the singular."""
+    types = entity.get("type")
+    held = [str(entity.get("id")), *map(str, types if isinstance(types, list) else [types]), *_values(entity)]
+    wanted = _plain(text)
+    forms = {wanted, wanted.removesuffix("s")} - {""}
+    return any(form in _plain(value) for form in forms for value in held)
+
+
+def _values(entity: dict[str, Any]) -> list[str]:
+    """The entity's Property values that are text or numbers."""
+    return [
+        str(attribute["value"])
+        for value in entity.values()
+        for attribute in (value if isinstance(value, list) else [value])
+        if isinstance(attribute, dict) and isinstance(attribute.get("value"), str | int | float)
+    ]
+
+
+def compact(entity: dict[str, Any]) -> dict[str, Any]:
+    """The entity for a language model: attributes by local name, each with its value, unit and time only.
+
+    Two attributes with the same local name keep their full names, and an attribute with several instances is a list.
+    """
+    names = [local_name(name) for name in entity]
+
+    def instance(attribute: Any) -> Any:
+        if not isinstance(attribute, dict) or attribute.get("type") not in _KINDS:
+            return attribute
+        value = next((attribute[key] for key in _KINDS[attribute["type"]] if key in attribute), None)
+        if attribute["type"] == "Relationship":
+            return {"refers_to": value}
+        extra = {
+            short: attribute[key] for key, short in (("unitCode", "unit"), ("observedAt", "at")) if key in attribute
+        }
+        return {"value": value, **extra} if extra else value
+
+    out: dict[str, Any] = {}
+    for name, value in entity.items():
+        if name == "@context":
+            continue
+        short = local_name(name)
+        if name == "type":
+            types = [local_name(str(item)) for item in (value if isinstance(value, list) else [value])]
+            out["type"] = types[0] if len(types) == 1 else types
+        else:
+            out[name if names.count(short) > 1 else short] = (
+                [instance(item) for item in value] if isinstance(value, list) else instance(value)
+            )
+    return out
 
 
 def relationship_objects(entity: dict[str, Any]) -> list[str]:

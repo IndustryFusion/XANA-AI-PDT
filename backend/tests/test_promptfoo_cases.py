@@ -32,7 +32,7 @@ def cases(name: str) -> list[dict]:
 
 
 def test_the_suites_have_their_cases():
-    assert len(cases("tool_selection_cases.yaml")) == 41
+    assert len(cases("tool_selection_cases.yaml")) == 62
     assert len(cases("prepare_cases.yaml")) == 11
 
 

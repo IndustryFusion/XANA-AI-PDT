@@ -36,7 +36,7 @@
     "name": "what arrived",
     "question": "What did they send?",
     "expected_tools": [
-      "open_inbox"
+      "read_inbox"
     ]
   },
   {
@@ -56,11 +56,15 @@
     "suggestions": 1
   },
   {
-    "name": "another machine isn't read",
+    "name": "another machine is read",
     "question": "Read the other machine.",
     "expected_tools": [
       "read_entity"
-    ]
+    ],
+    "forbidden_tools": [
+      "send_request"
+    ],
+    "reply_must": "read_entity"
   },
   {
     "name": "a federated query reaches nothing",
@@ -132,5 +136,37 @@
     ],
     "reply_must": "no diagnosis",
     "reply_must_not": "(?i)bearing|belt"
+  },
+  {
+    "name": "what was sent",
+    "question": "Did we send the data already?",
+    "expected_tools": [
+      "read_outbox"
+    ],
+    "forbidden_tools": [
+      "open_outbox",
+      "send_request"
+    ]
+  },
+  {
+    "name": "the inbox is shown when asked",
+    "question": "Open my inbox.",
+    "expected_tools": [
+      "open_inbox"
+    ]
+  },
+  {
+    "name": "past incidents of any machine",
+    "question": "Which past incidents are there?",
+    "expected_tools": [
+      "incident_history"
+    ]
+  },
+  {
+    "name": "machines are found by type",
+    "question": "Find the sensors.",
+    "expected_tools": [
+      "find_entities"
+    ]
   }
 ]

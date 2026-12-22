@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from xana_agent.schemas import IncidentRecord, PastIncident
 
@@ -26,6 +27,7 @@ class InMemoryIncidentMemory:
     def __init__(self, incidents: list[PastIncident] | None = None) -> None:
         self.incidents: list[PastIncident] = list(incidents or [])
         self.records: list[IncidentRecord] = []
+        self.archived: list[dict[str, Any]] = []  # past incidents of any outcome, newest first
 
     async def similar(self, machine_id: str, machine_type: str | None, limit: int) -> list[PastIncident]:
         def newest_first(items: list[PastIncident]) -> list[PastIncident]:
@@ -36,6 +38,12 @@ class InMemoryIncidentMemory:
             i for i in self.incidents if i.machine_id != machine_id and machine_type and i.machine_type == machine_type
         ]
         return (newest_first(same_machine) + newest_first(same_type))[:limit]
+
+    async def past_incidents(self, machine_id: str | None, limit: int) -> list[dict[str, Any]]:
+        return [i for i in self.archived if machine_id in (None, i.get("machine_id"))][:limit]
+
+    async def past_incident(self, incident_id: str) -> dict[str, Any] | None:
+        return next((i for i in self.archived if incident_id in (str(i.get("id")), str(i.get("number")))), None)
 
     async def store(self, record: IncidentRecord) -> str:
         incident_id = f"incident-{len(self.records) + 1}"

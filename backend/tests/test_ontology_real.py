@@ -215,7 +215,22 @@ async def test_a_real_store_calls_out_for_these_queries_and_the_query_function_n
 
 
 class StandInOllama:
-    """Answers as an Ollama server does, with the actions it is given: a model writing what a test wants."""
+    """Answers as an Ollama server does, with the actions it is given: a model writing what a test wants.
+
+    The agent asks first, as structured output, which messages the operator wants: none. Then each action is a tool
+    call of the model's own, and `set_response` is its plain answer.
+    """
+
+    PLAN = {
+        "asks": "look something up",
+        "inform": False,
+        "request": False,
+        "escalate": False,
+        "deescalate": False,
+        "close": "no",
+        "data": False,
+        "show": "nothing",
+    }
 
     def __init__(self, actions: list[dict]) -> None:
         self.actions = list(actions)
@@ -228,8 +243,16 @@ class StandInOllama:
         )
         body = await reader.readexactly(length)
         self.asked.append(body.decode())
-        content = json.dumps(self.actions.pop(0))
-        line = {"model": "stand-in", "message": {"role": "assistant", "content": content}, "done": True}
+        if json.loads(body).get("format"):  # the structured question: which messages are wanted
+            message = {"role": "assistant", "content": json.dumps(self.PLAN)}
+        else:
+            action = self.actions.pop(0)
+            if action["tool"] == "set_response":
+                message = {"role": "assistant", "content": action["arguments"]["text"]}
+            else:
+                call = {"function": {"name": action["tool"], "arguments": action["arguments"]}}
+                message = {"role": "assistant", "content": "", "tool_calls": [call]}
+        line = {"model": "stand-in", "message": message, "done": True}
         line |= {"done_reason": "stop", "created_at": "2026-01-01T00:00:00Z"}
         answer = json.dumps(line).encode() + b"\n"
         writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n")

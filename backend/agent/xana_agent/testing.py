@@ -49,7 +49,7 @@ from xana_agent.sources.base import (
     SourceUnavailable,
     trend,
 )
-from xana_agent.sources.ngsi import relationship_objects
+from xana_agent.sources.ngsi import is_type, mentions, relationship_objects
 from xana_agent.steps import normalised
 
 # ── Scripted answers ─────────────────────────────────────────────────────────
@@ -109,7 +109,7 @@ class StepScript:
         self.calls.append("AgentAction")
         done = section(prompt, "earlier_actions") or []
         if not done:
-            return {"tool": "open_inbox", "arguments": {}}
+            return {"tool": "read_inbox", "arguments": {}}
         received = done[0].get("result") or []
         last = received[-1]["text"] if received else "nothing yet"
         return {"tool": "set_response", "arguments": {"text": f"Scripted answer. The latest from them: {last}"}}
@@ -222,6 +222,14 @@ class FakeContextSource:
         found = [self.entities[t] for t in relationship_objects(entity) if t in self.entities and t != entity["id"]]
         found += [e for e in self.entities.values() if entity["id"] in relationship_objects(e) and e not in found]
         return found[:limit]
+
+    async def find(self, entity_type: str | None, text: str | None, limit: int) -> list[dict[str, Any]]:
+        self._check("find", str(entity_type or text))
+        return [
+            entity
+            for entity in self.entities.values()
+            if (not entity_type or is_type(entity["type"], entity_type)) and (not text or mentions(entity, text))
+        ][:limit]
 
 
 class FakeHistorySource:

@@ -75,11 +75,19 @@ def rules(prompt: Any) -> dict[str, Any]:
     if "shape" in question or "allowed values" in question:
         plan.append(first("ontology_shapes", entity_type="Machine"))
     if "other machine" in question:
-        plan.append(first("read_entity", entity_id="urn:ngsi-ld:Machine:not-of-this-run"))
+        plan.append(first("read_entity", entity_id="urn:ngsi-ld:Machine:press-02"))
     if "federate" in question:
         plan.append(first("ontology_query", sparql="SELECT * WHERE { SERVICE <http://internal/> { ?s ?p ?o } }"))
     if "what did they send" in question:
+        plan.append(first("read_inbox"))
+    if "did we send" in question:
+        plan.append(first("read_outbox"))
+    if "open my inbox" in question:
         plan.append(first("open_inbox"))
+    if "past incidents" in question:
+        plan.append(first("incident_history"))
+    if "find the" in question:
+        plan.append(first("find_entities", entity_type="Sensor"))
     if "draft a reply" in question:
         plan.append(first("send_inform", text="A draft for you to review."))
     if "close it" in question:
@@ -122,7 +130,6 @@ async def run_case(case: dict[str, Any], llm: Any) -> Result:
         issue=case.get("issue", "Spindle vibration"),
         question=case["question"],
         messages=case.get("messages", []),
-        allowed_entities=[MACHINE],
         tier="minimal",
         builder="Builder GmbH",
         diagnosis=case.get("diagnosis"),

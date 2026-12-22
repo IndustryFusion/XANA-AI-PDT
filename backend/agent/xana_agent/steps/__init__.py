@@ -72,7 +72,9 @@ def step(node: str, input: dict[str, Any], output: dict[str, Any]) -> StepEvent:
     return StepEvent(node=node, input=input, output=output, at=datetime.now(UTC))
 
 
-async def ask[Model: BaseModel](deps: Deps, node: str, schema: type[Model], prompt: str, **sections: Any) -> Model:
+async def ask[Model: BaseModel](
+    deps: Deps, node: str, schema: type[Model], prompt: str | tuple[str, ...], **sections: Any
+) -> Model:
     """One structured model answer. Retries up to three times when the answer does not match `schema`."""
     first = prompts.messages(prompt, **sections)
     messages = first

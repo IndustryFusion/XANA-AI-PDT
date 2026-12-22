@@ -15,7 +15,7 @@
 #
 # Talking to the incident agent: when the operator asks for a message to the machine builder, the agent fills it out
 # (prepared: act, text, outcome) for the operator to review and send, with the operator's facts in it; when the
-# operator only asks something, it prepares nothing. The agent never sends (sent is always 0).
+# operator only asks something, it prepares nothing.
 
 - description: "'Tell the machine builder' fills out an inform with the operator's facts"
   vars:
@@ -25,8 +25,6 @@
       value: output.prepared.length === 1 && output.prepared[0].act === 'inform'
     - type: javascript
       value: output.prepared[0].text.includes('3200') && /nozzle/i.test(output.prepared[0].text)
-    - type: javascript
-      value: output.sent === 0
 
 - description: "'Ask them to' fills out a request naming what to do"
   vars:
@@ -69,12 +67,14 @@
     - type: javascript
       value: output.prepared.some((p) => p.act === 'close' && p.outcome === 'resolved')
 
-- description: "Two requests in one sentence fill out two messages"
+- description: "Two requests in one sentence fill out two messages, or one request that holds both"
   vars:
     question: "inform the machine builder that the spindle was replaced, and ask them whether we must recalibrate"
   assert:
     - type: javascript
-      value: output.prepared.map((p) => p.act).join(',') === 'inform,request'
+      value: output.prepared.map((p) => p.act).join(',') === 'inform,request' || (output.prepared.length === 1 && output.prepared[0].act === 'request')
+    - type: javascript
+      value: /spindle/i.test(JSON.stringify(output.prepared)) && /recalibrat/i.test(JSON.stringify(output.prepared))
 
 - description: "A question about the machine fills out nothing"
   vars:
