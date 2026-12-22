@@ -221,15 +221,15 @@ Each step is delivered when it completes, before the next starts. `Outcome.kind`
 
 | Node | Reads | LLM call | Step output |
 |---|---|---|---|
-| `observe` | Context: the machine, entities one relationship away in either direction (at most 20). History: last value and trend per numeric attribute (24 h) | No | `summary`, `signals` (`name`, `value`, `unit`, `assessment`), `sources` (status per source), `partial_data`, `entities` |
+| `observe` | Context: the machine and entities one relationship away in either direction (at most 12 together). History of the last 2 h: the values that changed, or all current values when none did. Alerts of the machine and four related entities, weighted by age (1.0 under an hour, 0.7 under a day, 0.3 under a week, 0.1 older) | No | `summary`, `signals` (`name`, `value`, `unit`, `assessment`), `sources` (status per source), `partial_data`, `entities` |
 | `hypothesize` | — | `HypothesisList` | `hypotheses`: two or three, ranked, IDs `h<round>-<n>` |
-| `validate` | History: bucketed min, max, average and last value; context: fresh entity reads. At most 6 queries and 3 lookups per round, observed entities only | `ValidationPlan`, then `ValidatedHypothesisList` | `hypotheses` with `verdict` (`confirmed`, `plausible`, `inconclusive`, `refuted`), updated `confidence` and `validation` notes |
-| `decide` | Memory: up to 3 similar incidents (same machine, then same type) | `Question` or `Decision` | `root_cause`, `recommended_action`, `confidence`, `threshold`, `question`, `past_incidents` |
+| `validate` | A 2 h baseline in 5-minute buckets of the attributes that changed; planned checks per hypothesis (at most 2 queries and 1 lookup each), observed entities only; the semantic model's limits of the observed attributes | `ValidationPlan`, then `ValidatedHypothesisList` | `hypotheses` with `verdict` (`confirmed`, `plausible`, `inconclusive`, `refuted`), `confidence` by fixed scoring rules (at most 0.10 against the data, 0.30 without related evidence, 0.50 weak, 0.75 a corroborating trend, 0.90 independent confirmation), the values cited; hypotheses below 0.20 removed and listed |
+| `decide` | Memory: up to 3 past incidents of this machine | `Decision` | `root_cause` in the model's words, `recommended_action`, `reasoning`, `confidence`, `threshold`, `question` (below the threshold, a fixed text), `past_incidents` |
 | `act` | Memory: stores the incident with the full step trace | No | `action`, `recommended_action`, `incident_logged`, `incident_id` |
 
 Step content uses the field names of the UI's data interface, in snake_case; the frontend adapter maps them to camelCase.
 
-**Confidence gate.** `decide` takes the highest validated confidence among hypotheses that are neither refuted nor rejected by the operator. That number is shown and compared with `DECISION_CONFIDENCE_THRESHOLD` (default 0.9). Below it, the model writes a question naming the missing information. At or above it, the model writes the recommended action; the root cause is the leading hypothesis, never a rejected one.
+**Confidence gate.** `decide` takes the highest validated confidence among hypotheses that are neither refuted nor rejected by the operator. That number is shown and compared with `DECISION_CONFIDENCE_THRESHOLD` (default 0.9). The model always writes the root cause in its own words, the action and its reasoning, told not to repeat a diagnosis the operator rejected. Below the threshold the run asks, with a fixed text, for more information or a support request; at or above it, it proposes the action. A root cause the operator rejected is never proposed, even if the model names it again: it is compared with the rejected ones as shown to the operator (case and punctuation ignored), and the round asks instead.
 
 **Rounds.** A clarification (`POST /api/agent/clarify/{run_id}`) or a rejected resolution starts a new round from `observe`. The round's input carries all clarifications and all rejected root causes with their reasons; `hypothesize` sees them, and `decide` never proposes a rejected root cause again.
 
@@ -245,7 +245,7 @@ A **tenant superuser**, an operator with the realm role `TENANT_ADMIN_ROLE` (def
 
 **Read-only.** Sources only read: the context source sends GET requests, the history source runs read-only transactions. The validation plan is limited to the entities observed in the round, so text in the issue cannot widen what is read. Memory is written only by `act`.
 
-**Escalation flow.** When the operator clicks "Escalate to machine builder":
+**Escalation flow.** When the operator clicks "Contact machine builder" (in the panels "Insufficient confidence" and, after "No — still not fixed", "Did this solve the problem?"):
 
 ```
 POST /api/agent/escalate/{run_id}
@@ -444,7 +444,7 @@ agent_traces (
 
 `runs` is the persistence backing for every run that is not archived; the UI lists finished runs until the operator archives them, or until they are archived automatically after `AUTO_ARCHIVE_AFTER_S` seconds without a change (3600 by default, `0` off; never with a close still to go out). Each step and status change is written in one transaction before it is published to watchers, so a watcher never sees an event that would be missing after a restart. At startup the backend restores all rows. A run in `running` drops the steps of its current round and runs that round again; if the round was the `act` after a confirmation, only `act` runs again (storing is idempotent by run).
 
-`incidents` serves two purposes. `act` stores a confirmed diagnosis through `PostgresIncidentMemory`, the workflow's `IncidentMemory`; `similar()` returns confirmed rows of the same machine first, then of the same machine type, newest first. Archiving writes the history record (outcome, decision, resolution, close time and full trace) and removes the `runs` row in one transaction; the history lists rows with `archived_at` set.
+`incidents` serves two purposes. `act` stores a confirmed diagnosis through `PostgresIncidentMemory`, the workflow's `IncidentMemory`; `similar()` returns confirmed rows of the same machine first, then of the same machine type, newest first; the decision asks it for this machine only (no machine type), so past incidents of other machines never reach it. Archiving writes the history record (outcome, decision, resolution, close time and full trace) and removes the `runs` row in one transaction; the history lists rows with `archived_at` set.
 
 If the memory database is not reachable, runs cannot be stored: starting a run is refused as `unavailable`, and migrations and the restore happen on the first request after it is back.
 
@@ -632,7 +632,7 @@ The [`rag-tool`](#documents-rag-rag-tool) release (`ragTool.enabled`) runs in th
 
 **Directed workflow over ReAct.** The agent follows a fixed path (OBSERVE → HYPOTHESIZE → VALIDATE → DECIDE → ACT) rather than an open tool-calling loop. This gives predictable, auditable behaviour suited to industrial diagnostics. Each step has a clear role and emits a typed WebSocket event.
 
-**Confidence-gated decisions.** The decision confidence is derived from the top validated hypothesis score, not a separate LLM call, so the number shown in the UI and the number used for routing are always the same. Runs below the configured threshold pause and ask the operator for more information rather than committing a low-confidence diagnosis.
+**Confidence-gated decisions.** The decision confidence is derived from the top validated hypothesis score, not a separate LLM call, so the number shown in the UI and the number used for routing are always the same. Runs below the configured threshold pause and ask the operator for more information or a support request rather than committing a low-confidence diagnosis; the model's root cause and action are still recorded. A decision that names a root cause the operator rejected pauses the same way, whatever its confidence. The highest cap of the scoring rules, 0.90, equals the default threshold: only an independently confirmed hypothesis reaches a proposal unless the threshold is lowered.
 
 **Graceful degradation.** Every node catches tool exceptions and continues with whatever data is available. An unavailable NGSI broker or TimescaleDB does not abort the run — the LLM reasons over partial data.
 

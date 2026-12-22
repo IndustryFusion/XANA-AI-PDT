@@ -36,6 +36,7 @@ from xana_agent.sources.base import (
     ContextSource,
     HistorySource,
     IncidentMemory,
+    LimitSource,
     ManualSource,
     SourceUnavailable,
 )
@@ -55,6 +56,7 @@ class Deps:
     history_window: timedelta = timedelta(hours=24)
     alerts: AlertSource | None = None
     manuals: ManualSource | None = None
+    limits: LimitSource | None = None
 
 
 class StepFailed(Exception):

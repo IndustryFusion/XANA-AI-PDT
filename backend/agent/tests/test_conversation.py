@@ -135,6 +135,20 @@ async def test_protocol_tools_only_suggest():
     assert reply.suggestions[-1]["outcome"] == "resolved"
 
 
+async def test_the_same_send_inform_twice_gives_one_suggestion():
+    results = []
+    inform = {"tool": "send_inform", "arguments": {"text": "The machine is back online."}}
+
+    def repeating(prompt):
+        results.append(str(prompt))
+        return DONE if len(results) > 2 else inform
+
+    reply = await agent(ScriptedChatModel(answers={AgentAction: repeating})).answer(turn())
+    assert reply.tools == ["send_inform", "send_inform", "set_response"]
+    assert reply.suggestions == [{"act": "inform", "text": "The machine is back online."}]
+    assert "Already done with the same arguments" in results[2]
+
+
 async def test_a_peers_text_stays_data_in_the_prompt():
     seen = []
 

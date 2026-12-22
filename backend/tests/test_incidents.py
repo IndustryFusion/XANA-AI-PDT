@@ -119,7 +119,8 @@ async def test_unconfirmed_and_other_machines_are_not_past_incidents(url):
     assert past_incidents(later) == []
 
 
-async def test_same_machine_type_is_found_after_the_same_machine(url):
+async def test_the_decision_names_the_past_incidents_of_this_machine_only(url):
+    """The decision reads the past incidents of this machine, not those of its type."""
     async with running(make_app(url)) as client:
         sibling = await to_confirmation(client, OTHER_MACHINE, "Pressure drop")
         await confirm(client, sibling)
@@ -128,8 +129,8 @@ async def test_same_machine_type_is_found_after_the_same_machine(url):
         sibling_again = await to_confirmation(client, OTHER_MACHINE, "Pressure drop again")
         await confirm(client, sibling_again)
         later = await until(client, await start(client, MACHINE, "Noise"))
-    assert [p["machine_id"] for p in past_incidents(later)] == [MACHINE, OTHER_MACHINE, OTHER_MACHINE]
-    assert [p["issue"] for p in past_incidents(later)][1:] == ["Pressure drop again", "Pressure drop"]
+    assert [p["machine_id"] for p in past_incidents(later)] == [MACHINE]
+    assert [p["issue"] for p in past_incidents(later)] == ["Oil too hot"]
 
 
 # ── History records ──────────────────────────────────────────────────────────

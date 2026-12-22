@@ -170,6 +170,15 @@ class ManualSource(Protocol):
 
 
 @runtime_checkable
+class LimitSource(Protocol):
+    """What the semantic model (the SHACL shapes) says an attribute may hold. Only reads."""
+
+    async def hints(self, entity_type: str, attribute: str) -> dict[str, Any]:
+        """`hint_type` (enum, range, datatype or none), `values`, `minimum` and `maximum`."""
+        ...
+
+
+@runtime_checkable
 class IncidentMemory(Protocol):
     """Confirmed incidents."""
 

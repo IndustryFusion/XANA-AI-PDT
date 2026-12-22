@@ -64,10 +64,11 @@ async def test_paused_run_is_restored_and_can_be_clarified(url):
 
 async def test_round_interrupted_between_validate_and_decide_runs_again(url):
     script = Script()
-    script.gates["Decision"] = threading.Event()
     async with running(make_app(url, script=script)) as client:
         run_id = await start(client)
         await until(client, run_id, "awaiting_input")
+        # Round 1 decided (below the threshold); round 2's decision waits.
+        script.gates["Decision"] = threading.Event()
         await clarify(client, run_id)
         await eventually(lambda: "Decision" in script.waiting)
     status, steps = stored_steps(url, run_id)

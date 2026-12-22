@@ -112,26 +112,40 @@ async def test_the_passages_reach_hypothesize_validate_and_decide():
 async def test_one_document_is_searched_without_asking_the_model_which():
     script = StepScript()
     manuals = FakeManualSource({"press-manual.pdf": sample_manuals()["press-manual.pdf"]})
-    await run(workflow(script.model(), manuals))
+    by_node, _, _ = await run(workflow(script.model(), manuals))
     assert "DocumentSelection" not in script.calls
     assert {documents for _, _, documents in manuals.searches} == {None}
+    assert by_node["retrieve_manuals"].output["selection"] == [
+        {"name": "press-manual.pdf", "criterion": "only", "reason": retrieve.ONLY_ONE}
+    ]
 
 
 async def test_the_chosen_documents_restrict_both_searches():
     model = StepScript().model()
-    model.answers[DocumentSelection] = {"documents": ["spare-parts.pdf", "no-such.pdf"]}
+    model.answers[DocumentSelection] = {
+        "documents": [
+            {"name": "spare-parts.pdf", "criterion": "issue", "reason": "oil cooler part number"},
+            {"name": "no-such.pdf", "criterion": "machine", "reason": "invented"},
+        ]
+    }
     manuals = FakeManualSource(sample_manuals())
     by_node, _, _ = await run(workflow(model, manuals))
     assert {tuple(d) for _, _, d in manuals.searches} == {("spare-parts.pdf",)}
     assert by_node["retrieve_manuals"].output["documents"] == ["spare-parts.pdf"]
+    assert by_node["retrieve_manuals"].output["selection"] == [
+        {"name": "spare-parts.pdf", "criterion": "issue", "reason": "oil cooler part number"}
+    ]
 
 
 async def test_a_choice_of_no_known_document_searches_all():
     model = StepScript().model()
-    model.answers[DocumentSelection] = {"documents": ["no-such.pdf"]}
+    model.answers[DocumentSelection] = {"documents": [{"name": "no-such.pdf", "criterion": "issue", "reason": "x"}]}
     manuals = FakeManualSource(sample_manuals())
-    await run(workflow(model, manuals))
+    by_node, _, _ = await run(workflow(model, manuals))
     assert {d for _, _, d in manuals.searches} == {None}
+    assert by_node["retrieve_manuals"].output["selection"] == [
+        {"name": name, "criterion": "all", "reason": retrieve.NONE_CHOSEN} for name in sample_manuals()
+    ]
 
 
 async def test_the_descriptions_help_to_choose():

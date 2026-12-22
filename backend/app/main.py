@@ -231,10 +231,12 @@ def create_app(
             memory,
             threshold=settings.decision_confidence_threshold,
             llm_timeout_s=settings.llm_timeout_s,
-            history_window=timedelta(hours=24),
+            history_window=timedelta(hours=2),
             callbacks=callbacks,
             alerts=agent.alerts,
             manuals=manuals_service.source,
+            # The semantic model's limits of the observed attributes, read as the run reads everything else.
+            limits=ontology if source == OPERATOR else triggered_ontology,
         )
 
     escalator = Escalator(

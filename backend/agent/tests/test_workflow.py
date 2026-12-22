@@ -32,6 +32,7 @@ from xana_agent import (
 from xana_agent.schemas import Decision, HypothesisList, ValidatedHypothesisList, ValidationPlan
 from xana_agent.scripted import ScriptedChatModel
 from xana_agent.sources.base import AttributeChange, LifecycleEvent, SourceUnavailable
+from xana_agent.steps.decide import low_confidence_message
 from xana_agent.testing import (
     MACHINE_ID,
     FailingMemory,
@@ -40,6 +41,7 @@ from xana_agent.testing import (
     StepScript,
     sample_entities,
     sample_history,
+    section,
 )
 
 ISSUE = "Oil temperature keeps rising during long press cycles."
@@ -108,6 +110,7 @@ async def test_observe_machine_with_components():
         "value": 62.5,
         "unit": "CEL",
         "assessment": "rising",
+        "changed": True,
         "entity_id": "urn:ngsi-ld:Sensor:press-01-oil-temperature",
         "attribute": "value",
     }
@@ -125,6 +128,19 @@ async def test_observe_unknown_machine_continues():
     assert output["partial_data"] is True
     assert [s.node for s in steps] == ["observe", "hypothesize", "validate", "decide"]
     assert outcome.kind in ("awaiting_input", "awaiting_confirmation")
+
+
+async def test_observe_reads_at_most_twelve_entities():
+    machine = {"id": MACHINE_ID, "type": "Machine"}
+    machine |= {f"has{i}": {"type": "Relationship", "object": f"urn:ngsi-ld:Component:c{i}"} for i in range(15)}
+    components = [{"id": f"urn:ngsi-ld:Component:c{i}", "type": "Component"} for i in range(15)]
+    history = FakeHistorySource({})
+    by_node, _, _ = await run(workflow(context=FakeContextSource([machine, *components]), history=history))
+    output = by_node["observe"].output
+    assert len(output["entities"]) == 12 and output["entities"][0] == MACHINE_ID
+    assert "Machine and 11 related entities read." in output["sources"][0]["detail"]
+    [(_, read)] = [c for c in history.calls if c[0] == "recent"]
+    assert list(read) == output["entities"]
 
 
 # ── Hypotheses and validation ────────────────────────────────────────────────
@@ -160,21 +176,28 @@ async def test_validation_gives_verdicts_and_notes_in_order():
 async def test_validation_checks_are_bounded():
     script = StepScript()
     model = script.model()
+    ids = ["h1-1", "h1-2", "h1-3", "h1-4"]
     model.answers[ValidationPlan] = lambda prompt: {
         "queries": [
-            {"hypothesis_id": "h1-1", "entity_id": e["id"], "attribute": attribute}
-            for e in sample_entities()[:5]
-            for attribute in ("value", "spindleSpeed", "status")
+            {"hypothesis_id": ids[n % 4], "entity_id": e["id"], "attribute": attribute}
+            for n, (e, attribute) in enumerate(
+                (e, a) for e in sample_entities()[:5] for a in ("value", "spindleSpeed", "status")
+            )
         ],
-        "lookups": [{"hypothesis_id": "h1-1", "entity_id": e["id"]} for e in sample_entities()[:5]],
+        "lookups": [{"hypothesis_id": ids[n % 4], "entity_id": e["id"]} for n, e in enumerate(sample_entities()[:5])],
     }
     history = FakeHistorySource(sample_history())
     context = FakeContextSource(sample_entities())
     by_node, _, _ = await run(workflow(llm=model, history=history, context=context))
     checks = by_node["validate"].input["checks"]
-    assert sum(c["kind"] == "history" for c in checks) == 6
-    assert sum(c["kind"] == "lookup" for c in checks) == 3
-    assert len([c for c in history.calls if c[0] == "metrics"]) == 6
+    histories = [c for c in checks if c["kind"] == "history"]
+    lookups = [c for c in checks if c["kind"] == "lookup"]
+    # At most 2 queries and 1 lookup per hypothesis, 6 and 3 in all.
+    assert len(histories) == 6 and len(lookups) == 3
+    assert max(sum(c["hypothesis_id"] == h for c in histories) for h in ids) == 2
+    assert max(sum(c["hypothesis_id"] == h for c in lookups) for h in ids) == 1
+    queried = {c[1] for c in history.calls if c[0] == "metrics"}
+    assert {(c["entity_id"], c["attribute"]) for c in histories} <= queried
 
 
 async def test_issue_text_cannot_widen_the_data_read():
@@ -200,13 +223,14 @@ async def test_issue_text_cannot_widen_the_data_read():
 # ── Decision ────────────────────────────────────────────────────────────────
 
 
-async def test_low_confidence_asks_a_question():
+async def test_low_confidence_still_decides_and_asks_for_more_information():
     by_node, _, outcome = await run(workflow(StepScript("low")))
     decide = by_node["decide"].output
     assert decide["confidence"] == pytest.approx(0.6)
     assert decide["threshold"] == 0.9
-    assert decide["root_cause"] is None and decide["recommended_action"] is None
-    assert decide["question"]
+    assert decide["root_cause"] and decide["recommended_action"]
+    assert decide["question"] == low_confidence_message(0.6)
+    assert "confidence: 60%" in decide["question"]
     assert outcome.kind == "awaiting_input"
     assert (outcome.confidence, outcome.threshold, outcome.question) == (0.6, 0.9, decide["question"])
 
@@ -214,21 +238,73 @@ async def test_low_confidence_asks_a_question():
 async def test_sufficient_confidence_proposes_a_resolution():
     by_node, _, outcome = await run(workflow())
     decide = by_node["decide"].output
-    assert decide["confidence"] == pytest.approx(0.92)
+    assert decide["confidence"] == pytest.approx(0.9)
     assert decide["threshold"] == 0.9
     assert decide["root_cause"] == by_node["validate"].output["hypotheses"][0]["title"]
     assert decide["recommended_action"]
     assert outcome.kind == "awaiting_confirmation"
-    assert (outcome.root_cause, outcome.confidence) == (decide["root_cause"], 0.92)
+    assert (outcome.root_cause, outcome.confidence) == (decide["root_cause"], 0.9)
 
 
-async def test_confidence_shown_is_the_highest_validated_even_if_the_model_picks_another():
+async def test_the_model_names_the_root_cause_and_the_confidence_is_the_highest_validated():
     model = StepScript().model()
-    model.answers[Decision] = {"hypothesis_id": "h1-3", "recommended_action": "Do x", "reasoning": "r"}
+    model.answers[Decision] = {"root_cause": "Loose coupling", "recommended_action": "Do x", "reasoning": "r"}
     by_node, _, _ = await run(workflow(llm=model))
     decide = by_node["decide"].output
     top = by_node["validate"].output["hypotheses"][0]
-    assert (decide["root_cause"], decide["confidence"]) == (top["title"], top["confidence"])
+    assert (decide["root_cause"], decide["confidence"]) == ("Loose coupling", top["confidence"])
+    assert decide["hypothesis_id"] is None
+
+
+async def test_a_hypothesis_title_named_as_the_root_cause_gives_its_id():
+    model = StepScript().model()
+    model.answers[Decision] = {"root_cause": "wear OF a moving-component!", "recommended_action": "x", "reasoning": "r"}
+    by_node, _, _ = await run(workflow(llm=model))
+    decide = by_node["decide"].output
+    lead = next(h for h in by_node["validate"].output["hypotheses"] if h["title"] == "Wear of a moving component")
+    assert decide["root_cause"] == "wear OF a moving-component!"
+    assert decide["hypothesis_id"] == lead["id"] == "h1-1"
+
+
+async def test_nothing_validated_decides_with_confidence_zero_and_asks():
+    model = StepScript().model()
+    model.answers[ValidatedHypothesisList] = lambda prompt: {
+        "hypotheses": [
+            {"id": h["id"], "verdict": "refuted", "confidence": 0.05, "validation": "v", "evidence": []}
+            for h in section(prompt, "hypotheses")
+        ]
+    }
+    by_node, _, outcome = await run(workflow(llm=model))
+    assert by_node["validate"].output["hypotheses"] == []
+    assert len(by_node["validate"].output["dropped"]) == len(by_node["hypothesize"].output["hypotheses"])
+    decide = by_node["decide"].output
+    assert decide["confidence"] == 0 and decide["hypothesis_id"] is None
+    assert outcome.kind == "awaiting_input" and outcome.confidence == 0
+    assert outcome.question == low_confidence_message(0)
+
+
+@pytest.mark.parametrize(
+    "verdict,answered,confidence,kind",
+    [("plausible", 0.95, 0.75, "awaiting_input"), ("confirmed", 0.99, 0.9, "awaiting_confirmation")],
+)
+async def test_by_default_only_a_confirmed_hypothesis_at_its_cap_reaches_a_proposal(
+    verdict, answered, confidence, kind
+):
+    """Intended: below independent confirmation the operator is asked, at the default threshold of 0.9."""
+    model = StepScript().model()
+    model.answers[ValidatedHypothesisList] = lambda prompt: {
+        "hypotheses": [
+            {"id": h["id"], "verdict": verdict, "confidence": answered, "validation": "v", "evidence": ["e"]}
+            for h in section(prompt, "hypotheses")[:1]
+        ]
+    }
+    wf = Workflow(
+        model, FakeContextSource(sample_entities()), FakeHistorySource(sample_history()), InMemoryIncidentMemory()
+    )
+    assert wf.threshold == 0.9
+    by_node, _, outcome = await run(wf)
+    assert by_node["decide"].output["confidence"] == pytest.approx(confidence)
+    assert outcome.kind == kind
 
 
 async def test_past_incidents_are_listed():
@@ -437,7 +513,7 @@ async def test_rejected_twice_keeps_both():
     assert len(set(root_causes)) == 3
 
 
-async def test_rejected_root_cause_is_never_the_decision():
+async def test_rejected_diagnoses_reach_the_decision_and_another_cause_is_chosen():
     # A model that keeps proposing and confirming the rejected root cause.
     model = StepScript().model()
     model.answers[HypothesisList] = {
@@ -448,17 +524,21 @@ async def test_rejected_root_cause_is_never_the_decision():
     }
     model.answers[ValidatedHypothesisList] = {
         "hypotheses": [
-            {"id": "h2-1", "verdict": "confirmed", "confidence": 0.95, "validation": "v"},
-            {"id": "h2-2", "verdict": "confirmed", "confidence": 0.91, "validation": "v"},
+            {"id": "h2-1", "verdict": "confirmed", "confidence": 0.9, "validation": "v", "evidence": []},
+            {"id": "h2-2", "verdict": "confirmed", "confidence": 0.9, "validation": "v", "evidence": []},
         ]
     }
-    model.answers[Decision] = {"hypothesis_id": "h2-1", "recommended_action": "Replace pump", "reasoning": "r"}
-    rejected = [{"root_cause": "pump wear", "reason": "Pump is new."}]
+    prompts = []
+    decision = model.answers[Decision]
+    model.answers[Decision] = lambda prompt: prompts.append(prompt) or decision(prompt)
+    rejected = [{"root_cause": "Pump wear", "reason": "Pump is new."}]
     by_node, _, outcome = await run(
         workflow(llm=model), RoundInput(machine_id=MACHINE_ID, issue=ISSUE, round=2, rejected=rejected)
     )
     assert outcome.root_cause == "Clogged filter"
-    assert by_node["decide"].output["confidence"] == pytest.approx(0.91)
+    assert by_node["decide"].output["confidence"] == pytest.approx(0.9)
+    # The decision prompt lists the rejected root cause with its reason.
+    assert section(prompts[0], "rejected") == [{"root_cause": "Pump wear", "reason": "Pump is new."}]
 
 
 # ── Read-only towards the factory ───────────────────────────────────────────
@@ -628,32 +708,31 @@ async def test_duplicates_are_listed_once():
     assert [a["id"] for a in output["alerts"]] == ["same"]
 
 
-async def test_weight_falls_with_age_and_rises_with_severity():
+async def test_weight_is_the_alerts_age_bucket():
     alerts = FakeAlerts(
         {
             MACHINE_ID: [
-                _alert("old", hours_ago=48),
-                _alert("new", hours_ago=1),
-                _alert("critical-old", severity="critical", hours_ago=24),
+                _alert("week", hours_ago=48),
+                _alert("hour", hours_ago=0.5),
+                _alert("day", severity="critical", hours_ago=3),
+                _alert("older", hours_ago=24 * 8),
                 _alert("unknown-age") | {"lastReceiveTime": "nonsense"},
             ]
         }
     )
     output, _ = await _observed(alerts)
     weights = {a["id"]: a["weight"] for a in output["alerts"]}
-    assert weights["new"] > weights["old"]
-    assert weights["critical-old"] > weights["old"]
-    assert [a["id"] for a in output["alerts"]][:2] == ["critical-old", "new"]
-    assert weights["unknown-age"] < weights["new"]
+    assert weights == {"hour": 1.0, "day": 0.7, "week": 0.3, "older": 0.1, "unknown-age": 0.1}
+    assert [a["id"] for a in output["alerts"]][:3] == ["hour", "day", "week"]
 
 
-async def test_alerts_are_read_for_the_machine_and_five_related_entities_only():
+async def test_alerts_are_read_for_the_first_five_entities_only():
     machine = {"id": MACHINE_ID, "type": "Machine"}
     machine |= {f"rel{i}": {"type": "Relationship", "object": f"urn:c:{i}"} for i in range(8)}
     entities = [machine, *({"id": f"urn:c:{i}", "type": "C"} for i in range(8))]
     alerts = FakeAlerts()
     await run(workflow(context=FakeContextSource(entities), alerts=alerts))
-    assert len(alerts.asked) == 6
+    assert len(alerts.asked) == 5
     assert alerts.asked[0] == MACHINE_ID
 
 
@@ -744,9 +823,46 @@ async def test_a_declared_double_is_a_signal_with_its_unit(declared_value):
         "speed": {"type": "Property", "value": 3.0},
     }
     series = {(MACHINE_ID, "temperature"): [(at - timedelta(hours=2), 10.0), (at - timedelta(hours=1), 42.5)]}
+    output = await _observe(FakeHistorySource({}), FakeContextSource([entity]))
+    by_attribute = {s["attribute"]: s for s in output["signals"]}
+    assert set(by_attribute) == {"temperature", "speed"}, "plain and declared, each once (none changed: all)"
     output = await _observe(FakeHistorySource(series), FakeContextSource([entity]))
     by_attribute = {s["attribute"]: s for s in output["signals"]}
-    assert set(by_attribute) == {"temperature", "speed"}, "plain and declared, each once"
+    assert set(by_attribute) == {"temperature"}, "only what changed in the window goes on"
     assert by_attribute["temperature"]["value"] == 42.5
     assert by_attribute["temperature"]["unit"] == "CEL"
     assert by_attribute["temperature"]["assessment"] == "rising"
+
+
+async def test_a_decision_that_names_a_rejected_root_cause_is_not_committed():
+    """The prompt asks the model not to repeat it; a model that does anyway gets the run asking, not a proposal."""
+    model = StepScript().model()
+    model.answers[ValidatedHypothesisList] = {
+        "hypotheses": [{"id": "h2-1", "verdict": "confirmed", "confidence": 0.9, "validation": "v", "evidence": []}]
+    }
+    model.answers[Decision] = {
+        "root_cause": "pump WEAR.",  # as the operator saw it, whatever the case and punctuation
+        "recommended_action": "Replace the pump.",
+        "reasoning": "It is the pump.",
+    }
+    rejected = [{"root_cause": "Pump wear", "reason": "Pump is new."}]
+    by_node, _, outcome = await run(
+        workflow(llm=model), RoundInput(machine_id=MACHINE_ID, issue=ISSUE, round=2, rejected=rejected)
+    )
+    decision = by_node["decide"].output
+    assert outcome.kind == "awaiting_input" and decision["rejected_again"] == "Pump wear"
+    assert "which you rejected" in outcome.question and decision["question"] == outcome.question
+    assert decision["confidence"] == pytest.approx(0.9)  # confident, and still not proposed
+
+
+async def test_a_new_root_cause_after_a_rejection_is_proposed():
+    model = StepScript().model()
+    model.answers[ValidatedHypothesisList] = {
+        "hypotheses": [{"id": "h2-1", "verdict": "confirmed", "confidence": 0.9, "validation": "v", "evidence": []}]
+    }
+    model.answers[Decision] = {"root_cause": "Clogged filter", "recommended_action": "Clean it.", "reasoning": "r"}
+    rejected = [{"root_cause": "Pump wear", "reason": "Pump is new."}]
+    _, _, outcome = await run(
+        workflow(llm=model), RoundInput(machine_id=MACHINE_ID, issue=ISSUE, round=2, rejected=rejected)
+    )
+    assert outcome.kind == "awaiting_confirmation" and outcome.root_cause == "Clogged filter"

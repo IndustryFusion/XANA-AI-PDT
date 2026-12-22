@@ -32,7 +32,7 @@ from tests.conftest import CLOSED_HTTP, make_settings
 from tests.runs_support import GATED, HEADER, Script, broker, clarify, running, start, until
 from tests.session_support import URL, Realm, api_sign_in_async, unverified
 from xana_agent import SourceUnavailable
-from xana_agent.testing import FakeContextSource, FakeHistorySource, sample_entities, sample_history
+from xana_agent.testing import FakeContextSource, FakeHistorySource, sample_entities, sample_history, section
 
 
 @pytest.fixture
@@ -62,12 +62,12 @@ class TokenContext(FakeContextSource):
         return await super().get(entity_id)
 
 
-def make_app(url: str, realm: Realm):
+def make_app(url: str, realm: Realm, script: Script | None = None):
     settings = make_settings(
         postgres_memory_url=url, keycloak_url=URL, keycloak_client_id="scorpio", llm_provider="scripted"
     )
     sessions = KeycloakSession(settings, transport=httpx.MockTransport(realm))
-    script = Script()
+    script = script or Script()
     context = TokenContext(sessions.token)
     agent = AgentDeps(
         llm=script.model(),
@@ -151,3 +151,47 @@ async def test_rounds_restored_after_a_restart_carry_no_operators_token(url):
         run = await until(client, run_id)
         assert readers(context) == {None}
         assert "Context broker answered HTTP 401." in json.dumps(run)
+
+
+class Fuseki:
+    """A semantic model with a range of 10 to 60 for every attribute; records whose token each query carried."""
+
+    def __init__(self) -> None:
+        self.seen: list[str | None] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        auth = request.headers.get("authorization", "")
+        self.seen.append(unverified(auth.removeprefix("Bearer "))["preferred_username"] if auth else None)
+        rows = [{"minIn": "10", "maxIn": "60"}] if "?minIn ?minEx" in request.content.decode() else []
+        bindings = [{k: {"type": "literal", "value": v} for k, v in row.items()} for row in rows]
+        answer = {"head": {"vars": []}, "results": {"bindings": bindings}}
+        return httpx.Response(200, json=answer, headers={"Content-Type": "application/sparql-results+json"})
+
+
+class JudgeScript(Script):
+    """Records the prompts of the judge."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.judged: list[Any] = []
+
+    def validated(self, prompt: Any) -> dict[str, Any]:
+        self.judged.append(prompt)
+        return super().validated(prompt)
+
+
+@pytest.mark.db
+async def test_a_rounds_judge_gets_the_limits_the_ontology_gives_for_its_operator(url):
+    script = JudgeScript()
+    app = make_app(url, Realm(), script)
+    app.state.ontology._transport = httpx.MockTransport(fuseki := Fuseki())
+    async with running(app) as client:
+        use(client, await sign_in(client, "alice"))
+        run_id = await start(client)
+        await until(client, run_id, "awaiting_input")
+    assert fuseki.seen and set(fuseki.seen) == {"alice"}
+    [prompt] = script.judged
+    limits = section(prompt, "limits")
+    assert limits and all((entry["minimum"], entry["maximum"]) == (10, 60) for entry in limits)
+    oil = next(entry for entry in limits if entry["entity_id"] == "urn:ngsi-ld:Sensor:press-01-oil-temperature")
+    assert (oil["type"], oil["attribute"], oil["current"]) == ("Sensor", "value", 62.5)

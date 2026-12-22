@@ -29,7 +29,7 @@ def test_confidence_normalisation(given, expected):
 
 def test_model_answers_normalise_their_confidence():
     assert HypothesisDraft(title="t", confidence=70, evidence=[]).confidence == pytest.approx(0.7)
-    validated = ValidatedHypothesis(id="h1-1", verdict="plausible", confidence=250, validation="")
+    validated = ValidatedHypothesis(id="h1-1", verdict="plausible", confidence=250, validation="", evidence=[])
     assert validated.confidence == 1.0
 
 

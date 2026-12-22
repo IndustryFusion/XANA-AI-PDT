@@ -35,7 +35,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
 
 from xana_agent.schemas import Outcome, RoundInput, StepEvent
-from xana_agent.sources.base import AlertSource, ContextSource, HistorySource, IncidentMemory, ManualSource
+from xana_agent.sources.base import AlertSource, ContextSource, HistorySource, IncidentMemory, LimitSource, ManualSource
 from xana_agent.state import AgentState
 from xana_agent.steps import Deps, StepFailed
 from xana_agent.steps.act import act
@@ -94,12 +94,13 @@ class Workflow:
         callbacks: Sequence[Any] = (),
         alerts: AlertSource | None = None,
         manuals: ManualSource | None = None,
+        limits: LimitSource | None = None,
     ) -> None:
         if not 0 <= threshold <= 1:
             raise ValueError("threshold must be between 0 and 1")
         self.threshold = threshold
         self._callbacks = list(callbacks)
-        deps = Deps(llm, context, history, memory, llm_timeout_s, history_window, alerts, manuals)
+        deps = Deps(llm, context, history, memory, llm_timeout_s, history_window, alerts, manuals, limits)
         if manuals is None:
             nodes = {"observe": observe, "hypothesize": hypothesize, "validate": validate, "decide": decide}
         else:

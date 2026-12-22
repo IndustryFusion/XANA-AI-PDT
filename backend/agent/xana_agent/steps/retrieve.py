@@ -64,10 +64,17 @@ async def _queries(deps: Deps, node: str, prompt: str, limit: int, fallback: lis
     return (queries or [q for q in fallback if q])[:limit]
 
 
-async def _select(deps: Deps, state: AgentState, names: list[str], descriptions: dict[str, str]) -> list[str] | None:
-    """The documents to search, or None for all of them."""
+ONLY_ONE = "The only document of the realm."
+NONE_CHOSEN = "No document was chosen by its name or description, so all are searched."
+
+
+async def _select(
+    deps: Deps, state: AgentState, names: list[str], descriptions: dict[str, str]
+) -> tuple[list[str] | None, list[dict[str, str]]]:
+    """The documents to search (None: all of them), and for each why: the criterion it meets (machine or issue)
+    and the words of its name or description that match."""
     if len(names) <= 1:
-        return None
+        return None, [{"name": n, "criterion": "only", "reason": ONLY_ONE} for n in names]
     try:
         answer = await ask(
             deps,
@@ -79,9 +86,18 @@ async def _select(deps: Deps, state: AgentState, names: list[str], descriptions:
             documents=[{"name": n, "description": descriptions[n]} for n in names],
         )
     except StepFailed:
-        return None
-    chosen = [n for n in names if n in set(answer.documents)]
-    return chosen or None
+        return None, [
+            {"name": n, "criterion": "all", "reason": "The model's choice failed, so all are searched."} for n in names
+        ]
+    why = {
+        d.name: {"name": d.name, "criterion": d.criterion, "reason": d.reason.strip()}
+        for d in answer.documents
+        if d.name in names
+    }
+    chosen = [n for n in names if n in why]
+    if not chosen:
+        return None, [{"name": n, "criterion": "all", "reason": NONE_CHOSEN} for n in names]
+    return chosen, [why[n] for n in chosen]
 
 
 async def _search(
@@ -158,7 +174,7 @@ async def retrieve_manuals(state: AgentState, deps: Deps) -> dict[str, Any]:
         return {"manuals": [], "manuals_ready": False, "step": step("retrieve_manuals", {}, output)}
 
     names = [d.name for d in documents]
-    selected = await _select(deps, state, names, {d.name: d.description for d in documents})
+    selected, selection = await _select(deps, state, names, {d.name: d.description for d in documents})
     queries = await _queries(
         deps,
         "retrieve_manuals",
@@ -172,6 +188,7 @@ async def retrieve_manuals(state: AgentState, deps: Deps) -> dict[str, Any]:
     output = {
         "queries": queries,
         "documents": selected or names,
+        "selection": selection,
         "passages": _shown(passages),
         "sources": [_found(passages, error, len(queries))],
     }

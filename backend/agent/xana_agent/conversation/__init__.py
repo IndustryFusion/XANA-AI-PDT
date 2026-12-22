@@ -170,7 +170,11 @@ class ConversationAgent:
             if name == "set_response":
                 return {"reply": str(arguments.get("text") or ""), "tools": used}
             suggestions = list(state["suggestions"])
-            result = await self._run_tool(turn, name, arguments, suggestions)
+            if any(done["tool"] == name and done["arguments"] == arguments for done in state["actions"]):
+                # A small model may repeat itself until the calls run out: the earlier result stands.
+                result = {"repeated": True, "note": "Already done with the same arguments; use its result above."}
+            else:
+                result = await self._run_tool(turn, name, arguments, suggestions)
             actions = [*state["actions"], {"tool": name, "arguments": arguments, "result": _bounded(result)}]
             return {"actions": actions, "suggestions": suggestions, "tools": used}
 

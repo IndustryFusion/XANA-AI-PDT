@@ -34,7 +34,6 @@ from xana_agent.schemas import (
     DocumentSelection,
     HypothesisList,
     ManualQueries,
-    Question,
     ValidatedHypothesisList,
     ValidationPlan,
 )
@@ -65,9 +64,6 @@ CANDIDATES = [
     ("Changed process parameters", "Compare the current program and settings with the last known good ones."),
 ]
 ACTIONS = dict(CANDIDATES)
-QUESTION = (
-    "When did the issue start, and did anything change on the machine shortly before (maintenance, material, settings)?"
-)
 
 Mode = Literal["confident", "low", "clarified"]
 
@@ -99,7 +95,6 @@ class StepScript:
             HypothesisList: self.hypotheses,
             ValidationPlan: self.plan,
             ValidatedHypothesisList: self.validated,
-            Question: self.question,
             Decision: self.decision,
             AgentAction: self.conversation_action,
             ManualQueries: self.manual_queries,
@@ -152,26 +147,24 @@ class StepScript:
         confident = self.mode == "confident" or (self.mode == "clarified" and bool(section(prompt, "clarifications")))
         read = [r for r in results if "error" not in r]
         cited = f"Checked {len(read)} of {len(results)} planned data checks." if results else "No data checks ran."
-        leading = (0.92, "confirmed") if confident else (0.6, "plausible")
-        others = [(0.4, "plausible"), (0.15, "refuted")]
+        leading = (0.9, "confirmed") if confident else (0.6, "plausible")
+        others = [(0.4, "plausible"), (0.08, "refuted")]
+        evidence = [f"{r['entity_id']} {r.get('attribute', '')}".strip() for r in read][:3]
         return {
             "hypotheses": [
-                {"id": h["id"], "confidence": confidence, "verdict": verdict, "validation": cited}
+                {"id": h["id"], "confidence": confidence, "verdict": verdict, "validation": cited, "evidence": evidence}
                 for h, (confidence, verdict) in zip(hypotheses, [leading, *others], strict=False)
             ]
         }
 
-    def question(self, prompt: Any) -> dict[str, Any]:
-        self.calls.append("Question")
-        return {"question": QUESTION}
-
     def decision(self, prompt: Any) -> dict[str, Any]:
         self.calls.append("Decision")
         hypotheses = section(prompt, "hypotheses") or [{"id": "h1-1", "title": CANDIDATES[0][0]}]
-        lead = hypotheses[0]
+        rejected = {r["root_cause"].casefold() for r in section(prompt, "rejected") or []}
+        lead = next((h for h in hypotheses if h["title"].casefold() not in rejected), hypotheses[0])
         manuals = section(prompt, "manuals") or []
         return {
-            "hypothesis_id": lead["id"],
+            "root_cause": lead["title"],
             "recommended_action": ACTIONS.get(lead["title"], CANDIDATES[0][1]),
             "reasoning": f"{lead['title']} has the highest validated confidence.",
             "passages": [m["id"] for m in manuals[:1]],
@@ -184,9 +177,14 @@ class StepScript:
         return {"queries": [h["title"] for h in hypotheses] or [section(prompt, "issue") or "issue"]}
 
     def documents(self, prompt: Any) -> dict[str, Any]:
-        """Every listed document."""
+        """Every listed document, for the issue, with its description as the reason."""
         self.calls.append("DocumentSelection")
-        return {"documents": [d["name"] for d in section(prompt, "documents") or []]}
+        return {
+            "documents": [
+                {"name": d["name"], "criterion": "issue", "reason": d.get("description") or d["name"]}
+                for d in section(prompt, "documents") or []
+            ]
+        }
 
 
 def scripted_model(mode: Mode = "confident") -> ScriptedChatModel:
@@ -299,16 +297,19 @@ class FakeHistorySource:
         points = [(t, v) for t, v in self.series.get((entity_id, attribute), []) if t > since]
         if not points:
             return []
-        values = [v for _, v in points]
+        groups: dict[int, list[tuple[datetime, float]]] = {}
+        for t, v in points:
+            groups.setdefault(int((t - since) / bucket), []).append((t, v))
         return [
             Bucket(
-                start=points[0][0],
-                minimum=min(values),
-                maximum=max(values),
-                average=fmean(values),
-                last=values[-1],
-                count=len(values),
+                start=since + bucket * index,
+                minimum=min(v for _, v in group),
+                maximum=max(v for _, v in group),
+                average=fmean(v for _, v in group),
+                last=group[-1][1],
+                count=len(group),
             )
+            for index, group in sorted(groups.items())
         ]
 
 

@@ -58,11 +58,17 @@ class PlannedQuery(BaseModel):
     attribute: str = Field(description="Attribute name, for example 'value' or 'temperature'")
     window_hours: float = Field(default=24, description="How far back to look, in hours")
     bucket_minutes: int = Field(default=60, description="Aggregation interval, in minutes")
+    rationale: str = Field(
+        default="", description="Which data pattern would confirm, and which would refute the hypothesis"
+    )
 
 
 class PlannedLookup(BaseModel):
     hypothesis_id: str
     entity_id: str = Field(description="One of the observed entity IDs")
+    rationale: str = Field(
+        default="", description="Which state of the entity would confirm, and which would refute the hypothesis"
+    )
 
 
 class ValidationPlan(BaseModel):
@@ -75,8 +81,12 @@ class ValidationPlan(BaseModel):
 class ValidatedHypothesis(BaseModel):
     id: str = Field(description="Hypothesis ID, for example h1-2")
     verdict: Verdict
-    confidence: Confidence = Field(description="Updated confidence from 0 to 1")
-    validation: str = Field(description="What the data showed, or which data was missing")
+    confidence: Confidence = Field(description="Updated confidence from 0 to 1, by the scoring rules")
+    evidence: list[str] = Field(
+        description="Each specific value or trend from the evidence sections that the verdict rests on, with its "
+        "source, for example 'oil temperature 52 -> 67.5 in 2 h (baseline)'; empty only when none relates"
+    )
+    validation: str = Field(description="What was found, what was missing, and what data would raise the confidence")
 
 
 class ValidatedHypothesisList(BaseModel):
@@ -85,18 +95,12 @@ class ValidatedHypothesisList(BaseModel):
     hypotheses: list[ValidatedHypothesis]
 
 
-class Question(BaseModel):
-    """A question to the operator naming the information that is missing."""
-
-    question: str
-
-
 class Decision(BaseModel):
     """The proposed root cause and what to do about it."""
 
-    hypothesis_id: str = Field(description="ID of the hypothesis chosen as the root cause")
-    recommended_action: str
-    reasoning: str
+    root_cause: str = Field(description="The most likely root cause of the issue")
+    recommended_action: str = Field(description="Specific corrective action to take")
+    reasoning: str = Field(description="Step-by-step justification for this decision")
     passages: list[str] = Field(
         default_factory=list,
         description="IDs of the manual excerpts the action or reasoning relies on, for example e1 or m2; "
@@ -110,10 +114,19 @@ class ManualQueries(BaseModel):
     queries: list[str] = Field(min_length=1, description="Short search queries, each about one thing")
 
 
-class DocumentSelection(BaseModel):
-    """The manuals worth searching for this machine and issue."""
+class SelectedDocument(BaseModel):
+    name: str = Field(description="The document's name, exactly as listed")
+    criterion: Literal["machine", "issue"] = Field(
+        description="machine: it covers this machine's type, manufacturer or product; "
+        "issue: it can help to diagnose the issue"
+    )
+    reason: str = Field(description="The words of its name or description, and of the machine or issue, that match")
 
-    documents: list[str] = Field(description="Names of the documents to search, exactly as listed")
+
+class DocumentSelection(BaseModel):
+    """The documents worth searching for this machine and issue, each with why."""
+
+    documents: list[SelectedDocument] = Field(description="The documents to search")
 
 
 # ── Round input and results ──────────────────────────────────────────────────

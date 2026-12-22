@@ -26,19 +26,20 @@ from xana_agent.sources.timescale import short_name
 from xana_agent.state import AgentState
 from xana_agent.steps import Deps, entity_name, facts, numeric_attributes, source_error, step
 
-MAX_ENTITIES = 20
+# Up to 12 entities (machine and related), signals whose value changed in the window
+# (if none changed, the current value of each, so the model still sees the state), alerts of the first five.
+MAX_ENTITIES = 12
 MAX_SIGNALS = 30
 BROKER = "Context broker"
 TIMESERIES = "Time-series database"
 CHANGES = "Change history"
 ALERTS = "Alerta"
-MAX_RELATED_FOR_ALERTS = 5
+MAX_RELATED_FOR_ALERTS = 4
 MAX_ALERTS = 20
 ALERT_TIMEOUT_S = 5
-HALF_LIFE_H = 24
-# A fresh warning shouldn't outweigh a critical alert from yesterday, which age alone would do.
-SEVERITY_WEIGHT = {"security": 1.0, "critical": 1.0, "down": 1.0, "major": 0.8, "minor": 0.6, "warning": 0.5}
-OTHER_SEVERITY = 0.3
+# The weight of an alert by its age: how likely it relates to the issue (< 1 h, < 1 day, < 1 week, older).
+AGE_WEIGHTS = ((1, 1.0), (24, 0.7), (24 * 7, 0.3))
+OLDER_WEIGHT = 0.1
 
 
 async def observe(state: AgentState, deps: Deps) -> dict[str, Any]:
@@ -119,7 +120,7 @@ async def observe(state: AgentState, deps: Deps) -> dict[str, Any]:
 async def _alerts(
     deps: Deps, machine_id: str, entities: list[dict[str, Any]], sources: list[dict[str, Any]]
 ) -> tuple[list[dict[str, Any]], bool]:
-    """Active alerts of the machine and up to 5 related entities, and whether all of the reads failed."""
+    """Active alerts of the machine and up to 4 related entities, and whether all of the reads failed."""
     if deps.alerts is None:
         return [], False
     related = [e["id"] for e in entities if e["id"] != machine_id][:MAX_RELATED_FOR_ALERTS]
@@ -156,7 +157,7 @@ def _weighed(alert: dict[str, Any], now: datetime) -> dict[str, Any]:
     severity = str(alert.get("severity") or "")
     received = alert.get("lastReceiveTime") or alert.get("createTime")
     age_h = _age_hours(received, now)
-    weight = SEVERITY_WEIGHT.get(severity, OTHER_SEVERITY) * 0.5 ** (age_h / HALF_LIFE_H)
+    weight = next((w for hours, w in AGE_WEIGHTS if age_h < hours), OLDER_WEIGHT)
     return {
         "id": alert.get("id"),
         "resource": alert.get("resource"),
@@ -221,6 +222,7 @@ def _signals(entities: list[dict[str, Any]], history: list[SignalHistory]) -> li
                 "value": value,
                 "unit": unit,
                 "assessment": past.trend if past else "no history",
+                "changed": bool(past and past.maximum != past.minimum),
                 "entity_id": entity_id,
                 "attribute": attribute,
             }
@@ -231,7 +233,8 @@ def _signals(entities: list[dict[str, Any]], history: list[SignalHistory]) -> li
             add(entity["id"], attribute, value, unit)
     for (entity_id, attribute), past in list(by_key.items()):
         add(entity_id, attribute, past.last, None)
-    return signals[:MAX_SIGNALS]
+    changed = [s for s in signals if s["changed"]]
+    return (changed or signals)[:MAX_SIGNALS]
 
 
 def _machine_type(machine: dict[str, Any] | None) -> str | None:

@@ -1,3 +1,5 @@
+You are making a final diagnostic decision for this machine.
+
 Machine:
 <machine>
 {machine}
@@ -8,14 +10,21 @@ Issue:
 {issue}
 </issue>
 
-Validated hypotheses you may choose from:
+Validated hypotheses:
 <hypotheses>
 {hypotheses}
 </hypotheses>
 
-Resolved incidents of this machine or machine type:
+Past incidents on this machine:
 <past_incidents>
 {past_incidents}
 </past_incidents>
 
-Choose the root cause from the hypotheses above by its ID, recommend one concrete action for the operator, and explain your reasoning briefly. Use the past incidents as context where they match.
+Diagnoses the operator already tried and rejected: they acted on these recommendations and reported the problem persisted.
+<rejected>
+{rejected}
+</rejected>
+
+Treat a rejected diagnosis as strong evidence against its root cause. Do not repeat a rejected root cause or recommended action unless new evidence explains why the earlier attempt failed; otherwise pick the next most likely cause.
+
+Select the most likely root cause and recommend a specific corrective action. When a manual excerpt provides a relevant procedure or threshold, reference it in the action.

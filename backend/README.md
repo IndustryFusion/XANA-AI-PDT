@@ -315,7 +315,7 @@ Routes under `/api/ngsi` reach only `NGSI_URL` and `PGREST_URL`, with the reques
 Routes under `/api/alerta` reach only `ALERTA_URL`, with `ALERTA_API_KEY`. A URL that doesn't end in `/api` stops the backend with a message that says so. A stopped Alerta, or one that refuses the key, gives 502.
 
 - **Search:** the text is matched by the backend, over up to 1000 alerts of the other filters, as Alerta's own query language fails on text like an entity ID. `searchLimited` says when there were more.
-- **In a run:** the observe step reads open and acknowledged alerts of the machine and up to 5 related entities, by their full IDs, which is what the platform's rules set as `resource`. They are weighted by severity and age, with the weight halving every 24 hours, and at most 20 go to the hypothesize step. If a read fails, the run continues with the others, and shows the source as unavailable.
+- **In a run:** the observe step reads open and acknowledged alerts of the machine and up to 5 related entities, by their full IDs, which is what the platform's rules set as `resource`. They are weighted by age alone (1.0 under an hour, 0.7 under a day, 0.3 under a week, 0.1 older), for the machine and four related entities, and at most 20 go to the hypothesize step. If a read fails, the run continues with the others, and shows the source as unavailable.
 - **Actions are for operators.** The workflow's source sends only GET requests. All actions use the configured key, so Alerta can't tell operators apart.
 
 ## Ontology

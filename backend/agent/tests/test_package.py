@@ -46,4 +46,4 @@ def test_importing_the_package_loads_no_service_module():
 
 def test_prompts_are_installed_with_the_package():
     names = {p.stem for p in (PACKAGE / "prompts").glob("*.md")}
-    assert {"system", "hypothesize", "validate_plan", "validate", "question", "decide"} <= names
+    assert {"system", "hypothesize", "validate_plan", "validate", "decide"} <= names

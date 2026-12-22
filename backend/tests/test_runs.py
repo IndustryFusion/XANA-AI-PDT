@@ -16,6 +16,7 @@
 """Run operations: start, list, status, clarify, confirm or reject, stop, archive, and their refusals."""
 
 import asyncio
+from datetime import timedelta
 
 import pytest
 
@@ -148,6 +149,25 @@ async def test_status_of_a_paused_run(url):
     assert all({"node", "input", "output", "at", "round"} <= set(s) for s in run["steps"])
     assert run["escalation"] is None and run["outbox"] == [] and run["reopenable"] is False
     assert isinstance(run["incident_id"], int)
+
+
+async def test_a_backend_round_observes_two_hours_of_history(url):
+    app = make_app(url)
+    history = app.state.history
+    windows = []
+    recent = history.recent
+
+    async def recording(entity_ids, window):
+        windows.append(window)
+        return await recent(entity_ids, window)
+
+    history.recent = recording
+    async with running(app) as client:
+        run = await until(client, await start(client))
+    observe = next(s for s in run["steps"] if s["node"] == "observe")["output"]
+    assert windows == [timedelta(hours=2)]
+    source = next(s for s in observe["sources"] if s["source"] == "Time-series database")
+    assert source["status"] == "ok" and source["detail"].startswith("2 h of history read for ")
 
 
 async def test_unknown_or_archived_run_is_not_found(url):
