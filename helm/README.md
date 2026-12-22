@@ -382,6 +382,24 @@ Set `llmProvider`, `llmModel` and `llmProviderName`, then one of these:
 | OpenVINO Model Server or another OpenAI-compatible server | `llmProvider: openai`, `openaiBaseUrl`, for example `http://ovms:8000/v3` |
 | Anthropic or OpenAI | The API key, as a secret |
 
+### Documents (RAG): the RAG tool
+
+With `ragToolEnabled: true` the release `rag-tool` (chart `charts/rag-tool`) runs in XANA's namespace before XANA: its ingestion, retrieval and MCP gateway. The agent then searches the machine manuals during a round, and the System screen manages them, each realm's documents apart (see [`backend/README.md`](../backend/README.md#documents-rag)). The backend gets the gateway's address and reads its two keys from the release's Secret `rag-tool-auth`, which the chart generates and keeps across upgrades.
+
+1. **The database.** The tool keeps its vectors in a database of its own, `ragToolDatabaseName` (default `rag`), on `databaseHost` with the platform's login, which it reads when deploying as XANA does. Create it once, with the pgvector extension available, for example `CREATE DATABASE rag OWNER ngb;` as the database's administrator. `RAG_TOOL_PG_CONNECTION_STRING` in the shell replaces the login and address altogether.
+2. **The models,** configured apart from the agent's (`llm*`, Language model above): each RAG stage has its own. Embeddings and the captions of figures come by default from the Ollama at `ollamaUrl`, through its OpenAI-compatible API: `bge-m3` and `gemma4`, which have to be pulled there; there is no reranker. Each model is `local` (a self-hosted server in its own format) or `cloud` (any OpenAI-compatible API, such as IONOS's): `ragTool<Model>Provider`, the endpoint and the model name, and `ragTool<Model>ProviderName` as operators see it, all in Section 1 of `default.yaml`; the cloud endpoints in Section 2. Their keys, `RAG_TOOL_CLOUD_EMBEDDING_API_KEY` and the others of Section 3, come from the shell when deploying or from Section 3 of the environment file, the shell winning; a committed environment file leaves them empty. The tool may reach HTTPS, the database and the ports in `ragToolModelPorts` (default Ollama's 11434), and nothing else (NetworkPolicy). The Health pane lists each RAG model next to the agent's, with whether its endpoint offers it.
+3. **The images.** `rag-tool-ingestion-service`, `rag-tool-retrieval-service` and `rag-tool-mcp` from `ragToolImageRegistry` with `ragToolImageTag`, by default `imageRegistry` and `imageTag`. A version tag publishes them with XANA's, as `ghcr.io/industryfusion/rag-tool-…:v<version>`. For an untagged state, or while there is no release yet, build them from the repository root, for example:
+
+   ```bash
+   cd rag-tool-microservice
+   docker build -f ingestion-service/Dockerfile -t "$REGISTRY/rag-tool-ingestion-service:$IMAGE_TAG" .
+   docker build -f retrieval-service/Dockerfile -t "$REGISTRY/rag-tool-retrieval-service:$IMAGE_TAG" .
+   docker build -t "$REGISTRY/rag-tool-mcp:$IMAGE_TAG" mcp
+   for name in ingestion-service retrieval-service mcp; do docker push "$REGISTRY/rag-tool-$name:$IMAGE_TAG"; done
+   ```
+
+A gateway that runs elsewhere instead: `ragGatewayUrl`, with `RAG_GATEWAY_API_KEY` and optionally `RAG_GATEWAY_READ_KEY` from the shell. Without either, there are no manuals, and the System screen says so.
+
 
 ## Secrets
 

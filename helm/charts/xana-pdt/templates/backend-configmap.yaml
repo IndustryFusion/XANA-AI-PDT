@@ -30,6 +30,9 @@ data:
   KMS_DEPLOYER_SERVICE_ACCOUNT: {{ .Values.kmsDeploy.deployerServiceAccount | quote }}
   KMS_JOB_TEMPLATE: {{ .Values.kmsDeploy.jobTemplate | quote }}
   {{- end }}
+  {{- with (.Values.ragTool | default dict).gatewayUrl }}
+  RAG_GATEWAY_URL: {{ . | quote }}
+  {{- end }}
   {{- if .Values.backend.postgresCredential.caSecret }}
   POSTGRES_SSLROOTCERT: {{ include "xana-pdt.databaseCaPath" . | quote }}
   {{- end }}

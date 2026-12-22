@@ -62,6 +62,7 @@ SETTINGS = {
     "flinkCoreJobName": "FLINK_CORE_JOB_NAME", "flinkValidationStatementset": "FLINK_VALIDATION_STATEMENTSET",
     "kafkaLagMinRecords": "KAFKA_LAG_MIN_RECORDS", "kafkaLagSamples": "KAFKA_LAG_SAMPLES",
     "kafkaLagStalenessS": "KAFKA_LAG_STALENESS_S", "kmsPrepareIntervalS": "KMS_PREPARE_INTERVAL_S",
+    "ragGatewayTimeoutS": "RAG_GATEWAY_TIMEOUT_S",
 }
 # Secrets: environment key, backend variable, which is also the shell variable.
 SECRETS = {
@@ -72,6 +73,53 @@ SECRETS = {
     "keycloakOperatorClientSecret": "KEYCLOAK_OPERATOR_CLIENT_SECRET",
     "gatewayClientSecret": "GATEWAY_CLIENT_SECRET", "settingsEncryptionKey": "SETTINGS_ENCRYPTION_KEY",
     "alertaApiKey": "ALERTA_API_KEY", "timescaleDbUrl": "TIMESCALE_DB_URL", "postgresMemoryUrl": "POSTGRES_MEMORY_URL",
+    "ragGatewayApiKey": "RAG_GATEWAY_API_KEY", "ragGatewayReadKey": "RAG_GATEWAY_READ_KEY",
+}
+# The RAG tool's settings: environment key, the variable of the rag-tool release's ConfigMap and the component
+# (ingestion, retrieval, mcp) that gets it. Endpoints with a default from ollamaUrl are checked apart.
+RAG_TOOL = {
+    "ragToolLogLevel": ("LOG_LEVEL", "mcp"), "ragToolIndexName": ("INDEX_NAME", "retrieval"),
+    "ragToolStructuredIndexName": ("STRUCTURED_INDEX_NAME", "ingestion"),
+    "ragToolChunkSize": ("CHUNK_SIZE", "ingestion"), "ragToolChunkOverlap": ("CHUNK_OVERLAP", "ingestion"),
+    "ragToolStructuredChunkSize": ("STRUCTURED_CHUNK_SIZE", "retrieval"),
+    "ragToolStructuredChunkOverlap": ("STRUCTURED_CHUNK_OVERLAP", "ingestion"),
+    "ragToolStructuredConverter": ("STRUCTURED_CONVERTER", "ingestion"),
+    "ragToolStructuredEnableOcr": ("STRUCTURED_ENABLE_OCR", "ingestion"),
+    "ragToolEmbeddingProvider": ("EMBEDDING_PROVIDER", "retrieval"),
+    "ragToolEmbeddingProviderName": ("EMBEDDING_PROVIDER_NAME", "ingestion"),
+    "ragToolEmbeddingEndpoint": ("EMBEDDING_ENDPOINT", "ingestion"),
+    "ragToolEmbeddingModelName": ("EMBEDDING_MODEL_NAME", "retrieval"),
+    "ragToolCloudEmbeddingModelName": ("CLOUD_EMBEDDING_MODEL_NAME", "ingestion"),
+    "ragToolCloudEmbeddingEndpoint": ("CLOUD_EMBEDDING_ENDPOINT", "retrieval"),
+    "ragToolVlmProvider": ("VLM_PROVIDER", "ingestion"), "ragToolVlmProviderName": ("VLM_PROVIDER_NAME", "retrieval"),
+    "ragToolVlmEndpoint": ("VLM_ENDPOINT", "ingestion"), "ragToolVlmModelName": ("VLM_MODEL_NAME", "retrieval"),
+    "ragToolCloudVlmModelName": ("CLOUD_VLM_MODEL_NAME", "ingestion"),
+    "ragToolCloudVlmEndpoint": ("CLOUD_VLM_ENDPOINT", "ingestion"),
+    "ragToolEnableVlmCaptioning": ("ENABLE_VLM_CAPTIONING", "ingestion"),
+    "ragToolVlmReasoningEffort": ("VLM_REASONING_EFFORT", "retrieval"),
+    "ragToolEnableReranker": ("ENABLE_RERANKER", "retrieval"),
+    "ragToolRerankerProvider": ("RERANKER_PROVIDER", "retrieval"),
+    "ragToolRerankerProviderName": ("RERANKER_PROVIDER_NAME", "retrieval"),
+    "ragToolRerankerEndpoint": ("RERANKER_ENDPOINT", "retrieval"),
+    "ragToolRerankerModelName": ("RERANKER_MODEL_NAME", "retrieval"),
+    "ragToolCloudRerankerModelName": ("CLOUD_RERANKER_MODEL_NAME", "retrieval"),
+    "ragToolCloudRerankerEndpoint": ("CLOUD_RERANKER_ENDPOINT", "retrieval"),
+}
+# The rest of the RAG tool's keys: its release, images, database, network; checked by check_rag_tool.
+RAG_TOOL_OTHER = {
+    "ragToolEnabled", "ragGatewayUrl", "ragToolImageRegistry", "ragToolImageTag", "ragToolIngestionImage",
+    "ragToolRetrievalImage", "ragToolMcpImage", "ragToolHfCacheStorage", "ragToolDatabaseName", "ragToolModelPorts",
+    "ragToolHttpProxy", "ragToolHttpsProxy", "ragToolNoProxy",
+}
+# The RAG tool's secrets: environment key, shell variable, the Secret's variable and component.
+RAG_TOOL_SECRETS = {
+    "ragToolPgConnectionString": ("RAG_TOOL_PG_CONNECTION_STRING", "PG_CONNECTION_STRING", "ingestion"),
+    "ragToolEmbeddingApiKey": ("RAG_TOOL_EMBEDDING_API_KEY", "EMBEDDING_API_KEY", "retrieval"),
+    "ragToolCloudEmbeddingApiKey": ("RAG_TOOL_CLOUD_EMBEDDING_API_KEY", "CLOUD_EMBEDDING_API_KEY", "ingestion"),
+    "ragToolVlmApiKey": ("RAG_TOOL_VLM_API_KEY", "VLM_API_KEY", "ingestion"),
+    "ragToolCloudVlmApiKey": ("RAG_TOOL_CLOUD_VLM_API_KEY", "CLOUD_VLM_API_KEY", "retrieval"),
+    "ragToolRerankerApiKey": ("RAG_TOOL_RERANKER_API_KEY", "RERANKER_API_KEY", "retrieval"),
+    "ragToolCloudRerankerApiKey": ("RAG_TOOL_CLOUD_RERANKER_API_KEY", "CLOUD_RERANKER_API_KEY", "retrieval"),
 }
 # The database credentials: environment key, shell variable. Secrets too, but not backend variables: the chart
 # keeps them in a Secret of its own, and the Pod builds the database URLs from them.
@@ -92,6 +140,8 @@ SECTION_2 = {
     "keycloakUserAdminClientId",
     "llmProvider", "llmModel", "llmProviderName", "ollamaUrl", "openaiBaseUrl", "gatewayUrl", "gatewayKeycloakUrl",
     "gatewayClientId", "ifricUrl", "fusekiGraphBase", "langfuseHost",
+    "ragToolEnabled", "ragGatewayUrl", "ragToolCloudEmbeddingEndpoint", "ragToolCloudVlmEndpoint",
+    "ragToolCloudRerankerEndpoint",
 }
 LOOKUP_KEYS = {"databaseCredentialsSecret", "databaseCredentialsNamespace", "secretLookups"}
 DATABASE = {
@@ -141,7 +191,7 @@ def helmfile(helm_dir: Path, environment: str, values: dict | None = None, env: 
         command += ["--state-values-file", file.name]
     clean = {
         k: v for k, v in os.environ.items()
-        if k not in SECRETS.values() and k not in CREDENTIALS.values() and not k.startswith("XANA_")
+        if k not in SECRETS.values() and k not in CREDENTIALS.values() and not k.startswith(("XANA_", "RAG_TOOL_"))
     }
     if credentials:
         clean |= TEST_CREDENTIALS
@@ -158,8 +208,11 @@ def helmfile(helm_dir: Path, environment: str, values: dict | None = None, env: 
 def decoded(document: dict) -> dict:
     """A Secret's values, decoded from data; the chart writes data, so a key it drops is removed on apply."""
     if document.get("kind") == "Secret":
-        assert "stringData" not in document, f"{document['metadata']['name']} uses stringData"
-        document["stringData"] = {k: base64.b64decode(v).decode() for k, v in (document.get("data") or {}).items()}
+        name = document["metadata"]["name"]
+        # XANA's chart writes data; the rag-tool chart, a chart of its own, writes stringData.
+        assert name.startswith("rag-tool") or "stringData" not in document, f"{name} uses stringData"
+        decoded_data = {k: base64.b64decode(v).decode() for k, v in (document.get("data") or {}).items()}
+        document["stringData"] = decoded_data | (document.get("stringData") or {})
     return document
 
 
@@ -172,6 +225,7 @@ def documents(result) -> dict[str, dict]:
 
 def check_keys_known(helm_dir: Path) -> None:
     known = set(SETTINGS) | set(SECRETS) | set(CREDENTIALS) | DATABASE | CHART
+    known |= set(RAG_TOOL) | RAG_TOOL_OTHER | set(RAG_TOOL_SECRETS)
     for environment in ENVIRONMENTS:
         for key in yaml.safe_load((helm_dir / f"environment/{environment}.yaml").read_text()) or {}:
             if key not in known:
@@ -295,6 +349,7 @@ NO_KEY = {
     "KMS_DEPLOYER_SERVICE_ACCOUNT": "set by the chart from kmsDeploy.deployerServiceAccount",
     "KMS_JOB_TEMPLATE": "set by the chart from kmsDeploy.jobTemplate",
     "KEYCLOAK_ALLOW_HTTP": "set by the chart from allowHttp, when a Keycloak address is http",
+    "RAG_GATEWAY_URL": "set by the chart from ragGatewayUrl, or the rag-tool release's gateway with ragToolEnabled",
 }
 
 
@@ -371,7 +426,7 @@ def section_problems(text: str) -> list[str]:
     if -1 in positions or positions != sorted(positions):
         return [f"default.yaml: the section headers {SECTION_HEADERS} aren't all there, in order"]
     parts = [text[positions[0]:positions[1]], text[positions[1]:positions[2]], text[positions[2]:]]
-    expected_3 = set(SECRETS) | set(CREDENTIALS) | LOOKUP_KEYS
+    expected_3 = set(SECRETS) | set(CREDENTIALS) | LOOKUP_KEYS | set(RAG_TOOL_SECRETS)
     for number, part in enumerate(parts, 1):
         lines = part.splitlines()
         for index, line in enumerate(lines):
@@ -390,8 +445,8 @@ def section_problems(text: str) -> list[str]:
             block = "\n".join(comments)
             if number == 2 and not ("Example:" in block and "If empty:" in block):
                 found.append(f"default.yaml: {key} in Section 2 lacks its Example: or If empty: line")
-            if number == 3 and key in set(SECRETS) | set(CREDENTIALS):
-                variable = SECRETS.get(key) or CREDENTIALS[key]
+            if number == 3 and key in set(SECRETS) | set(CREDENTIALS) | set(RAG_TOOL_SECRETS):
+                variable = SECRETS.get(key) or CREDENTIALS.get(key) or RAG_TOOL_SECRETS[key][0]
                 if not comments or comments[0] != f"# {variable}" or not all(
                     f"#   {label}:" in block for label in ("For", "Required", "Get")
                 ):
@@ -497,13 +552,75 @@ def check_retired_keys_stop(helm_dir: Path) -> None:
     print(f"{len(RETIRED_KEYS)} retired environment keys stop the render, naming their replacements: checked")
 
 
+def check_rag_tool(helm_dir: Path) -> None:
+    """The RAG tool: no release and no gateway without ragToolEnabled; with it, each setting reaches its
+    component's ConfigMap, each secret its Secret, the shell winning, the endpoints default to ollamaUrl, and the
+    backend gets the gateway and reads its keys from rag-tool-auth. A gateway of your own takes its keys from
+    Section 3."""
+    off = documents(helmfile(helm_dir, "default"))
+    if any(name.split("/")[1].startswith("rag-tool") for name in off):
+        fail("without ragToolEnabled the rag-tool release is rendered")
+    if "RAG_GATEWAY_URL" in off["ConfigMap/xana-pdt-backend"]["data"]:
+        fail("without ragToolEnabled the backend has a gateway")
+
+    marks = {key: f"mark{n}" for n, key in enumerate(RAG_TOOL)}
+    values = marks | {"ragToolEnabled": True, "ollamaUrl": "http://ollama.ai.svc.cluster.local:11434"}
+    values |= {key: secret_value("file", key, n) for n, key in enumerate(RAG_TOOL_SECRETS)}
+    rendered = documents(helmfile(helm_dir, "default", values=values))
+    for key, (variable, component) in RAG_TOOL.items():
+        if rendered[f"ConfigMap/rag-tool-{component}"]["data"].get(variable) != marks[key]:
+            fail(f"{key} doesn't reach {variable} of rag-tool-{component}")
+    for key, (_, variable, component) in RAG_TOOL_SECRETS.items():
+        if rendered[f"Secret/rag-tool-{component}"]["stringData"].get(variable) != values[key]:
+            fail(f"{key} in the file doesn't reach {variable} of rag-tool-{component}")
+    for name, document in rendered.items():
+        if name.startswith("ConfigMap/") and any(values[k] in str(document) for k in RAG_TOOL_SECRETS):
+            fail(f"a secret of the RAG tool is in {name}")
+    shell = {variable: f"shell-{n}" for n, (variable, _, _) in enumerate(RAG_TOOL_SECRETS.values())}
+    rendered = documents(helmfile(helm_dir, "default", values=values, env=shell))
+    for key, (shell_variable, variable, component) in RAG_TOOL_SECRETS.items():
+        if rendered[f"Secret/rag-tool-{component}"]["stringData"].get(variable) != shell[shell_variable]:
+            fail(f"the shell's {shell_variable} doesn't win over the file")
+
+    defaults = {"ragToolEnabled": True, "ollamaUrl": "http://ollama.ai.svc.cluster.local:11434/"}
+    rendered = documents(helmfile(helm_dir, "default", values=defaults))
+    ingestion = rendered["ConfigMap/rag-tool-ingestion"]["data"]
+    if ingestion["CLOUD_EMBEDDING_ENDPOINT"] != "http://ollama.ai.svc.cluster.local:11434/v1/embeddings":
+        fail(f"the embedding endpoint doesn't default to ollamaUrl: {ingestion['CLOUD_EMBEDDING_ENDPOINT']}")
+    if ingestion["CLOUD_VLM_ENDPOINT"] != "http://ollama.ai.svc.cluster.local:11434/v1/chat/completions":
+        fail(f"the figure model's endpoint doesn't default to ollamaUrl: {ingestion['CLOUD_VLM_ENDPOINT']}")
+    if "PG_CONNECTION_STRING" not in rendered["Secret/rag-tool-ingestion"]["stringData"]:
+        fail("the RAG tool gets no database login from the deployment's credentials")
+    egress = rendered["NetworkPolicy/rag-tool-ingestion"]["spec"]["egress"][1]["ports"]
+    if {p["port"] for p in egress} != {443, 5432, 11434}:
+        fail(f"the RAG tool may not reach its models and database: {egress}")
+    backend = rendered["Deployment/xana-pdt-backend"]["spec"]["template"]["spec"]["containers"][0]
+    refs = {e["name"]: e.get("valueFrom", {}).get("secretKeyRef") for e in backend.get("env", [])}
+    if rendered["ConfigMap/xana-pdt-backend"]["data"].get("RAG_GATEWAY_URL") != (
+        "http://rag-tool-mcp.xana-pdt.svc.cluster.local:8000/mcp"
+    ):
+        fail("with ragToolEnabled the backend doesn't get the release's gateway")
+    if refs.get("RAG_GATEWAY_API_KEY") != {"name": "rag-tool-auth", "key": "API_KEY"}:
+        fail(f"the backend doesn't read the gateway's key from rag-tool-auth: {refs}")
+
+    own = {"ragGatewayUrl": "http://rag-tool-mcp.rag.svc.cluster.local:8000/mcp"}
+    rendered = documents(helmfile(helm_dir, "default", values=own, env={"RAG_GATEWAY_API_KEY": "own-key"}))
+    if any(name.split("/")[1].startswith("rag-tool") for name in rendered):
+        fail("a gateway of your own still renders the rag-tool release")
+    if rendered["ConfigMap/xana-pdt-backend"]["data"].get("RAG_GATEWAY_URL") != own["ragGatewayUrl"]:
+        fail("ragGatewayUrl doesn't reach RAG_GATEWAY_URL")
+    if rendered["Secret/xana-pdt-backend"]["stringData"].get("RAG_GATEWAY_API_KEY") != "own-key":
+        fail("the key of a gateway of your own doesn't reach the backend's Secret")
+    print("the RAG tool's release, settings, secrets and gateway: checked")
+
+
 def committed_file_problems(name: str, values: dict) -> list[str]:
     found = []
     for key, value in (values or {}).items():
         text = "" if value is None else str(value)
-        if key in SECRETS or key in CREDENTIALS:
+        if key in SECRETS or key in CREDENTIALS or key in RAG_TOOL_SECRETS:
             if text:
-                variable = SECRETS.get(key) or CREDENTIALS[key]
+                variable = SECRETS.get(key) or CREDENTIALS.get(key) or RAG_TOOL_SECRETS[key][0]
                 found.append(f"{name}: {key} holds a secret; keep it empty and set {variable} in the shell")
             continue
         # These name Secrets in the cluster, or reference their keys; they hold no secret themselves.
@@ -565,6 +682,7 @@ def main() -> None:
         check_secrets_in_the_namespace,
         check_settings_cover_the_backend,
         check_committed_files,
+        check_rag_tool,
     ):
         check(helm_dir)
     if failures:

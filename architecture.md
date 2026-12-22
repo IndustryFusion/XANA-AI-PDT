@@ -10,7 +10,7 @@ It is not a chatbot. Every output is a typed, structured artifact: a hypothesis 
 
 ## System Overview
 
-> **Document retrieval is not part of the current system.** The diagram shows the target system. Its RETRIEVE step, RAG Tool and RAG Tool Microservice are not built, and the workflow runs without them. The UI's knowledge base is off by default (`VITE_KNOWLEDGE_BASE`, see [`frontend/README.md`](frontend/README.md)).
+> **Document retrieval:** the diagram shows the target system, with one RETRIEVE step called by a tool-calling agent. What is built searches the documents ("Documents (RAG)" in the UI) in two directed steps instead, `retrieve_manuals` before HYPOTHESIZE and `retrieve_evidence` after it (see [Agent Runtime](#agent-runtime-agentxana_agent)); the backend reaches the RAG tool through its MCP gateway, one document collection per realm ([Documents (RAG)](#documents-rag-rag-tool)).
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -86,9 +86,9 @@ Built with React 18 + Vite in JavaScript. Structured views, no chat interface. E
 | Dataspace | Gateway connection, peers and capabilities, capability requests, sharing tier |
 | Flink | Stream processing, read-only: Flink's cluster and jobs with an overall health (Core Services and the SHACL validation), backpressure per job and vertex, Kafka's health with the lag per topic and consumer on request; the KMS packages section when KMS deployment is on: upload (checked and built once), deploy to and undeploy from the validation, removal, and the record of every action |
 | Users | For a tenant superuser (realm role `Tenant-Admin`) only: the realm's users with search and paging, their role sets (Factory-Admin, Factory-Reader, KMS deployer, partial ones naming what is missing), *New user…* with a temporary password shown once, which the user replaces at the first sign-in, role changes, disable and enable, password reset and delete with the typed username; tenant superusers listed without controls; the record of the latest 50 actions |
-| System | Dependency health, including machine events, apart from the requesting operator's access (read, change, live updates); a dependency that isn't set up is *not configured* and not part of the overall health; service settings; the latest bulk deletions; knowledge-base documents only when the knowledge base is turned on |
+| System | Dependency health, including machine events and the manuals, apart from the requesting operator's access (read, change, live updates); a dependency that isn't set up is *not configured* and not part of the overall health; service settings; the latest bulk deletions; Documents (RAG), the documents of the operator's realm: list with each ingestion's steps, upload, description, delete (Factory-Admin or a tenant superuser) and a test search (Factory-Reader too); each pane at its own address (`#health`, `#access`, `#configuration`, `#logs`, `#documents`) |
 
-**Data layer.** Screens obtain data only through the UI data interface (`src/data`), one module per area: session, runs, incidents, entities, alerts, dataspace, system health, stream processing (`streaming`), KMS packages (`kms`), user management (`users`), and the optional knowledge base. A data source implements the interface and is selected with `VITE_DATA_SOURCE`:
+**Data layer.** Screens obtain data only through the UI data interface (`src/data`), one module per area: session, runs, incidents, entities, alerts, dataspace, system health, stream processing (`streaming`), KMS packages (`kms`), user management (`users`), and Documents (RAG) (`knowledgeBase`). A data source implements the interface and is selected with `VITE_DATA_SOURCE`:
 - `mock` (default): runs in the browser with deterministic seeded data, a simulated run engine, and development controls for per-area latency and failure. No backend is needed.
 - `backend`: the operations the backend provides (session, runs and their stream, incident history, the Data Explorer's entities, alerts, system health) over REST and WebSocket, with key mapping (snake_case ↔ camelCase), error mapping and stream reconnection. Every other operation is delegated to the mock source (`{ ...mock[area], ...backend[area] }`), so the whole UI stays usable while later phases bring their backends. Attaching it changed no screen.
 
@@ -196,14 +196,16 @@ The in-memory manager is sufficient for a single-process deployment; for horizon
 
 #### Agent Runtime (`agent/xana_agent/`)
 
-Two LangGraph `StateGraph`s over one `AgentState`, compiled when a `Workflow` is created. Phase 1 runs the sequence of `manifest.md` → Agent Runtime; it has no retrieve step.
+Two LangGraph `StateGraph`s over one `AgentState`, compiled when a `Workflow` is created. They run the sequence of `manifest.md` → Agent Runtime; with a manual source (the backend gives one when `RAG_GATEWAY_URL` is set) two retrieval steps join it.
 
 ```
-analyse:  observe → hypothesize → validate → decide → END
+analyse:  observe → [retrieve_manuals] → hypothesize → [retrieve_evidence] → validate → decide → END
                                                   ├── confidence < threshold  → outcome awaiting_input
                                                   └── confidence ≥ threshold  → outcome awaiting_confirmation
 act:      act → END            (called only after the operator confirmed the proposed resolution)
 ```
+
+`retrieve_manuals` lists the realm's documents, lets the model choose those that fit the machine and the issue (when there are several), plans two or three queries from the issue (an error code gets a query of its own) and searches them; the passages ground the hypotheses. `retrieve_evidence` plans queries from the hypotheses (limits, thresholds, procedures); its passages go to validation and decision. Passages are deduplicated, ordered by score, cut and capped per prompt, and reach the prompts as data, like the operator's text. `decide` cites passage IDs, and its output names the documents and places it relied on (`references`). Unreachable or empty manuals never fail a round: the step says why. Without a manual source the round and its prompts are as before.
 
 There is no edge from `decide` into `act`. The confirmation is an operator action between the two calls, so an unconfirmed diagnosis cannot be logged. The package keeps nothing between calls: the caller (the API layer) owns the run and passes the round's input each time, so a paused run survives a restart.
 
@@ -302,33 +304,19 @@ The workflow reads through three protocols (`sources/base.py`), so a program can
 
 `testing.py` provides fake sources and scripted answers for every step; the scripted provider (`LLM_PROVIDER=scripted`) uses them, so a complete run works without a model. Active alerts come from an optional source; dataspace gateway and IFRIC sources are not part of phase 1.
 
-#### Knowledge Base (`rag-tool`)
+#### Documents (RAG) (`rag-tool`)
 
-> **Not part of the current system.** This section describes a possible later addition. Nothing in this repository provides this service.
-
-`rag-tool-microservice` would be a
-separately-deployed service that gives the agent a document-grounded
-knowledge base — e.g. equipment manuals, maintenance procedures, spec
-sheets — instead of relying on the LLM's parametric knowledge alone. It is
-**not** part of the core agent loop above; it's exposed as a normal **MCP
-tool server** (`mcp` gateway) that a ReAct-style or tool-calling agent node
-calls alongside `ALL_TOOLS`, the same way `tools/ifric.py` or
-`tools/alerta.py` are called today.
+The machine manuals are documents the agent searches: equipment manuals, maintenance procedures, specification sheets. The RAG tool (`rag-tool-microservice/`, Helm chart `helm/charts/rag-tool`) keeps them; XANA reaches it only through its MCP gateway, one stateless JSON-RPC call per read or change (`xana_agent/sources/manuals.py`, `app/manuals.py`).
 
 ```
-Agent node ──MCP──► rag-tool `mcp` gateway ──┬─► ingestion-service (writes: parse/chunk/embed PDFs → pgvector)
-                                              └─► retrieval-service (reads: embed query → search → rerank → grounded answer)
+Workflow (retrieve_* steps) ─┐                      ┌─► ingestion-service (writes: parse/chunk/embed → pgvector)
+                             ├─MCP─► rag-tool `mcp` ─┤
+/api/manuals (System screen) ┘       gateway         └─► retrieval-service (reads: embed query → search → rerank)
 ```
 
-* Bring-your-own embedding/reranker/VLM — self-hosted (e.g. OpenVINO Model
-  Server) or any OpenAI-API-compatible cloud provider (IONOS Cloud AI Model
-  Hub, Claude, OpenAI, etc.) — configured per-service, no code changes to
-  switch.
-* Vectors live in pgvector — either the chart's own bundled Postgres, or (as
-  deployed alongside `xana-pdt` — see "Deployment Architecture" below) a
-  dedicated `rag` database on the **same** Postgres cluster as this app's
-  `tsdb`/`memory` databases.
-* Its design, API and deployment would live with that service; it isn't in this repository.
+* **Realms.** Every call names the deployment's realm, `KEYCLOAK_REALM`, the realm of the operators' tokens; no request chooses it. The tool keeps a collection per realm (`<index>@<realm>` of its structured pipeline), so an operator lists, and the agent searches, only their realm's documents.
+* **Keys.** The agent and every read use the gateway's read key; uploads, descriptions and deletions its full key. Both come from the rag-tool release's auth Secret.
+* **Models.** Bring-your-own embedding, reranker and VLM: self-hosted (Ollama, OpenVINO Model Server) or any OpenAI-API-compatible provider, chosen per service in the release's values. Vectors live in a `rag` database on the same PostgreSQL cluster as `tsdb` and `memory`.
 
 #### Event Layer (`app/events/`)
 
@@ -636,7 +624,7 @@ helm/
 
 `build.sh` at the repository root builds and pushes the images, with `REGISTRY` and `IMAGE_TAG` from the shell or a git-ignored `.env` (see `.env.example`).
 
-Not part of the current system: if the [`rag-tool`](#knowledge-base-rag-tool) knowledge base returns, it would be a second Helm release in the same namespace.
+The [`rag-tool`](#documents-rag-rag-tool) release (`ragTool.enabled`) runs in the same namespace; the backend reaches its gateway with the keys of its auth Secret.
 
 ---
 

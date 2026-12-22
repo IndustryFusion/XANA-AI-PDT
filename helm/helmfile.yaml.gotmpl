@@ -28,8 +28,19 @@ environments:
       - environment/production.yaml
 ---
 releases:
+  # The machine manuals (ragToolEnabled): the RAG tool, before XANA, whose backend reads its Secret rag-tool-auth.
+  - name: rag-tool
+    namespace: {{ .Values.namespace }}
+    chart: ./charts/rag-tool
+    installed: {{ .Values.ragToolEnabled | default false }}
+    values:
+      - values-rag-tool.yaml.gotmpl
   - name: xana-pdt
     namespace: {{ .Values.namespace }}
     chart: ./charts/xana-pdt
+    {{- if .Values.ragToolEnabled }}
+    needs:
+      - {{ .Values.namespace }}/rag-tool
+    {{- end }}
     values:
       - values.yaml.gotmpl

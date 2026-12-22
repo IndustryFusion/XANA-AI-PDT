@@ -65,8 +65,26 @@ spec:
             - secretRef:
                 name: {{ include "xana-pdt.backend" . }}
             {{- end }}
-          {{- if ne $r.database.source "urls" }}
+          {{- $rag := .Values.ragTool | default dict }}
+          {{- $ragKeys := and $rag.gatewayUrl $rag.authSecret }}
+          {{- if or (ne $r.database.source "urls") $ragKeys }}
           env:
+          {{- end }}
+          {{- if $ragKeys }}
+            # The RAG tool's keys, from its own Secret: never copied, so a new key reaches the next Pod.
+            - name: RAG_GATEWAY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $rag.authSecret | quote }}
+                  key: API_KEY
+            - name: RAG_GATEWAY_READ_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $rag.authSecret | quote }}
+                  key: API_READ_KEY
+                  optional: true
+          {{- end }}
+          {{- if ne $r.database.source "urls" }}
             # The database URLs, built when the Pod starts from the credentials in the chart's own Secret.
             - name: DB_USER
               valueFrom:

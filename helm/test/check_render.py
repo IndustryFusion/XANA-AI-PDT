@@ -772,6 +772,38 @@ def check_kms_deploy_on(chart: str) -> None:
     assert rendered[binding]["subjects"] == [{"kind": "ServiceAccount", "name": "x-backend", "namespace": "default"}]
 
 
+def check_rag_gateway(chart: str) -> None:
+    """The RAG tool's gateway: no address, no manuals; with its Secret, the keys come from there and from nowhere
+    else; without one, from the chart's own Secret."""
+    rendered = render(chart)
+    if "RAG_GATEWAY_URL" in rendered["ConfigMap/x-backend"]["data"]:
+        raise AssertionError("a gateway without ragTool.gatewayUrl")
+    if {"RAG_GATEWAY_API_KEY", "RAG_GATEWAY_READ_KEY"} & env_names(backend_container(rendered)):
+        raise AssertionError("gateway keys without a gateway")
+    url = "http://rag-tool-mcp.ns.svc.cluster.local:8000/mcp"
+    rendered = render(chart, f"ragTool.gatewayUrl={url}", "ragTool.authSecret=rag-tool-auth")
+    assert rendered["ConfigMap/x-backend"]["data"]["RAG_GATEWAY_URL"] == url
+    env = {e["name"]: e for e in backend_container(rendered)["env"]}
+    assert env["RAG_GATEWAY_API_KEY"]["valueFrom"]["secretKeyRef"] == {"name": "rag-tool-auth", "key": "API_KEY"}
+    read = env["RAG_GATEWAY_READ_KEY"]["valueFrom"]["secretKeyRef"]
+    assert read == {"name": "rag-tool-auth", "key": "API_READ_KEY", "optional": True}, read
+    assert {"DB_USER", "DB_PASSWORD"} <= set(env), "the database credentials are gone"
+    own_secret = rendered.get("Secret/x-backend", {}).get("stringData", {})
+    assert "RAG_GATEWAY_API_KEY" not in own_secret, "the gateway's key is copied into the chart's Secret"
+    # Database URLs given: no other env, but the gateway's keys still come from its Secret.
+    rendered = render(
+        chart, f"ragTool.gatewayUrl={url}", "ragTool.authSecret=rag-tool-auth",
+        "backend.secret.TIMESCALE_DB_URL=postgresql://a:b@h/tsdb",
+        "backend.secret.POSTGRES_MEMORY_URL=postgresql://a:b@h/memory",
+        credentials=False,
+    )
+    assert env_names(backend_container(rendered)) == {"RAG_GATEWAY_API_KEY", "RAG_GATEWAY_READ_KEY"}
+    # A gateway without that Secret: its key from the chart's own Secret.
+    rendered = render(chart, f"ragTool.gatewayUrl={url}", "backend.secret.RAG_GATEWAY_API_KEY=own-key")
+    assert rendered["Secret/x-backend"]["stringData"]["RAG_GATEWAY_API_KEY"] == "own-key"
+    assert "RAG_GATEWAY_API_KEY" not in env_names(backend_container(rendered))
+
+
 CHECKS = (
     check_kms_deploy_off,
     check_kms_deploy_on,
@@ -806,6 +838,7 @@ CHECKS = (
     check_platform_reader,
     check_platform_reader_off,
     check_existing_service_account,
+    check_rag_gateway,
 )
 
 

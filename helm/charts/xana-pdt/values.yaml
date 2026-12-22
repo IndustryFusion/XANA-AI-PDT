@@ -118,6 +118,13 @@ kmsDeploy:
   deployerServiceAccount: kms-deployer
   jobTemplate: kms-deployer-job
 
+# The machine manuals: the RAG tool's gateway (its MCP endpoint), and the Secret with its keys API_KEY and
+# API_READ_KEY, such as the rag-tool release's <release>-auth in this namespace. Empty gatewayUrl: no manuals.
+# A gateway without that Secret takes RAG_GATEWAY_API_KEY and RAG_GATEWAY_READ_KEY from backend.secret.
+ragTool:
+  gatewayUrl: ""
+  authSecret: ""
+
 frontend:
   image: xana-ai-pdt-frontend
   resources:

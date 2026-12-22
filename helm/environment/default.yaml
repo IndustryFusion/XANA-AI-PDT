@@ -100,6 +100,51 @@ logLevel: INFO
 wsAllowedOrigins: ""                    # browser origins allowed on the WebSockets; empty: the backend's own
 ingressEnabled: true
 
+# The machine manuals: the RAG tool, the release rag-tool in namespace, with ragToolEnabled (Section 2).
+# Its images, by default from imageRegistry with imageTag:
+ragToolImageRegistry: ""                # empty: imageRegistry
+ragToolImageTag: ""                     # empty: imageTag
+ragToolIngestionImage: rag-tool-ingestion-service
+ragToolRetrievalImage: rag-tool-retrieval-service
+ragToolMcpImage: rag-tool-mcp
+ragToolHfCacheStorage: 2Gi              # a volume for the document parser's models; empty: downloaded at every start
+ragToolLogLevel: INFO
+ragToolIndexName: multimodal_rag        # the tool's collections; each realm gets <structured index>@<realm>
+ragToolStructuredIndexName: multimodal_rag_structured
+ragToolChunkSize: 1024
+ragToolChunkOverlap: 128
+ragToolStructuredChunkSize: 1024
+ragToolStructuredChunkOverlap: 128
+ragToolStructuredConverter: docling
+ragToolStructuredEnableOcr: false       # true: transcribe text in images too (slower)
+ragToolDatabaseName: rag                # its own database, on databaseHost with the same login; create it first
+# The models, each local (a self-hosted server in its own format, *Endpoint and *ModelName) or cloud (an
+# OpenAI-compatible API, ragToolCloud*Endpoint and ragToolCloud*ModelName; Ollama's /v1 is one). The provider's
+# name is what operators see. By default embeddings and image captions come from the Ollama at ollamaUrl.
+ragToolEmbeddingProvider: cloud
+ragToolEmbeddingProviderName: ollama
+ragToolEmbeddingEndpoint: https://embeddings.replace-me.invalid/embeddings
+ragToolEmbeddingModelName: bge-m3
+ragToolCloudEmbeddingModelName: bge-m3
+ragToolVlmProvider: cloud
+ragToolVlmProviderName: ollama
+ragToolVlmEndpoint: https://vlm.replace-me.invalid/v1/chat/completions
+ragToolVlmModelName: gemma4
+ragToolCloudVlmModelName: gemma4
+ragToolEnableVlmCaptioning: true
+ragToolVlmReasoningEffort: none         # a thinking model such as gemma4 answers empty without it; "" for others
+ragToolEnableReranker: false            # no reranker model by default
+ragToolRerankerProvider: cloud
+ragToolRerankerProviderName: ollama
+ragToolRerankerEndpoint: https://reranker.replace-me.invalid/rerank
+ragToolRerankerModelName: bge-m3
+ragToolCloudRerankerModelName: bge-m3
+ragToolModelPorts: [11434]              # ports of self-hosted model servers the tool may reach, besides 443
+ragToolHttpProxy: ""                    # a proxy for the models and the parser's downloads, if your network needs one
+ragToolHttpsProxy: ""
+ragToolNoProxy: localhost,127.0.0.1,.svc.cluster.local
+ragGatewayTimeoutS: 30                  # how long the backend waits for the tool; an upload gets two minutes
+
 # =====================================================================================================
 # 2. FILL IN FOR YOUR CLUSTER
 #    External addresses and choices only you know. Each says what it is, an example, and what empty does.
@@ -220,6 +265,32 @@ fusekiGraphBase: http://fuseki.local/iff
 #   If empty: Langfuse's own service, when the two Langfuse keys are set.
 langfuseHost: ""
 
+# Whether to deploy the RAG tool, so that the agent searches the machine manuals and the System screen manages
+# them. Needs the database ragToolDatabaseName and the models (below and in Section 1).
+#   Example:  true
+#   If empty: false, no manuals.
+ragToolEnabled: false
+
+# The tool's gateway somewhere else, instead of the release rag-tool; its keys go in Section 3.
+#   Example:  http://rag-tool-mcp.rag.svc.cluster.local:8000/mcp
+#   If empty: the release rag-tool's gateway, with ragToolEnabled.
+ragGatewayUrl: ""
+
+# The OpenAI-compatible embedding API, with ragToolEmbeddingProvider cloud.
+#   Example:  https://openai.inference.de-txl.ionos.com/v1/embeddings
+#   If empty: <ollamaUrl>/v1/embeddings.
+ragToolCloudEmbeddingEndpoint: ""
+
+# The OpenAI-compatible chat API of the model that describes figures, with ragToolVlmProvider cloud.
+#   Example:  https://openai.inference.de-txl.ionos.com/v1/chat/completions
+#   If empty: <ollamaUrl>/v1/chat/completions.
+ragToolCloudVlmEndpoint: ""
+
+# The reranking API, with ragToolEnableReranker and ragToolRerankerProvider cloud.
+#   Example:  https://openai.inference.de-txl.ionos.com/v1/rerank
+#   If empty: <ollamaUrl>/v1/rerank.
+ragToolCloudRerankerEndpoint: ""
+
 # =====================================================================================================
 # 3. SECRETS
 #    Keep them empty here. Set the shell variable instead, for example from your own env file:
@@ -333,6 +404,61 @@ timescaleDbUrl: ""
 #   Required: never.
 #   Get:      postgresql://<user>:<password>@<host>:5432/memory
 postgresMemoryUrl: ""
+
+# RAG_TOOL_PG_CONNECTION_STRING
+#   For:      the RAG tool's database, in place of the one built from the platform's login and ragToolDatabaseName.
+#   Required: never.
+#   Get:      postgresql+psycopg://<user>:<password>@<host>:5432/rag?sslmode=require
+ragToolPgConnectionString: ""
+
+# RAG_TOOL_CLOUD_EMBEDDING_API_KEY
+#   For:      the OpenAI-compatible embedding API.
+#   Required: with a cloud embedding provider that needs a key; Ollama needs none.
+#   Get:      the provider's dashboard, API keys.
+ragToolCloudEmbeddingApiKey: ""
+
+# RAG_TOOL_EMBEDDING_API_KEY
+#   For:      a self-hosted embedding server (ragToolEmbeddingProvider local) that needs a key.
+#   Required: never.
+#   Get:      the server's configuration.
+ragToolEmbeddingApiKey: ""
+
+# RAG_TOOL_CLOUD_VLM_API_KEY
+#   For:      the OpenAI-compatible chat API that describes figures.
+#   Required: with a cloud provider that needs a key; Ollama needs none.
+#   Get:      the provider's dashboard, API keys.
+ragToolCloudVlmApiKey: ""
+
+# RAG_TOOL_VLM_API_KEY
+#   For:      a self-hosted figure model (ragToolVlmProvider local) that needs a key.
+#   Required: never.
+#   Get:      the server's configuration.
+ragToolVlmApiKey: ""
+
+# RAG_TOOL_CLOUD_RERANKER_API_KEY
+#   For:      the reranking API, with ragToolEnableReranker.
+#   Required: with a cloud provider that needs a key.
+#   Get:      the provider's dashboard, API keys.
+ragToolCloudRerankerApiKey: ""
+
+# RAG_TOOL_RERANKER_API_KEY
+#   For:      a self-hosted reranker (ragToolRerankerProvider local) that needs a key.
+#   Required: never.
+#   Get:      the server's configuration.
+ragToolRerankerApiKey: ""
+
+# RAG_GATEWAY_API_KEY
+#   For:      the gateway at ragGatewayUrl, its full key. The release rag-tool's own keys are read from its
+#             Secret rag-tool-auth instead, and never pass through here.
+#   Required: with ragGatewayUrl.
+#   Get:      the other gateway's MCP_API_KEY.
+ragGatewayApiKey: ""
+
+# RAG_GATEWAY_READ_KEY
+#   For:      the gateway at ragGatewayUrl, its read key; the full key reads too.
+#   Required: never.
+#   Get:      the other gateway's MCP_READ_API_KEY.
+ragGatewayReadKey: ""
 
 # Read from the platform's Secrets and XANA's own when deploying ----------------------------------------
 # A secret not given above or in the shell is read with your own kubectl access during apply, from these

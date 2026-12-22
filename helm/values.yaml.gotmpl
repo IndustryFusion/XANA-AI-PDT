@@ -70,7 +70,8 @@
   (list "flinkRestUrl" "FLINK_REST_URL") (list "kafkaBootstrapServers" "KAFKA_BOOTSTRAP_SERVERS")
   (list "flinkCoreJobName" "FLINK_CORE_JOB_NAME") (list "flinkValidationStatementset" "FLINK_VALIDATION_STATEMENTSET")
   (list "kafkaLagMinRecords" "KAFKA_LAG_MIN_RECORDS") (list "kafkaLagSamples" "KAFKA_LAG_SAMPLES")
-  (list "kafkaLagStalenessS" "KAFKA_LAG_STALENESS_S") (list "kmsPrepareIntervalS" "KMS_PREPARE_INTERVAL_S") }}
+  (list "kafkaLagStalenessS" "KAFKA_LAG_STALENESS_S") (list "kmsPrepareIntervalS" "KMS_PREPARE_INTERVAL_S")
+  (list "ragGatewayTimeoutS" "RAG_GATEWAY_TIMEOUT_S") }}
 {{- /* Secrets: environment key, backend variable, which is also the shell variable. */}}
 {{- $secrets := list
   (list "anthropicApiKey" "ANTHROPIC_API_KEY") (list "openaiApiKey" "OPENAI_API_KEY")
@@ -79,7 +80,8 @@
   (list "keycloakUserAdminClientSecret" "KEYCLOAK_USER_ADMIN_CLIENT_SECRET")
   (list "keycloakOperatorClientSecret" "KEYCLOAK_OPERATOR_CLIENT_SECRET")
   (list "gatewayClientSecret" "GATEWAY_CLIENT_SECRET") (list "settingsEncryptionKey" "SETTINGS_ENCRYPTION_KEY")
-  (list "alertaApiKey" "ALERTA_API_KEY") (list "timescaleDbUrl" "TIMESCALE_DB_URL") (list "postgresMemoryUrl" "POSTGRES_MEMORY_URL") }}
+  (list "alertaApiKey" "ALERTA_API_KEY") (list "timescaleDbUrl" "TIMESCALE_DB_URL") (list "postgresMemoryUrl" "POSTGRES_MEMORY_URL")
+  (list "ragGatewayApiKey" "RAG_GATEWAY_API_KEY") (list "ragGatewayReadKey" "RAG_GATEWAY_READ_KEY") }}
 {{- /* The platform's Secrets are read in platformNamespace; it changes no address. */}}
 {{- $ns := required "platformNamespace is empty: set it to the namespace the platform runs in, for example iff." .Values.platformNamespace }}
 {{- /* Langfuse's address: LANGFUSE_HOST or LANGFUSE_BASE_URL from the shell win over langfuseHost, as Langfuse's
@@ -127,6 +129,19 @@ backend:
   secretLookups: {{ .Values.secretLookups | default list | toJson }}
 platformReader:
   enabled: {{ .Values.platformReaderEnabled }}
+{{- /* The machine manuals: a gateway of your own (ragGatewayUrl, its keys from Section 3), else the rag-tool
+release's in namespace, with its keys from that release's Secret. */}}
+ragTool:
+  {{- if .Values.ragGatewayUrl }}
+  gatewayUrl: {{ .Values.ragGatewayUrl | quote }}
+  authSecret: ""
+  {{- else if .Values.ragToolEnabled }}
+  gatewayUrl: {{ printf "http://rag-tool-mcp.%s.svc.cluster.local:8000/mcp" .Values.namespace | quote }}
+  authSecret: rag-tool-auth
+  {{- else }}
+  gatewayUrl: ""
+  authSecret: ""
+  {{- end }}
 kmsDeploy:
   enabled: {{ .Values.kmsDeployEnabled }}
 ingress:
