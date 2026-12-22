@@ -1,0 +1,63 @@
+## MODIFIED Requirements
+
+### Requirement: Escalation preflight
+`GET /api/agent/escalate-preflight/{id}` SHALL report whether escalation is possible, from the run, the dataspace token, the machine builder and the capability access, with the recipient, tier and data that would be sent, and sending nothing.
+
+#### Scenario: Possible
+- **WHEN** the run waits for input or confirmation, the backend is connected, the registry names the machine's builder, and it is a compatible peer
+- **THEN** the answer is possible, naming the recipient, the tier, and each item of data with its capability
+
+#### Scenario: Run state
+- **WHEN** the run is in another state, or is already escalated
+- **THEN** the answer is not possible, and the reason says so; for another state it names the run's status and says that a support request is possible while it waits for input or for a confirmation
+
+#### Scenario: No dataspace or token
+- **WHEN** no dataspace is configured, or the backend isn't connected, or the token has run out
+- **THEN** the answer is not possible, and the reason tells these apart
+
+#### Scenario: No builder
+- **WHEN** the registry isn't configured, doesn't know the machine, refuses, or can't be reached
+- **THEN** the answer is not possible, and the reason tells these apart
+
+#### Scenario: Not a peer
+- **WHEN** the builder is not among the compatible participants, or the gateway can't list them
+- **THEN** the answer is not possible, and the reason tells these apart
+
+#### Scenario: Nothing may be sent
+- **WHEN** the builder's access to the machine's own data is denied, or access can't be read
+- **THEN** the answer is not possible, and the reason says so
+
+### Requirement: Escalation
+`POST /api/agent/escalate/{id}` SHALL send the data with `POST /outbox/files`, the incident with `POST /outbox/messages` as a `request` in the same conversation, and move the run to `awaiting_machine_builder` with an `ESC-…` reference. Its `escalate` step SHALL hold the gateway's conversation ID, the request's message ID and the data message's ID.
+
+#### Scenario: Sent
+- **WHEN** the operator escalates a run where the preflight says it is possible
+- **THEN** the builder's participant receives the files and the request in one conversation, and the run shows the reference, recipient, tier and data sent
+
+#### Scenario: The gateway's IDs
+- **WHEN** an escalation has been sent, also after a retry of the message
+- **THEN** the `escalate` step's `conversation_id`, `message_id` and `files_message_id` are the IDs the gateway gave the conversation, the request and the files
+
+#### Scenario: Not possible
+- **WHEN** the preflight would say it is not possible
+- **THEN** the request is refused, with the reason, and nothing is sent
+
+#### Scenario: Files fail
+- **WHEN** sending the files fails
+- **THEN** the failure is shown as a step, the request names it, no message is sent, the status is unchanged, and clarifying, confirming and escalating again all work
+
+#### Scenario: Message fails
+- **WHEN** the files were accepted and sending the message fails
+- **THEN** the failure is shown, and escalating again sends the message in the same conversation without sending the files again
+
+#### Scenario: A source fails
+- **WHEN** the data can't be read
+- **THEN** nothing is sent, and the failure is shown
+
+#### Scenario: At the same time
+- **WHEN** two escalations of a run arrive together
+- **THEN** one sends and the other is refused as `conflict`
+
+#### Scenario: Other actions during a send
+- **WHEN** an operator acts on the run while it is being sent
+- **THEN** that is refused as `conflict`, and the stream goes on working
