@@ -327,3 +327,23 @@ async def test_reopening_an_unknown_incident_is_not_found_while_the_model_is_dow
     async with running(app) as client:
         app.state.runs._model_problem = down
         assert (await client.post("/api/incidents/999999/reopen")).status_code == 404
+
+
+async def test_the_incident_agents_memory_reads_the_history_of_any_machine_and_outcome(url):
+    app = make_app(url)
+    async with running(app) as client:
+        await confirm(client, first := await to_confirmation(client))
+        assert (await client.post(f"/api/agent/archive/{first}")).status_code == 204
+        stopped = await start(client, LATHE, "Chatter")
+        await client.post(f"/api/agent/stop/{stopped}")
+        await until(client, stopped, "stopped")
+        assert (await client.post(f"/api/agent/archive/{stopped}")).status_code == 204
+        run = app.state.runs.record(await start(client, MACHINE, "Again")).state
+        memory = app.state.runs.desk._incidents.memory_for(run)
+        everything = await memory.past_incidents(None, 20)
+        assert {i["machine_id"] for i in everything} == {MACHINE, LATHE}
+        assert len(await memory.past_incidents(None, 1)) == 1
+        [mine] = await memory.past_incidents(MACHINE, 20)
+        found = await memory.past_incident(f"#{mine['number']}")
+        assert found["root_cause"] == mine["root_cause"] and "conversation" in found and "trace" not in found
+        assert await memory.past_incident("99999") is None and await memory.past_incident("x") is None

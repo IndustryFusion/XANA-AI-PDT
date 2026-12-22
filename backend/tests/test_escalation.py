@@ -368,6 +368,29 @@ async def test_preflight_possible_sends_nothing(url):
     assert space.sent == []
 
 
+async def test_the_preflight_names_whose_data_goes_as_related_entities(url):
+    context = FakeContextSource(sample_entities())
+    linked = {e["id"] for e in await context.related(context.entities[MACHINE], 20)}
+    space = Space()
+    async with running(app_at(url, space, "adjacent", context=context)) as client:
+        run_id = await escalatable(client)
+
+        async def related_item():
+            pre = (await client.get(f"/api/agent/escalate-preflight/{run_id}")).json()
+            assert pre["possible"] is True and "entities" not in pre["data"][0]
+            return next(item for item in pre["data"] if item["category"] == ADJACENTS)
+
+        named = await related_item()
+        context.entities = {MACHINE: context.entities[MACHINE]}
+        none_linked = await related_item()
+        context.fail = True
+        unreadable = await related_item()
+    assert linked and set(named["entities"]) == linked
+    assert none_linked["entities"] == []
+    assert "entities" not in unreadable
+    assert space.sent == []
+
+
 async def test_each_reason_of_the_preflight(url):
     space = Space()
     async with running(app_at(url, space)) as client:

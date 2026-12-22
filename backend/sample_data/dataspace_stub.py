@@ -64,6 +64,7 @@ class Space:
         self.lock = threading.Lock()
         self.sent: list[dict[str, Any]] = []
         self.inbox: list[dict[str, Any]] = []
+        self.policies: dict[str, str] = {}  # what the factory decided, by capability
         self.conversations: dict[str, dict[str, Any]] = {}
         self.counter = 0
 
@@ -280,8 +281,10 @@ class Handler(BaseHTTPRequestHandler):
                     200,
                     [
                         {"capability": "twin:direct", "status": "auto", "source": "default"},
-                        {"capability": "twin:adjacents", "status": "on-request", "source": "default"},
-                        {"capability": "twin:history", "status": "on-request", "source": "default"},
+                        *(
+                            {"capability": name, "status": SPACE.policies.get(name, "on-request"), "source": "default"}
+                            for name in ("twin:adjacents", "twin:history")
+                        ),
                     ],
                 )
             case ["capabilities", "requests"]:
@@ -335,6 +338,14 @@ class Handler(BaseHTTPRequestHandler):
             case ["outbox", "files"]:
                 fields = _multipart(self.headers.get("Content-Type", ""), self._body())
                 return self._send(*SPACE.send({k: v for k, v in fields.items() if v not in ("", None)}, kind="files"))
+            case ["capabilities", "policy"]:
+                body = self._json()
+                if body.get("action") == "reset":
+                    SPACE.policies.pop(body.get("capability"), None)
+                    return self._send(200, {"status": "reset"})
+                status = "approved" if body.get("action") == "approve" else "denied"
+                SPACE.policies[body.get("capability")] = status
+                return self._send(200, {**body, "status": status})
             case ["inbox", "messages", message_id, "ack"]:
                 found = next((m for m in SPACE.inbox if m["message_id"] == message_id), None)
                 if found:

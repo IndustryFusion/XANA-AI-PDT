@@ -466,6 +466,12 @@ class RunManager:
             return {"possible": False, "reason": NO_ESCALATION, "recipient": None, "data": [], "sharing_tier": None}
         return await self._escalator.preflight(rec.state)
 
+    async def related_entities(self, run_id: str) -> list[str] | None:
+        """The entities linked to the run's machine, read now. None when they can't be read."""
+        await self.ready()
+        rec = self._record(run_id)
+        return await self._escalator.related_ids(rec.state.machine_id) if self._escalator else None
+
     async def escalate(self, run_id: str) -> dict[str, str]:
         """Sends the incident to the machine builder. A failure leaves the status as it was, to try again."""
         await self.ready()

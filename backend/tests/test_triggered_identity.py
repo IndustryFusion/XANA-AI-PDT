@@ -143,17 +143,38 @@ async def test_a_question_an_operator_asks_about_a_triggered_run_carries_their_t
         assert readers(operators, seen[1]) == {"bob"} and len(service.seen) == seen[0]
 
 
-def test_the_incident_agent_of_a_triggered_run_reads_with_the_service_identity():
+def test_the_incident_agent_reads_with_the_service_identity_unless_an_operator_asks():
     app = create_app(make_settings(keycloak_url=URL, llm_provider="scripted"))
     agent_for = app.state.runs.desk._agent
-    triggered, operators = agent_for(_state("alert")), agent_for(_state(OPERATOR))
-    assert triggered._ontology._token == app.state.service_identity.token
-    assert operators._ontology._token == app.state.session.token
+    for source in ("alert", OPERATOR):
+        assert agent_for(_state(source))._ontology._token == app.state.service_identity.token
     with acting_as(object()):  # an operator's request: what they ask carries their token, whatever the run
-        assert agent_for(_state("alert"))._ontology._token == app.state.session.token
+        for source in ("alert", OPERATOR):
+            assert agent_for(_state(source))._ontology._token == app.state.session.token
 
 
 def _state(source: str) -> RunState:
     now = datetime.now(UTC)
     return RunState(run_id="r", machine_id=MACHINE, issue="x", status="running", started_at=now, updated_at=now,
                     source=source)  # fmt: skip
+
+
+async def test_the_review_of_a_run_an_operator_started_can_read_too(url):
+    """Nobody asks for the review, so it reads as the service identity, not with no identity at all."""
+    read = {"tool": "read_entity", "arguments": {"entity_id": MACHINE}}
+    done = {"tool": "set_response", "arguments": {"text": "Noted."}}
+    space = Space()
+    app, operators, service = make_app(url, ReviewScript([read, done]), space)
+    async with running(app) as client:
+        client.headers.update(HEADER)
+        use(client, await sign_in(client, "alice"))
+        await connect(client)
+        run_id = (await client.post("/api/agent/run", json={"machine_id": MACHINE, "issue": "Noise"})).json()["run_id"]
+        await until(client, run_id, "awaiting_input")
+        assert (await client.post(f"/api/agent/escalate/{run_id}")).status_code == 200
+        assert readers(operators) == {"alice"}
+        before = len(operators.seen)
+        asked = space.deliver("request", space.sent[0]["conversation_id"], payload={"text": "More"})
+        await app.state.inbox.poll_once()
+        await eventually(lambda: reviewed(app, run_id, asked))
+        assert readers(service) == {"service"} and len(operators.seen) == before

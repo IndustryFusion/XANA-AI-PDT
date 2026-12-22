@@ -29,7 +29,7 @@ from typing import Any
 
 from app.dataspace.gateway import GatewayClient
 from app.dataspace.sharing import ADJACENTS, DIRECT, FILES, HISTORY, Sharing, apply_policy
-from app.errors import Refused, unavailable
+from app.errors import Refused, invalid, unavailable
 from app.ifric import Builder, NoBuilder, RegistryClient
 from app.runs.model import ESCALATABLE, RunState
 from xana_agent.sources.base import AlertSource, ContextSource, HistorySource, ObservationSource, SourceUnavailable
@@ -138,11 +138,15 @@ class Escalator:
                 "withheld": [],
                 "sharing_tier": self.tier,
             }
+        data: list[dict[str, Any]] = plan.sharing.data()
+        for item in data:
+            if item["category"] == ADJACENTS and (ids := await self.related_ids(run.machine_id)) is not None:
+                item["entities"] = ids
         return {
             "possible": True,
             "reason": None,
             "recipient": plan.recipient(),
-            "data": plan.sharing.data(),
+            "data": data,
             "withheld": list(plan.sharing.withheld),
             "sharing_tier": self.tier,
         }
@@ -181,6 +185,39 @@ class Escalator:
 
     async def _active_alerts(self, entity_id: str) -> list[dict[str, Any]]:
         return await self._alerts.active(entity_id) if self._alerts else []
+
+    async def related_ids(self, machine_id: str) -> list[str] | None:
+        """Whose data goes out as related entities, for the operator to see first. None when that can't be read."""
+        try:
+            entity = await self._context.get(machine_id)
+            return [item["id"] for item in await self._context.related(entity, MAX_RELATED)] if entity else []
+        except Exception as error:  # noqa: BLE001 - only a help for the decision, which goes on without it
+            log.warning("The related entities could not be listed: %s", type(error).__name__)
+            return None
+
+    async def entity_files(self, machine_id: str, wanted: list[str]) -> tuple[str, list[tuple[str, bytes]]]:
+        """The data of the machine and of entities linked to it, read now, as one file: its capability and the file.
+
+        Nothing else can go out under these capabilities, whatever a message or a suggestion names.
+        """
+        try:
+            machine = await self._context.get(machine_id)
+            if machine is None:
+                raise unavailable(f"The machine {machine_id} can't be read from the context broker.")
+            related = await self._context.related(machine, MAX_RELATED)
+            known = {item["id"]: item for item in (machine, *related)}
+            unknown = [entity_id for entity_id in wanted if entity_id not in known]
+            if unknown:
+                raise invalid(f"Only the machine and the entities linked to it can be sent, not {', '.join(unknown)}.")
+            found = [{"entity": known[i], "active_alerts": await self._active_alerts(i)} for i in dict.fromkeys(wanted)]
+        except Refused:
+            raise
+        except Exception as error:
+            log.warning("The data of a message could not be read: %s", type(error).__name__)
+            raise unavailable(f"The entities' data can't be read ({type(error).__name__}).") from None
+        capability = DIRECT if wanted == [machine_id] else ADJACENTS
+        content = json.dumps(found, ensure_ascii=False, default=str, indent=1).encode()
+        return capability, [("entities.json", content)]
 
     async def _related(self, entity: dict[str, Any]) -> list[dict[str, Any]]:
         related = await self._context.related(entity, MAX_RELATED)

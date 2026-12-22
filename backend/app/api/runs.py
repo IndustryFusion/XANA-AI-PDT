@@ -50,11 +50,22 @@ class StopRequest(BaseModel):
     reason: str | None = None
 
 
+class DataConfirmation(BaseModel):
+    """The operator's confirmation of entity data: the digest of the preview they saw, and whether the machine builder
+    keeps an approval this send needs for later requests."""
+
+    digest: str = Field(max_length=128)
+    carry_over: bool = False
+
+
 class ActRequest(BaseModel):
     act: str
     text: str = ""
     outcome: str | None = None
     in_reply_to: str | None = None
+    entities: list[str] = Field(default_factory=list, max_length=50)  # whose data goes with the message
+    # Without it, a message with entities is refused with what would go (HTTP 428), and nothing is sent.
+    confirmation: DataConfirmation | None = None
 
 
 class AskRequest(BaseModel):
@@ -126,6 +137,12 @@ async def escalate_preflight(run_id: str, request: Request) -> dict[str, Any]:
     return await runs(request).escalation_preflight(run_id)
 
 
+@router.get("/related-entities/{run_id}", dependencies=[READ])
+async def related_entities(run_id: str, request: Request) -> dict[str, Any]:
+    """The entities whose data goes out when the machine builder is granted the related entities. Sends nothing."""
+    return {"entities": await runs(request).related_entities(run_id)}
+
+
 @router.post("/escalate/{run_id}", dependencies=[WRITE])
 async def escalate(run_id: str, request: Request) -> dict[str, str]:
     return await runs(request).escalate(run_id)
@@ -144,8 +161,11 @@ async def reopen(run_id: str, request: Request) -> dict[str, str]:
 
 @router.post("/conversation-act/{run_id}", dependencies=[WRITE])
 async def conversation_act(run_id: str, body: ActRequest, request: Request) -> dict[str, str]:
-    """The operator sends to the machine builder. Nothing else sends."""
-    return await runs(request).desk.send_act(run_id, body.act, body.text, body.outcome, body.in_reply_to)
+    """The operator sends to the machine builder. Nothing else sends. Entity data goes only as confirmed."""
+    confirmation = body.confirmation.model_dump() if body.confirmation else None
+    return await runs(request).desk.send_act(
+        run_id, body.act, body.text, body.outcome, body.in_reply_to, body.entities, confirmation
+    )
 
 
 @router.post("/ask/{run_id}", dependencies=[READ])
@@ -176,7 +196,7 @@ async def record_close(run_id: str, body: CloseRecord, request: Request) -> dict
 
 @router.get("/message-files/{run_id}/{message_id}", dependencies=[READ])
 async def message_files(run_id: str, message_id: str, request: Request) -> StreamingResponse:
-    """The files of a received message, as the ZIP the dataspace delivered."""
+    """The files of a received message, as the ZIP the dataspace delivered, or a copy of those sent."""
     content = await runs(request).desk.read_file(message_id)
     headers = {"Content-Disposition": f'attachment; filename="{message_id}.zip"'}
     return StreamingResponse(content, media_type="application/zip", headers=headers)

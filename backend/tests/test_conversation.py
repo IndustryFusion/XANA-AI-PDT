@@ -14,17 +14,24 @@
 # limitations under the License.
 #
 import asyncio
+import io
 import json
+import zipfile
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableLambda
 
+from app.runs.conversation import exchange
 from tests.dataspace_support import BUILDER
 from tests.runs_support import MACHINE, Script, eventually, rows, running, to_confirmation
 from tests.space_support import Space, connect, space_app
-from xana_agent.conversation import AgentAction
+from xana_agent.conversation import AgentAction, MessagePlan
+from xana_agent.scripted import ScriptedChatModel
 from xana_agent.steps import StepFailed
 
 pytestmark = pytest.mark.db
@@ -643,6 +650,52 @@ async def test_grant_sends_the_grant_and_only_that_data(url):
     assert space.policies == [{"consumer_id": BUILDER, "capability": "twin:adjacents", "action": "approve"}]
     check = [st for st in run["steps"] if st["node"] == "policy_check"][-1]["output"]
     assert check["request_id"] == mid and check["files"] == ["related-entities.json"]
+    assert check["entities"] == [item["entity"]["id"] for item in bundle["files"]["related-entities.json"]]
+    assert check["entities"] and f"{len(check['entities'])} related entities" in check["decision"]
+
+
+async def test_the_entities_to_be_shared_are_named_before_the_decision(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        await requested(s)
+        before = len(space.sent)
+        named = (await client.get(f"/api/agent/related-entities/{s.run_id}")).json()["entities"]
+        assert len(space.sent) == before
+        await decide(s, True)
+        unknown = await client.get("/api/agent/related-entities/nope")
+    assert named == [item["entity"]["id"] for item in space.sent[-1]["files"]["related-entities.json"]]
+    assert unknown.status_code == 404
+
+
+async def test_a_grant_with_no_related_entity_says_the_file_is_empty(url, monkeypatch):
+    async def none(self, entity, limit):
+        return []
+
+    monkeypatch.setattr("xana_agent.testing.FakeContextSource.related", none)
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        await requested(s)
+        await decide(s, True)
+        run = await s.run()
+    check = [st for st in run["steps"] if st["node"] == "policy_check"][-1]["output"]
+    assert check["entities"] == [] and "file sent is empty" in check["decision"]
+
+
+async def test_the_agent_sees_the_request_what_was_sent_and_its_delivery(url):
+    script = ReviewScript()
+    app, space = make(url, script=script)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        mid = await requested(s)
+        await decide(s, True)
+        messages = exchange(app.state.runs.record(s.run_id).state)
+    acts = [m["act"] for m in messages if not m.get("internal")]
+    assert acts == ["support_request", "request", "grant", "data_sent"]
+    sent = messages[-1]
+    assert sent["in_reply_to"] == mid and sent["files"] == ["related-entities.json"] and sent["entities"]
+    assert messages[0]["message_id"] == space.sent[1]["message_id"] and messages[0]["delivery"]
 
 
 async def test_grant_failing_after_the_message_sends_only_the_files_again(url):
@@ -957,6 +1010,44 @@ class ReviewScript(Script):
         return {"tool": "set_response", "arguments": {"text": "Noted."}}
 
 
+PUMP = "urn:ngsi-ld:Component:press-01-pump"
+NO_MESSAGE = {"asks": "", "inform": False, "request": False, "escalate": False, "deescalate": False, "close": "no"}
+
+
+class ToolModel(ScriptedChatModel):
+    """Once `native`, a model with tool calls of its own: answers a dialogue from `said`, tool calls as (name,
+    arguments) or text. Before, the scripted model the diagnosis runs with."""
+
+    said: list = []
+    native: bool = False
+
+    @property
+    def _llm_type(self):
+        return "anthropic-chat" if self.native else super()._llm_type
+
+    def bind_tools(self, tools, **kwargs):
+        def answer(thread):
+            now = self.said.pop(0) if len(self.said) > 1 else self.said[0]
+            if isinstance(now, str):
+                return AIMessage(now)
+            return AIMessage("", tool_calls=[{"name": now[0], "args": now[1], "id": "c0"}])
+
+        return RunnableLambda(answer)
+
+
+class NativeScript(Script):
+    """The scripted diagnosis, and an incident agent model with tool calls whose first step decides `plan`."""
+
+    def __init__(self, said, plan):
+        super().__init__()
+        self.said, self.message_plan = said, NO_MESSAGE | {"data": False, "show": "nothing"} | plan
+
+    def model(self):
+        answers = self.answers() | {MessagePlan: lambda prompt: self.message_plan}
+        self.llm = ToolModel(answers=answers, said=list(self.said))
+        return self.llm
+
+
 def reviewed(app, run_id, message_id) -> bool:
     steps = app.state.runs.record(run_id).state.steps
     return any(st["output"].get("reviewed_for") == message_id for st in steps if st["node"] == "message")
@@ -1143,3 +1234,301 @@ async def test_opening_both_shows_the_later_one(url):
             ]
             answers.append((await client.post(f"/api/agent/ask/{s.run_id}", json={"message": "Show both"})).json())
     assert [a["show_messages"] for a in answers] == ["inbox", "outbox"]
+
+
+async def test_showing_the_outbox_decided_by_the_first_step_reaches_the_screen(url):
+    script = NativeScript(["Two messages went out."], {"asks": "show what we sent", "show": "outbox"})
+    app, space = make(url, script=script)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        script.llm.native = True
+        answer = await client.post(f"/api/agent/ask/{s.run_id}", json={"message": "Show me what we sent"})
+    assert answer.json() == {"reply": "Two messages went out.", "show_messages": "outbox"}
+
+
+# ── Data with a message ──────────────────────────────────────────────────────
+
+
+async def act(s, **body):
+    return await s.client.post(
+        f"/api/agent/conversation-act/{s.run_id}", json={"act": "inform", "text": "Here.", **body}
+    )
+
+
+async def preview_of(s, **body) -> dict[str, Any]:
+    """What a message with entities would send, as the backend answers it without the operator's confirmation."""
+    answer = await act(s, **body)
+    assert answer.status_code == 428, answer.text
+    return answer.json()["error"]["details"]["preview"]
+
+
+async def confirmed(s, carry_over=False, **body):
+    """A message with entities, sent as the operator confirmed its preview."""
+    preview = await preview_of(s, **body)
+    return await act(s, confirmation={"digest": preview["digest"], "carry_over": carry_over}, **body)
+
+
+def data_step(run: dict[str, Any]) -> dict[str, Any]:
+    return [st for st in run["steps"] if st["node"] == "policy_check"][-1]["output"]
+
+
+def on_request(space, capability="twin:direct", status="on-request"):
+    space.access_here[BUILDER] = [{"capability": capability, "status": status}]
+
+
+async def test_a_message_with_entities_sends_their_data_first_and_keeps_a_copy(url):
+    app, space = make(url, tier="adjacent")
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        [first, *_] = (await client.get(f"/api/agent/related-entities/{s.run_id}")).json()["entities"]
+        before = len(space.sent)
+        assert (await confirmed(s, entities=[first, first])).status_code == 200
+        run = await s.run()
+        data, message = space.sent[before:]
+        copy = await client.get(f"/api/agent/message-files/{s.run_id}/{data['message_id']}")
+    assert data["capability"] == "twin:adjacents" and data["conversation_id"] == message["conversation_id"]
+    [sent] = data["files"]["entities.json"]
+    assert sent["entity"]["id"] == first and len(sent["entity"]) > 2 and "active_alerts" in sent
+    assert message["performative"] == "inform" and message["payload"] == {"text": "Here."}
+    assert space.policies == []  # the builder may have it already
+    step = data_step(run)
+    assert step["approval"] == "unchanged" and "access is unchanged" in step["decision"]
+    assert step["entities"] == [first] and step["message_id"] == data["message_id"] and "1 entity" in step["decision"]
+    assert run["steps"][-1]["output"]["entities"] == [first]
+    assert {o["message_id"] for o in run["outbox"]} >= {data["message_id"], message["message_id"]}
+    with zipfile.ZipFile(io.BytesIO(copy.content)) as archive:
+        assert json.loads(archive.read("entities.json")) == [sent]
+
+
+async def test_a_copy_above_the_stored_file_limit_is_not_kept_and_the_step_says_so(url, monkeypatch):
+    monkeypatch.setattr("app.runs.conversation.MAX_STORED_FILE", 10)
+    app, space = make(url, tier="adjacent")
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        [first, *_] = (await client.get(f"/api/agent/related-entities/{s.run_id}")).json()["entities"]
+        before = len(space.sent)
+        assert (await confirmed(s, entities=[first])).status_code == 200
+        data, message = space.sent[before:]
+        step = [st for st in (await s.run())["steps"] if st["node"] == "policy_check"][-1]["output"]
+        copy = await client.get(f"/api/agent/message-files/{s.run_id}/{data['message_id']}")
+    assert message["performative"] == "inform"  # the data and the message still went
+    assert step["files"] and "files_url" not in step  # what went out is still listed
+    assert step["copy_not_kept"] == "The copy of what was sent is larger than 0 MB and was not kept."
+    assert copy.status_code == 404
+
+
+async def test_a_text_that_names_an_entity_sends_no_data(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        before = len(space.sent)
+        await act(s, text="The adjacent machine is urn:ngsi-ld:Component:press-01-pump.")
+        seen = exchange(app.state.runs.record(s.run_id).state)[-1]
+    assert [m["kind"] for m in space.sent[before:]] == ["message"]
+    assert seen["entity_data_attached"] == "none: the text only"
+
+
+async def test_the_machines_own_data_goes_under_its_own_capability(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        assert (await confirmed(s, entities=[MACHINE])).status_code == 200
+    assert space.sent[-2]["capability"] == "twin:direct"
+
+
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        ({"entities": ["urn:ngsi-ld:Machine:lathe-07"]}, "linked to it can be sent"),
+        ({"act": "escalate", "entities": [MACHINE]}, "Only an inform or a request"),
+    ],
+)
+async def test_data_that_may_not_go_is_refused_before_anything_is_sent(url, body, said):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        before = len(space.sent)
+        answer = await act(s, **body)
+    assert answer.status_code == 422 or answer.status_code == 400
+    assert said in answer.text and len(space.sent) == before
+
+
+async def test_a_text_failing_after_its_data_says_so_and_the_data_stays_recorded(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        space.status_for["POST /outbox/messages"] = 503
+        answer = await confirmed(s, entities=[MACHINE])
+        run = await s.run()
+    assert answer.status_code >= 500 and "The data was sent, but the text was not" in answer.text
+    assert run["steps"][-1]["node"] == "policy_check" and run["steps"][-1]["output"]["entities"] == [MACHINE]
+
+
+async def test_a_grant_keeps_a_copy_of_what_was_sent(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        await requested(s)
+        await decide(s, True)
+        step = [st for st in (await s.run())["steps"] if st["node"] == "policy_check"][-1]["output"]
+        copy = await client.get(step["files_url"])
+    assert step["message_id"] == space.sent[-1]["message_id"]
+    with zipfile.ZipFile(io.BytesIO(copy.content)) as archive:
+        assert json.loads(archive.read("related-entities.json")) == space.sent[-1]["files"]["related-entities.json"]
+
+
+async def test_data_the_builder_may_not_have_yet_is_approved_for_this_send_only_and_taken_back(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        on_request(space)
+        before = len(space.sent)
+        assert (await confirmed(s, entities=[MACHINE])).status_code == 200
+        step = data_step(await s.run())
+    assert [m["kind"] for m in space.sent[before:]] == ["files", "message"]
+    assert [(p["capability"], p["action"]) for p in space.policies] == [
+        ("twin:direct", "approve"),
+        ("twin:direct", "reset"),
+    ]
+    assert step["approval"] == "taken_back" and "taken back after it" in step["decision"]
+
+
+async def test_with_carry_over_confirmed_the_approval_stays_for_later_requests(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        on_request(space)
+        assert (await confirmed(s, carry_over=True, entities=[MACHINE])).status_code == 200
+        step = data_step(await s.run())
+    assert space.policies == [{"consumer_id": BUILDER, "capability": "twin:direct", "action": "approve"}]
+    assert step["approval"] == "kept" and "kept for later support requests to Builder GmbH" in step["decision"]
+
+
+async def test_entity_data_without_the_operators_confirmation_is_refused_with_what_would_go(url):
+    app, space = make(url, tier="adjacent")
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        [first, *_] = (await client.get(f"/api/agent/related-entities/{s.run_id}")).json()["entities"]
+        on_request(space, "twin:adjacents")
+        before = len(space.sent)
+        answer = await act(s, entities=[first])
+        steps = len((await s.run())["steps"])
+        unchanged = len((await s.run())["steps"]) == steps
+    assert answer.status_code == 428 and "Confirm which data goes to Builder GmbH first" in answer.text
+    preview = answer.json()["error"]["details"]["preview"]
+    assert preview["receiver"] == {"id": BUILDER, "name": "Builder GmbH"} and preview["entities"] == [first]
+    assert preview["capability"] == "twin:adjacents" and preview["tier"] == "adjacent"
+    assert preview["files"] == ["entities.json"] and preview["approval_needed"] is True and preview["digest"]
+    assert len(space.sent) == before and space.policies == [] and unchanged
+
+
+async def test_a_confirmation_that_does_not_match_what_would_go_is_refused(url):
+    app, space = make(url, tier="adjacent")
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        [first, second, *_] = (await client.get(f"/api/agent/related-entities/{s.run_id}")).json()["entities"]
+        other_data = await preview_of(s, entities=[first])
+        before = len(space.sent)
+        refusals = [await act(s, entities=[second], confirmation={"digest": other_data["digest"]})]
+        rec = app.state.runs.record(s.run_id)
+        mine = await preview_of(s, entities=[first])
+        escalation = rec.state.escalation
+        rec.state = replace(rec.state, escalation={**escalation, "recipient": {"id": "urn:other", "name": "Other"}})
+        refusals.append(await act(s, entities=[first], confirmation={"digest": mine["digest"]}))
+        rec.state = replace(rec.state, escalation=escalation)
+        on_request(space, "twin:adjacents")  # the access changed since the preview: an approval would be needed
+        refusals.append(await act(s, entities=[first], confirmation={"digest": mine["digest"]}))
+    assert [r.status_code for r in refusals] == [409, 409, 409]
+    assert all("The confirmation is for other data" in r.text for r in refusals)
+    assert refusals[1].json()["error"]["details"]["preview"]["receiver"]["id"] == "urn:other"
+    assert len(space.sent) == before and space.policies == []
+
+
+async def test_an_explicit_denial_is_never_overridden_even_with_a_confirmation(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        on_request(space)
+        preview = await preview_of(s, entities=[MACHINE])
+        on_request(space, status="denied")
+        before = len(space.sent)
+        unconfirmed = await act(s, entities=[MACHINE])
+        answer = await act(s, entities=[MACHINE], confirmation={"digest": preview["digest"], "carry_over": True})
+    for refused in (unconfirmed, answer):
+        assert refused.status_code == 409 and "Builder GmbH is denied access to" in refused.text
+        assert refused.json()["error"]["details"]["refused"] == "denied"
+    assert len(space.sent) == before and space.policies == []
+
+
+async def test_a_tier_that_excludes_the_data_refuses_it_naming_the_tier(url):
+    app, space = make(url)  # minimal: the machine's own data only
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        [first, *_] = (await client.get(f"/api/agent/related-entities/{s.run_id}")).json()["entities"]
+        before = len(space.sent)
+        answers = [await act(s, entities=[first]), await act(s, entities=[first], confirmation={"digest": "x"})]
+    for answer in answers:
+        assert answer.status_code == 409 and "The data-sharing tier minimal doesn't include" in answer.text
+        details = answer.json()["error"]["details"]
+        assert details == {"refused": "tier", "tier": "minimal", "capability": "twin:adjacents"}
+    assert len(space.sent) == before and space.policies == []
+
+
+async def test_a_failing_file_send_takes_back_the_approval_it_set(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        on_request(space)
+        space.status_for["POST /outbox/files"] = 503
+        before = len(space.sent)
+        answer = await confirmed(s, carry_over=True, entities=[MACHINE])
+    assert answer.status_code >= 500 and "The approval this send set was taken back." in answer.text
+    assert len(space.sent) == before
+    assert [p["action"] for p in space.policies] == ["approve", "reset"]
+
+
+async def test_a_failing_text_takes_back_the_approval_it_set_also_with_carry_over(url):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        on_request(space)
+        space.status_for["POST /outbox/messages"] = 503
+        answer = await confirmed(s, carry_over=True, entities=[MACHINE])
+        step = data_step(await s.run())
+    assert answer.status_code >= 500 and "The data was sent, but the text was not" in answer.text
+    assert "The approval this send set was taken back." in answer.text and step["approval"] == "taken_back"
+    assert [p["action"] for p in space.policies] == ["approve", "reset"]
+
+
+@pytest.mark.parametrize("status", ["auto", "approved"])
+@pytest.mark.parametrize("carry_over", [False, True])
+async def test_auto_and_approved_access_is_left_untouched(url, status, carry_over):
+    app, space = make(url)
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        on_request(space, status=status)
+        assert (await confirmed(s, carry_over=carry_over, entities=[MACHINE])).status_code == 200
+        space.status_for["POST /outbox/messages"] = 503
+        assert (await confirmed(s, carry_over=carry_over, entities=[MACHINE])).status_code >= 500
+    assert space.policies == []
+
+
+async def test_the_agent_preparing_entity_data_only_suggests_and_the_suggestion_needs_the_operators_confirmation(url):
+    script = NativeScript(
+        [("send_inform", {"text": "The pump's data.", "attach_entities": [PUMP]}), "Prepared it."],
+        {"asks": "send the pump's data", "inform": True, "data": True},
+    )
+    app, space = make(url, script=script, tier="adjacent")
+    async with running(app) as client:
+        s = await scene(client, app, space)
+        script.llm.native = True
+        before, gateway_calls = len(space.sent), len(space.requests)
+        answer = await client.post(f"/api/agent/ask/{s.run_id}", json={"message": "Send them the pump's data"})
+        run = await s.run()
+        [suggested] = [st for st in run["steps"] if st["node"] == "suggest"][-1]["output"]["suggestions"]
+        agent_left = [r for r in space.requests[gateway_calls:] if r.method != "GET"]
+        sent = await act(s, act=suggested["act"], text=suggested["text"], entities=suggested["entities"])
+    assert answer.status_code == 200 and suggested["entities"] == [PUMP]
+    assert agent_left == [] and len(space.sent) == before and space.policies == []
+    assert sent.status_code == 428 and sent.json()["error"]["details"]["preview"]["entities"] == [PUMP]
+    assert len(space.sent) == before and space.policies == []

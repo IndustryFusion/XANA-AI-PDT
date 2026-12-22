@@ -294,6 +294,7 @@ class IncidentStore:
         outcomes: list[str] | None = None,
         closed_from: date | None = None,
         closed_to: date | None = None,
+        limit: int | None = None,
     ) -> list[dict[str, Any]]:
         """History records, newest first. The date range is inclusive and read in UTC."""
         where = ["archived_at IS NOT NULL"]
@@ -310,7 +311,8 @@ class IncidentStore:
         if closed_to:
             where.append("closed_at < %(before)s")
             params["before"] = datetime.combine(closed_to + timedelta(days=1), time.min, UTC)
-        query = f"SELECT * FROM incidents WHERE {' AND '.join(where)} ORDER BY closed_at DESC, id DESC"  # noqa: S608
+        query = f"SELECT * FROM incidents WHERE {' AND '.join(where)} ORDER BY closed_at DESC, id DESC LIMIT %(limit)s"  # noqa: S608
+        params["limit"] = limit  # NULL: no limit
         async with self._db.transaction() as conn:
             cur = await conn.execute(query, params)
             return [_incident_summary(r) for r in await cur.fetchall()]
@@ -346,6 +348,16 @@ class IncidentStore:
             "trace": trace,
             "run_id": row["run_id"],
         }
+
+    async def get_by_number(self, number: int) -> dict[str, Any] | None:
+        """The archived incident people know as #number."""
+        async with self._db.transaction() as conn:
+            cur = await conn.execute(
+                "SELECT id FROM incidents WHERE number = %s AND archived_at IS NOT NULL ORDER BY id DESC LIMIT 1",
+                (number,),
+            )
+            row = await cur.fetchone()
+        return await self.get(row["id"]) if row else None
 
     async def run_of_conversation(self, conversation_id: str) -> str | None:
         """The run of the archived incident that holds this conversation."""
@@ -497,6 +509,23 @@ class PostgresIncidentMemory:
             )
             for r in rows
         ]
+
+    async def past_incidents(self, machine_id: str | None, limit: int) -> list[dict[str, Any]]:
+        try:
+            return await IncidentStore(self._db).list(machine_id, limit=limit)
+        except StoreUnavailable as error:
+            raise SourceUnavailable(f"Incident history: {error}") from None
+
+    async def past_incident(self, incident_id: str) -> dict[str, Any] | None:
+        """By the number people see (#46)."""
+        number = incident_id.strip().lstrip("#")
+        if not number.isascii() or not number.isdigit() or len(number) > 9:
+            return None
+        try:
+            found = await IncidentStore(self._db).get_by_number(int(number))
+        except StoreUnavailable as error:
+            raise SourceUnavailable(f"Incident history: {error}") from None
+        return found and {key: value for key, value in found.items() if key != "trace"}
 
     async def store(self, record: IncidentRecord) -> str:
         """Records the confirmed diagnosis. Storing the same run again updates its record."""

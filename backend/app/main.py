@@ -276,9 +276,9 @@ def create_app(
     )
 
     def conversation_agent(state: RunState) -> ConversationAgent:
-        # A triggered run's own work, such as the review of what the machine builder sent, reads as the service
-        # identity; a question an operator asks reads with their token, whatever started the run.
-        own = state.source != OPERATOR and current_operator() is None
+        # The review of what the machine builder sent runs without an operator asking, whoever started the run: it
+        # reads as the service identity. A question an operator asks reads with their token.
+        own = current_operator() is None
         return ConversationAgent(
             agent.llm,
             (agent.triggered_context or agent.context) if own else agent.context,

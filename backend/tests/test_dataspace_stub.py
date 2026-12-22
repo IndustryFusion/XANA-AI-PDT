@@ -99,3 +99,15 @@ def test_a_closed_conversation_refuses_more(stub):
 
 def test_the_builder_cannot_answer_before_anything_was_sent(stub):
     assert stub.post("/_stub/deliver", json={"performative": "inform"}).status_code == 409
+
+
+def test_an_approved_capability_is_reported_until_it_is_reset(stub):
+    def access():
+        return {c["capability"]: c["status"] for c in stub.get("/capabilities/access", params={"consumer": "b"}).json()}
+
+    body = {"consumer_id": "b", "capability": "twin:adjacents"}
+    assert access()["twin:adjacents"] == "on-request"
+    assert stub.post("/capabilities/policy", json={**body, "action": "approve"}).json()["status"] == "approved"
+    assert access()["twin:adjacents"] == "approved"
+    stub.post("/capabilities/policy", json={**body, "action": "reset"})
+    assert access()["twin:adjacents"] == "on-request"

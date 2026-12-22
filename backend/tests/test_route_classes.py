@@ -89,6 +89,7 @@ TABLE: dict[tuple[str, str], str] = {
             "status/{run_id}",
             "escalate-preflight/{run_id}",
             "outbox-status/{run_id}",
+            "related-entities/{run_id}",
             "message-files/{run_id}/{message_id}",
         )
     },

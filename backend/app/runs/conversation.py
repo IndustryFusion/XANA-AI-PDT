@@ -22,15 +22,18 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
+import io
 import json
 import logging
+import zipfile
 from collections.abc import AsyncIterator, Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from app.dataspace.gateway import GatewayClient, time_left, within
-from app.dataspace.sharing import ALLOWED_ACCESS, FILES, HISTORY, LABELS, TIERS, Sharing
+from app.dataspace.sharing import ADJACENTS, ALLOWED_ACCESS, FILES, HISTORY, LABELS, TIERS, Sharing
 from app.errors import Refused, conflict, invalid, not_found, unavailable
 from app.memory.store import IncidentStore, RunStore
 from app.runs.escalation import DELIVERY, Escalator
@@ -70,6 +73,14 @@ ESCALATED_CLOSE_S = 290
 # The close of an escalated close is sent only with this much time left, for the gateway to answer.
 CLOSE_SEND_AT_LEAST_S = 60
 PROTOCOL_ACTS = ("inform", "request", "escalate", "deescalate")
+
+
+@dataclass(frozen=True)
+class DataSend:
+    """Entity data an operator's message would send: what the operator confirms (`preview`) and the files."""
+
+    preview: dict[str, Any]
+    files: list[tuple[str, bytes]]
 
 
 def clean(value: Any) -> Any:
@@ -147,6 +158,74 @@ def messages_of(state: RunState) -> list[dict[str, Any]]:
 
 TOP_HYPOTHESES = 3
 ALERT_FIELDS = ("event", "severity", "text", "resource", "value", "status")
+
+
+AGENT_FIELDS = (
+    "sender",
+    "act",
+    "text",
+    "outcome",
+    "capability",
+    "recommendation",
+    "internal",
+    "conv_state",
+    "message_id",
+    "in_reply_to",
+)
+
+
+def exchange(state: RunState) -> list[dict[str, Any]]:
+    """The conversation for the agent, in time order: the messages, the support request that opened it, and what
+    XANA sent as files, each sent one with its delivery. Fields without a value are left out."""
+    delivery = {entry["message_id"]: entry.get("status") for entry in state.outbox if entry.get("message_id")}
+    opening = next((step for step in state.steps if step["node"] == "escalate"), None)
+    out: list[dict[str, Any]] = []
+    for step in state.steps:
+        output = step["output"]
+        if step["node"] == "message":
+            item = {key: output.get(key) for key in AGENT_FIELDS}
+            if output.get("sender") == "operator" and output.get("act") in ("inform", "request"):
+                item["entity_data_attached"] = output.get("entities") or "none: the text only"
+        elif step is opening:
+            item = {
+                "sender": "operator",
+                "act": "support_request",
+                "text": state.issue,
+                "data": output.get("sent"),
+                "conv_state": "open",
+                "message_id": output.get("message_id"),
+            }
+        elif step["node"] == "policy_check" and (output.get("request_id") or output.get("message_id")):
+            item = {
+                "sender": "operator",
+                "act": "data_sent",
+                "data": output.get("sent"),
+                "files": output.get("files"),
+                "entities": output.get("entities"),
+                "withheld": output.get("withheld"),
+                "in_reply_to": output.get("request_id"),
+                "message_id": output.get("message_id"),
+            }
+        elif step["node"] == "suggest":
+            for prepared in output.get("suggestions") or []:
+                out.append(
+                    {
+                        "sender": "agent",
+                        "act": "prepared_message",
+                        "kind": prepared["act"],
+                        "text": prepared.get("text"),
+                        "entity_data_attached": prepared.get("entities") or "none: the text only",
+                        "internal": True,
+                        "at": step.get("at"),
+                    }
+                )
+            continue
+        else:
+            continue
+        item["at"] = step.get("at")
+        item["delivery"] = delivery.get(item.get("message_id"))
+        out.append({key: value for key, value in item.items() if value not in (None, "", [], False)})
+    return out
 
 
 def diagnosis_of(state: RunState) -> dict[str, Any] | None:
@@ -253,8 +332,23 @@ def _signal_count(files: list[tuple[str, bytes]]) -> int:
     return len(json.loads(content)) if content else 0
 
 
+def _entities_sent(files: list[tuple[str, bytes]]) -> list[str]:
+    """The entities whose data the related-entities file holds."""
+    content = dict(files).get(FILES[ADJACENTS])
+    return [item["entity"]["id"] for item in json.loads(content)] if content else []
+
+
+def _counted(count: int, kind: str = "") -> str:
+    return f"{count} {kind}entit{'y' if count == 1 else 'ies'}"
+
+
 def _decision(capability: str, files: list[tuple[str, bytes]]) -> str:
     """What went out, as far as it tells: a file can go and hold nothing."""
+    if capability == ADJACENTS:
+        count = len(_entities_sent(files))
+        if count == 0:
+            return "Approved by the operator. The file sent is empty: no entity is linked to the machine."
+        return f"Approved by the operator and sent: the data of {_counted(count, 'related ')}."
     if capability != HISTORY:
         return "Approved by the operator and sent."
     count = _signal_count(files)
@@ -457,24 +551,16 @@ class ConversationDesk:
     # ── Reviews and questions ────────────────────────────────────────────────
 
     def _turn(self, state: RunState, question: str) -> ConversationInput:
-        allowed = {state.machine_id}
         machine_type = None
         for step in state.steps:
             if step["node"] == "observe":
-                for entity in step["output"].get("entities") or []:
-                    allowed.add(entity["id"] if isinstance(entity, dict) else entity)
                 machine_type = step["output"].get("machine_type") or machine_type
-        messages = [
-            {key: m.get(key) for key in ("sender", "act", "text", "capability", "internal", "conv_state")}
-            for m in messages_of(state)
-        ]
         escalation = state.escalation or {}
         return ConversationInput(
             machine_id=state.machine_id,
             issue=state.issue,
             question=question,
-            messages=messages,
-            allowed_entities=sorted(allowed),
+            messages=exchange(state),
             tier=escalation.get("tier"),
             builder=(escalation.get("recipient") or {}).get("name"),
             machine_type=machine_type,
@@ -540,7 +626,7 @@ class ConversationDesk:
             "it fits the sharing tier and the incident, and what to do next. Prepare a reply if one is called for."
         )
         try:
-            reply = await self._agent(rec.state).answer(self._turn(rec.state, question))
+            reply = await self._agent(rec.state).answer(replace(self._turn(rec.state, question), asked=False))
         except StepFailed as failure:
             log.warning("Run %s: no review: %s", rec.state.run_id, failure.reason)
             return
@@ -631,12 +717,174 @@ class ConversationDesk:
                 fields |= {"status": status, "data": data}
             await self._m.change(rec, step=step, outbox=(*rec.state.outbox, entry), **fields)
 
+    async def _prepare_data(self, rec: RunRecord, entities: list[str]) -> DataSend:
+        """What sending the data of these entities would send, and to whom. Refuses, before anything goes out, what
+        the deployment's tier excludes or what the machine builder is denied. Sends and changes nothing."""
+        state = rec.state
+        capability, files = await self._escalator.entity_files(state.machine_id, entities)
+        receiver = self._receiver(state)
+        name = ((state.escalation or {}).get("recipient") or {}).get("name") or receiver
+        tier = self._escalator.tier
+        what = f"{LABELS[capability]} ({capability})"
+        if capability not in TIERS.get(tier, ()):
+            raise conflict(
+                f"The data-sharing tier {tier} doesn't include {what}, so this data can't go to {name}. "
+                "Nothing was sent.",
+                {"refused": "tier", "tier": tier, "capability": capability},
+            )
+        access = await self._gateway.access(consumer=receiver)
+        status = next((item.get("status") for item in access if item.get("capability") == capability), None)
+        if status == "denied":
+            raise conflict(
+                f"{name} is denied access to {what} on the dataspace, so this data isn't sent. Nothing was sent.",
+                {"refused": "denied", "capability": capability},
+            )
+        preview = {
+            "receiver": {"id": receiver, "name": name},
+            "capability": capability,
+            "label": LABELS[capability],
+            "tier": tier,
+            "entities": entities,
+            "files": [file_name for file_name, _ in files],
+            "access": status,
+            "approval_needed": status not in ALLOWED_ACCESS,
+        }
+        canonical = json.dumps({"run_id": state.run_id, **preview}, sort_keys=True, ensure_ascii=False)
+        preview["digest"] = hashlib.sha256(canonical.encode()).hexdigest()
+        return DataSend(preview, files)
+
+    @staticmethod
+    def _require_confirmation(prepared: DataSend, confirmation: dict[str, Any] | None) -> bool:
+        """Whether the operator keeps the approval for later requests. Refuses, with what would go, a send that
+        the operator hasn't confirmed or confirmed for other data or another machine builder."""
+        preview = prepared.preview
+        if not confirmation:
+            raise Refused(
+                "conflict",
+                f"Confirm which data goes to {preview['receiver']['name']} first. Nothing was sent.",
+                status=428,
+                details={"confirmation_needed": True, "preview": preview},
+            )
+        if confirmation.get("digest") != preview["digest"]:
+            raise conflict(
+                "The confirmation is for other data, another machine builder or another access than what would go "
+                "now. Nothing was sent. Confirm again.",
+                {"confirmation_needed": True, "preview": preview},
+            )
+        return bool(confirmation.get("carry_over"))
+
+    async def _take_back(self, receiver: str, capability: str) -> str | None:
+        """Resets an approval this send set. The reason when that failed."""
+        try:
+            await self._gateway.set_policy(receiver, capability, "reset")
+        except Refused as refused:
+            log.warning("An approval set for one send could not be taken back: %s", refused.message)
+            return refused.message
+        return None
+
+    async def _send_with_data(
+        self, rec: RunRecord, act: str, text: str, prepared: DataSend, carry_over: bool, fields: dict[str, Any]
+    ) -> None:
+        """The data, as a file message of its own, then the text. An approval this send needed is set first and taken
+        back afterwards, unless the operator kept it for later requests; always when the files or the text fail."""
+        state = rec.state
+        preview = prepared.preview
+        receiver, capability, name = preview["receiver"]["id"], preview["capability"], preview["receiver"]["name"]
+        approved_here = preview["approval_needed"]
+        if approved_here:
+            await self._gateway.set_policy(receiver, capability, "approve")
+        try:
+            answer = await self._gateway.send_files(
+                receiver,
+                prepared.files,
+                capability=capability,
+                conversation_id=conversation_of(state),
+                in_reply_to=fields.get("in_reply_to"),
+            )
+        except Refused as refused:
+            if approved_here and (await self._take_back(receiver, capability)) is None:
+                refused.message = f"{refused.message} The approval this send set was taken back."
+            raise
+        text_refused: Refused | None = None
+        step = None
+        try:
+            step = await self._send(rec, act, text, **fields)
+        except Refused as refused:
+            text_refused = refused
+        if not approved_here:
+            approval, said = "unchanged", f"{name} had access to this data already; its access is unchanged."
+        elif carry_over and text_refused is None:
+            approval, said = "kept", f"Approved, and kept for later support requests to {name}, as the operator chose."
+        else:
+            problem = await self._take_back(receiver, capability)
+            if problem is None:
+                approval, said = "taken_back", "Approved for this send only, and taken back after it."
+            else:
+                approval = "take_back_failed"
+                said = f"Approved for this send; taking it back failed ({problem}). Reset it on the Dataspace page."
+        entities = preview["entities"]
+        await self._record_data(
+            rec,
+            answer["message_id"],
+            prepared.files,
+            {
+                "tier": preview["tier"],
+                "recipient": name,
+                "sent": [LABELS[capability]],
+                "entities": entities,
+                "withheld": [],
+                "approval": approval,
+                "decision": f"Sent by the operator, as confirmed: the data of {_counted(len(entities))}. {said}",
+            },
+        )
+        if text_refused is not None:
+            taken = " The approval this send set was taken back." if approval == "taken_back" else ""
+            text_refused.message = (
+                f"The data was sent, but the text was not: {text_refused.message} Send it without data.{taken}"
+            )
+            raise text_refused
+        step["output"]["entities"] = entities
+        await self._store_sent(rec, step)
+
+    async def _record_data(
+        self, rec: RunRecord, message_id: str, files: list[tuple[str, bytes]], output: dict[str, Any]
+    ) -> None:
+        """A step for data that went out, with a copy of exactly the files sent."""
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name, content in files:
+                archive.writestr(name, content)
+        output |= {"files": [name for name, _ in files], "message_id": message_id}
+        if packed.tell() > MAX_STORED_FILE:
+            # Kept as large as a received file may be; what went out is still listed, without a copy.
+            output["copy_not_kept"] = (
+                f"The copy of what was sent is larger than {MAX_STORED_FILE // (1024 * 1024)} MB and was not kept."
+            )
+        else:
+            await self._runs.save_file(message_id, rec.state.run_id, packed.getvalue())
+            output["files_url"] = f"/api/agent/message-files/{rec.state.run_id}/{message_id}"
+        entry = {"message_id": message_id, "status": "pending", "kind": "files"}
+        async with rec.lock:
+            step = self._m.make_step("policy_check", {"approved": True}, output, rec.state.round)
+            status, data = waiting_status(replace(rec.state, steps=(*rec.state.steps, step)))
+            await self._m.change(rec, step=step, status=status, data=data, outbox=(*rec.state.outbox, entry))
+
     async def send_act(
-        self, run_id: str, act: str, text: str, outcome: str | None, in_reply_to: str | None
+        self,
+        run_id: str,
+        act: str,
+        text: str,
+        outcome: str | None,
+        in_reply_to: str | None,
+        entities: list[str] | None = None,
+        confirmation: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         await self._m.ready()
         rec = self._m.record(run_id)
         text = text.strip()
+        entities = list(dict.fromkeys(entities or []))
+        if entities and act not in ("inform", "request"):
+            raise invalid("Only an inform or a request can carry the data of entities.")
         if act == "grant" or act == "deny":
             state = rec.state
             pending = pending_request(state)
@@ -664,6 +912,12 @@ class ConversationDesk:
                 raise conflict(
                     "The machine builder has escalated this conversation, so only it can end the direct contact."
                 )
+            if entities:
+                # Nothing goes out, and no policy changes, before the operator confirmed exactly this data.
+                prepared = await self._prepare_data(rec, entities)
+                carry_over = self._require_confirmation(prepared, confirmation)
+                await self._send_with_data(rec, act, text, prepared, carry_over, fields)
+                return {"status": rec.state.status, "conv_state": last_state(rec.state)}
             step = await self._send(rec, act, text, **fields)
             await self._store_sent(rec, step)
         return {"status": rec.state.status, "conv_state": last_state(rec.state)}
@@ -850,7 +1104,7 @@ class ConversationDesk:
             attributes = request.get("data_request", {}).get("attributes")
             files = await self._escalator.files(rec.state, sharing, attributes) if capability in LABELS else []
             names = [name for name, _ in files]
-            entry = None
+            sent_id = None
             if files:
                 answer = await self._gateway.send_files(
                     receiver,
@@ -859,7 +1113,7 @@ class ConversationDesk:
                     conversation_id=state.conversation_id,
                     in_reply_to=request["message_id"],
                 )
-                entry = {"message_id": answer["message_id"], "status": "pending", "kind": "files"}
+                sent_id = answer["message_id"]
         except Refused as refused:
             async with rec.lock:
                 await self._m.change(
@@ -889,11 +1143,15 @@ class ConversationDesk:
         }
         if capability == HISTORY:
             output["signals"] = _signal_count(files)
+        if capability == ADJACENTS:
+            output["entities"] = _entities_sent(files)
+        if sent_id:
+            await self._record_data(rec, sent_id, files, output)
+            return
         async with rec.lock:
             step = self._m.make_step("policy_check", {"approved": True}, output, rec.state.round)
             status, data = waiting_status(replace(rec.state, steps=(*rec.state.steps, step)))
-            outbox = (*rec.state.outbox, entry) if entry else rec.state.outbox
-            await self._m.change(rec, step=step, status=status, data=data, outbox=outbox)
+            await self._m.change(rec, step=step, status=status, data=data)
 
     async def answer_recommendation(
         self, run_id: str, action: str, message: str, recommendation_id: str | None = None
