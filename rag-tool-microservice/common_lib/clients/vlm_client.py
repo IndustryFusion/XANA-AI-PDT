@@ -73,6 +73,8 @@ class VLMClient:
             "temperature": settings.VLM_TEMPERATURE,
             "stream": False,
         }
+        if settings.VLM_REASONING_EFFORT:
+            payload["reasoning_effort"] = settings.VLM_REASONING_EFFORT
         try:
             resp = requests.post(
                 self.endpoint,
@@ -87,9 +89,20 @@ class VLMClient:
 
         data = resp.json()
         try:
-            return data["choices"][0]["message"]["content"].strip()
+            choice = data["choices"][0]
+            text = (choice["message"].get("content") or "").strip()
         except (KeyError, IndexError, AttributeError) as exc:
             raise ValueError(f"Unexpected VLM response payload: {exc}") from exc
+        if not text:
+            logger.warning(
+                "VLM %s answered with empty text (finish_reason=%s)%s",
+                self.model_name,
+                choice.get("finish_reason"),
+                "; a reasoning model? set VLM_REASONING_EFFORT, e.g. none"
+                if choice.get("finish_reason") == "length" and not settings.VLM_REASONING_EFFORT
+                else "",
+            )
+        return text
 
     def caption_image(
         self,

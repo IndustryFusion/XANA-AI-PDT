@@ -98,6 +98,21 @@ Server-side path ingestion (`/ingest/path`, `/ingest/paths`,
 resolve (symlinks followed) inside it are accepted. Use the base64 upload
 endpoints/tools otherwise.
 
+## Realms
+
+One deployment can keep the documents of several realms apart, for example the realms of an identity
+provider whose users must not see each other's documents. Every route of the structured pipeline and every
+`*_structured` tool of the gateway (and `get_ingestion_job` with `structured`) takes an optional `realm`:
+letters, digits, `.`, `_` and `-`, at most 64. A realm has its own collection, `<STRUCTURED_INDEX_NAME>@<realm>`,
+so storing, listing, searching, describing and deleting with a realm touch only its documents; without one the
+shared index is used as before. A file in two realms is two documents, and deleting it in one keeps the other's
+copy, original file included. The gateway's `describe_doc_structured` sets a document's description, and
+`search_doc_structured` takes `filenames` to search several documents.
+
+The caller sets the realm, as it sets the rest of the request: whoever holds a key decides. A client serving
+users of several realms has to take it from the user's verified identity, never from the user's request; XANA
+takes its own deployment's realm.
+
 ## Add it to opencode as an MCP tool
 
 Once `mcp` is up (Docker Compose above, or port-forwarded from

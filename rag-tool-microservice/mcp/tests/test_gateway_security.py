@@ -29,6 +29,7 @@ READ_TOOLS = {
     "get_ingestion_job",
     "answer_from_doc_structured",
     "search_doc_structured",
+    "describe_models",
 }
 
 

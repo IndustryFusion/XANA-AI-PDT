@@ -31,6 +31,7 @@ import pg8000.dbapi as pg8000
 from common_lib.clients.embedding_client import EmbeddingClient
 from common_lib.documents import Document
 from common_lib.logger import get_logger, log_safe
+from common_lib.realms import REALM_SEPARATOR
 from common_lib.settings import settings
 
 logger = get_logger("rag.pgvector-store")
@@ -603,8 +604,11 @@ class PgVectorStore:
         finally:
             conn.close()
 
-    def fail_orphaned_jobs(self) -> int:
+    def fail_orphaned_jobs(self, include_realms: bool = False) -> int:
         """Mark stale 'processing' rows in this collection as 'failed'.
+
+        With ``include_realms`` the realm collections of this collection
+        (``<collection>@<realm>``, see :mod:`common_lib.realms`) are recovered too.
 
         Called once at service startup to recover from a pod restart that killed
         an in-flight ingestion without writing a terminal status. Only rows with
@@ -613,6 +617,7 @@ class PgVectorStore:
         jobs a sibling replica is still actively processing. Returns the number
         of rows updated.
         """
+        realm_prefix = f"{self.collection_name}{REALM_SEPARATOR}"
         conn = self._connect()
         try:
             cur = conn.cursor()
@@ -620,10 +625,18 @@ class PgVectorStore:
                 f"""
                 UPDATE {_INGESTIONS_TABLE}
                 SET status = %s, error = 'Orphaned by pod restart', updated_at = now()
-                WHERE collection_name = %s AND status = %s
+                WHERE (collection_name = %s OR (%s AND left(collection_name, %s) = %s))
+                  AND status = %s
                   AND (now() - updated_at) > {_STALE_JOB_INTERVAL}
                 """,  # nosec B608
-                (STATUS_FAILED, self.collection_name, STATUS_PROCESSING),
+                (
+                    STATUS_FAILED,
+                    self.collection_name,
+                    include_realms,
+                    len(realm_prefix),
+                    realm_prefix,
+                    STATUS_PROCESSING,
+                ),
             )
             count = cur.rowcount
             conn.commit()
@@ -647,6 +660,23 @@ class PgVectorStore:
                 (self.collection_name, filename),
             )
             return [r[0] for r in cur.fetchall()]
+        finally:
+            conn.close()
+
+    def storage_ref_in_use(self, storage_ref: str) -> bool:
+        """Whether any ingestion, of any collection, still records ``storage_ref``.
+
+        Blobs are keyed by content, so the same file ingested into another
+        collection (the other pipeline, another realm) shares the blob; it may
+        only be deleted once no ingestion row refers to it any more."""
+        conn = self._connect()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                f"SELECT 1 FROM {_INGESTIONS_TABLE} WHERE storage_ref = %s LIMIT 1",  # nosec B608
+                (storage_ref,),
+            )
+            return cur.fetchone() is not None
         finally:
             conn.close()
 

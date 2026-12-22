@@ -118,6 +118,11 @@ def _retrieve_request(method: str, path: str, **kwargs) -> Any:
     return _checked_json(_retrieval_http().request(method, path, **kwargs))
 
 
+def _realm_params(realm: Optional[str]) -> Dict[str, str]:
+    """Query parameters naming the realm, if any. The services check its form."""
+    return {"realm": realm} if realm is not None else {}
+
+
 def create_mcp() -> FastMCP:
     mcp = FastMCP(
         name=settings.MCP_SERVER_NAME,
@@ -273,12 +278,32 @@ def create_mcp() -> FastMCP:
             "'ingest_manual_base64' or 'ingest_doc_structured_base64' "
             "returned; set 'structured' to true for the latter. Returns "
             "{ status, progress, summary, error }, status being 'processing', "
-            "'completed' or 'failed'."
+            "'completed' or 'failed'. For a structured upload into a realm, "
+            "pass the same 'realm'."
         ),
     )
-    def get_ingestion_job(job_id: str, structured: bool = False) -> Dict[str, Any]:
-        prefix = "/structured" if structured else ""
-        return _ingest_request("GET", f"{prefix}/jobs/{quote(job_id, safe='')}")
+    def get_ingestion_job(
+        job_id: str, structured: bool = False, realm: Optional[str] = None
+    ) -> Dict[str, Any]:
+        if not structured:
+            return _ingest_request("GET", f"/jobs/{quote(job_id, safe='')}")
+        return _ingest_request(
+            "GET", f"/structured/jobs/{quote(job_id, safe='')}", params=_realm_params(realm)
+        )
+
+    @mcp.tool(
+        name="describe_models",
+        description=(
+            "The models the knowledge base uses, per stage: embedding (indexing "
+            "and search), vlm (figure captions, document descriptions and "
+            "answers) and reranker, each with its provider, its model and "
+            "whether its endpoint lists it ('available': true, false, or null "
+            "when the endpoint offers no model list). Reads only."
+        ),
+    )
+    def describe_models() -> Dict[str, Any]:
+        health = _retrieve_request("GET", "/health", params={"models": "true"})
+        return {stage: health.get(stage) or {} for stage in ("embedding", "vlm", "reranker")}
 
     # ---------------------------- Management ----------------------------- #
     @mcp.tool(
@@ -328,7 +353,8 @@ def create_mcp() -> FastMCP:
             "recognition) and figures (layout-aware detection) than the "
             "default 'answer_from_manuals'. Sources include a section "
             "'breadcrumb' (e.g. '4.3 Nozzle Replacement') alongside filename "
-            "and page. Returns { answer, sources }."
+            "and page. Optional 'realm' answers from that realm's documents "
+            "only. Returns { answer, sources }."
         ),
     )
     def answer_from_doc_structured(
@@ -336,8 +362,9 @@ def create_mcp() -> FastMCP:
         top_k: Optional[int] = None,
         top_n: Optional[int] = None,
         filename: Optional[str] = None,
+        realm: Optional[str] = None,
     ) -> Dict[str, Any]:
-        body = {"query": query, "top_k": top_k, "top_n": top_n, "filename": filename}
+        body = {"query": query, "top_k": top_k, "top_n": top_n, "filename": filename, "realm": realm}
         return _retrieve_request("POST", "/structured/answer", json=body)
 
     @mcp.tool(
@@ -347,7 +374,8 @@ def create_mcp() -> FastMCP:
             "variant of 'search_doc'. Retrieves reranked evidence passages from "
             "the structured pipeline's index, each carrying its section "
             "breadcrumb/heading path plus filename and page. Optional "
-            "'filename' restricts to one document."
+            "'filename' restricts to one document, 'filenames' to several. "
+            "Optional 'realm' searches that realm's documents only."
         ),
     )
     def search_doc_structured(
@@ -355,8 +383,17 @@ def create_mcp() -> FastMCP:
         top_k: Optional[int] = None,
         top_n: Optional[int] = None,
         filename: Optional[str] = None,
+        filenames: Optional[List[str]] = None,
+        realm: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        body = {"query": query, "top_k": top_k, "top_n": top_n, "filename": filename}
+        body = {
+            "query": query,
+            "top_k": top_k,
+            "top_n": top_n,
+            "filename": filename,
+            "filenames": filenames,
+            "realm": realm,
+        }
         return _retrieve_request("POST", "/structured/retrieve", json=body)
 
     @mcp.tool(
@@ -373,8 +410,10 @@ def create_mcp() -> FastMCP:
             "detected."
         ),
     )
-    def ingest_doc_structured_path(file_path: str) -> Dict[str, Any]:
-        return _ingest_request("POST", "/structured/ingest/path", json={"file_path": file_path})
+    def ingest_doc_structured_path(file_path: str, realm: Optional[str] = None) -> Dict[str, Any]:
+        return _ingest_request(
+            "POST", "/structured/ingest/path", json={"file_path": file_path, "realm": realm}
+        )
 
     @mcp.tool(
         name="ingest_doc_structured_base64",
@@ -386,36 +425,65 @@ def create_mcp() -> FastMCP:
             "'ingest_manual_base64' whenever table/figure accuracy matters. "
             "Provide 'filename' (its extension selects the parser) and "
             "'file_base64'. Works in the background: returns a 'job_id', ask "
-            "for its result with 'get_ingestion_job' and 'structured' true."
+            "for its result with 'get_ingestion_job' and 'structured' true. "
+            "Optional 'realm' stores it in that realm's collection."
         ),
     )
-    def ingest_doc_structured_base64(filename: str, file_base64: str) -> Dict[str, Any]:
+    def ingest_doc_structured_base64(
+        filename: str, file_base64: str, realm: Optional[str] = None
+    ) -> Dict[str, Any]:
         return _ingest_request(
             "POST",
             "/structured/ingest/base64",
-            json={"filename": filename, "file_base64": file_base64},
+            json={"filename": filename, "file_base64": file_base64, "realm": realm},
         )
 
     @mcp.tool(
         name="list_docs_structured",
         description=(
             "List the documents ingested via the structured pipeline "
-            "('ingest_doc_structured_*')."
+            "('ingest_doc_structured_*'), with status, chunk count and "
+            "description. Optional 'realm' lists that realm's documents."
         ),
     )
-    def list_docs_structured() -> List[Dict[str, Any]]:
-        return _ingest_request("GET", "/structured/documents")
+    def list_docs_structured(realm: Optional[str] = None) -> List[Dict[str, Any]]:
+        return _ingest_request("GET", "/structured/documents", params=_realm_params(realm))
+
+    @mcp.tool(
+        name="describe_doc_structured",
+        auth=require_scopes(SCOPE_WRITE),
+        description=(
+            "Set the description of a document of the structured pipeline, "
+            "for example the machine type it covers, so that a client can "
+            "choose the documents to search. Optional 'realm' as for the "
+            "upload."
+        ),
+    )
+    def describe_doc_structured(
+        filename: str, description: str, realm: Optional[str] = None
+    ) -> Dict[str, Any]:
+        return _ingest_request(
+            "PATCH",
+            f"/structured/documents/{quote(filename, safe='')}",
+            json={"description": description},
+            params=_realm_params(realm),
+        )
 
     @mcp.tool(
         name="delete_doc_structured",
         auth=require_scopes(SCOPE_WRITE),
         description=(
             "Remove a document (all its records) of the structured pipeline by "
-            "filename, as 'list_docs_structured' names it."
+            "filename, as 'list_docs_structured' names it. Optional 'realm' "
+            "as for the upload."
         ),
     )
-    def delete_doc_structured(filename: str) -> Dict[str, Any]:
-        return _ingest_request("DELETE", f"/structured/documents/{quote(filename, safe='')}")
+    def delete_doc_structured(filename: str, realm: Optional[str] = None) -> Dict[str, Any]:
+        return _ingest_request(
+            "DELETE",
+            f"/structured/documents/{quote(filename, safe='')}",
+            params=_realm_params(realm),
+        )
 
     logger.info(
         "MCP knowledge tool ready -> ingestion=%s retrieval=%s (server '%s')",

@@ -18,7 +18,9 @@ from pydantic import BaseModel, Field
 
 from common_lib.api_utils import internal_error
 from common_lib.logger import get_logger
+from common_lib.realms import REALM_PATTERN, realm_collection
 from common_lib.settings import settings
+from common_lib.store.pgvector_store import PgVectorStore
 
 from .retrieval.structured_pipeline import StructuredRetrievalPipeline
 
@@ -26,14 +28,30 @@ logger = get_logger("retrieval.structured-api")
 
 router = APIRouter(prefix="/structured", tags=["Structured (recommended)"])
 
-_retrieval: StructuredRetrievalPipeline | None = None
+# One pipeline per collection: the index itself and each realm's collection
+# (see common_lib.realms). Realm pipelines share the first one's model clients.
+_retrievals: Dict[str, StructuredRetrievalPipeline] = {}
 
 
-def get_retrieval() -> StructuredRetrievalPipeline:
-    global _retrieval
-    if _retrieval is None:
-        _retrieval = StructuredRetrievalPipeline()
-    return _retrieval
+def get_retrieval(realm: Optional[str] = None) -> StructuredRetrievalPipeline:
+    collection = realm_collection(settings.STRUCTURED_INDEX_NAME, realm)
+    if collection not in _retrievals:
+        first = next(iter(_retrievals.values()), None)
+        if first is None:
+            pipeline = StructuredRetrievalPipeline()
+            if realm:
+                pipeline.store = PgVectorStore(
+                    embedding_client=pipeline.embedding, collection_name=collection
+                )
+        else:
+            pipeline = StructuredRetrievalPipeline(
+                store=PgVectorStore(embedding_client=first.embedding, collection_name=collection),
+                embedding_client=first.embedding,
+                reranker_client=first.reranker,
+                vlm_client=first.vlm,
+            )
+        _retrievals[collection] = pipeline
+    return _retrievals[collection]
 
 
 # --------------------------------------------------------------------------- #
@@ -53,6 +71,11 @@ class StructuredRetrieveRequest(BaseModel):
     )
     include_images: bool = Field(
         False, description="Include image_base64 in results (diagnostic/UI use only)."
+    )
+    realm: Optional[str] = Field(
+        None,
+        pattern=REALM_PATTERN,
+        description="Search only this realm's collection; none: the shared index.",
     )
 
 
@@ -76,7 +99,7 @@ def _build_where(req: StructuredRetrieveRequest) -> Optional[Dict]:
 def retrieve(req: StructuredRetrieveRequest) -> List[Dict[str, Any]]:
     where = _build_where(req)
     try:
-        results = get_retrieval().retrieve(
+        results = get_retrieval(req.realm).retrieve(
             req.query, top_k=req.top_k, top_n=req.top_n, where=where
         )
     except Exception as exc:  # noqa: BLE001
@@ -94,7 +117,7 @@ def retrieve(req: StructuredRetrieveRequest) -> List[Dict[str, Any]]:
 def answer(req: StructuredRetrieveRequest) -> Dict[str, Any]:
     where = _build_where(req)
     try:
-        return get_retrieval().answer(
+        return get_retrieval(req.realm).answer(
             req.query, top_k=req.top_k, top_n=req.top_n, where=where
         )
     except Exception as exc:  # noqa: BLE001

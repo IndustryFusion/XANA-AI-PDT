@@ -143,6 +143,10 @@ class Settings(BaseSettings):
     VLM_PROVIDER_NAME: str = ""
     VLM_MAX_TOKENS: int = 1024
     VLM_TEMPERATURE: float = 0.1
+    # Sent as the OpenAI API's `reasoning_effort` when set. A reasoning ("thinking") model, such as gemma4 on
+    # Ollama, otherwise spends the token budget on its reasoning and answers with empty text: no caption, no
+    # document description. "none" turns the reasoning off on Ollama; empty sends nothing (other providers).
+    VLM_REASONING_EFFORT: str = ""
 
     # Local / self-hosted VLM (bring-your-own)
     VLM_ENDPOINT: str = "https://your-vlm-host/v1/chat/completions"

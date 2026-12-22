@@ -8,6 +8,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict
 
+from fastmcp.server import http as fastmcp_http
+from mcp.server.transport_security import RequestBodyLimitMiddleware
 from starlette.middleware import Middleware
 from starlette.responses import JSONResponse
 
@@ -55,8 +57,32 @@ class BodySizeLimitMiddleware:
             await too_large(scope, receive, send)
 
 
+def allow_requests_up_to(max_bytes: int) -> None:
+    """Make the MCP transport accept bodies up to ``max_bytes``.
+
+    The MCP SDK's session manager refuses bodies above 4 MiB on its own (its
+    ``max_request_body_size``), and fastmcp builds it without passing one, so an
+    upload of a document above about 3 MB failed with 413 whatever
+    ``MCP_MAX_REQUEST_BYTES`` said. ``BodySizeLimitMiddleware`` stays the limit
+    that counts; this only lifts the SDK's own to the same value."""
+    manager = fastmcp_http.FastMCPStreamableHTTPSessionManager
+    if getattr(manager, "_rag_max_bytes", None) == max_bytes:
+        return
+    original = getattr(manager, "_rag_original_init", manager.__init__)
+
+    def init(self: Any, *args: Any, **kwargs: Any) -> None:
+        original(self, *args, **kwargs)
+        self.max_request_body_size = max_bytes
+        self.asgi_app = RequestBodyLimitMiddleware(self._handle_request, max_bytes)
+
+    manager._rag_original_init = original
+    manager._rag_max_bytes = max_bytes
+    manager.__init__ = init
+
+
 def main() -> None:
     server = get_mcp()
+    allow_requests_up_to(settings.MCP_MAX_REQUEST_BYTES)
     logger.info(
         "Starting RAG MCP proxy on http://%s:%d%s -> ingestion=%s retrieval=%s",
         settings.MCP_HOST,

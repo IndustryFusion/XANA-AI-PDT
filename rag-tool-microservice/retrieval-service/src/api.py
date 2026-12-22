@@ -26,6 +26,7 @@ from common_lib.api_utils import (
     rate_limit,
     require_read_access,
 )
+from common_lib.clients.model_list import model_listed
 from common_lib.clients.reranker_client import RerankerClient, reranker_status
 from common_lib.logger import get_logger
 from common_lib.settings import settings
@@ -99,9 +100,11 @@ class AnswerResponse(BaseModel):
 # Service
 # --------------------------------------------------------------------------- #
 @app.get("/health", tags=["Service"], summary="Health check")
-def health(request: Request, probe: bool = False) -> Dict[str, Any]:
+def health(request: Request, probe: bool = False, models: bool = False) -> Dict[str, Any]:
     """Public liveness answer. Callers with a key also get the configured
-    backends, and with ``?probe=true`` a live test call to the reranker."""
+    backends, with ``?probe=true`` a live test call to the reranker, and with
+    ``?models=true`` whether each model's endpoint lists it (``available``:
+    true, false, or null when the endpoint offers no model list)."""
     if not is_authorized(request):
         return {"status": "healthy"}
     if probe and settings.ENABLE_RERANKER:
@@ -111,15 +114,23 @@ def health(request: Request, probe: bool = False) -> Dict[str, Any]:
     rnk = settings.resolve_reranker()
     rnk_placeholder = "your-reranker-host" in rnk.endpoint
     rnk_last = reranker_status()
+
+    def listed(provider: Any) -> Dict[str, Any]:
+        if not models:
+            return {}
+        return {"available": model_listed(provider.endpoint, provider.model_name, provider.api_key)}
+
     return {
         "status": "healthy",
         "embedding": {
             "provider": emb.provider_name,
             "model": emb.model_name,
+            **listed(emb),
         },
         "vlm": {
             "provider": vlm.provider_name,
             "model": vlm.model_name,
+            **listed(vlm),
         },
         "reranker": {
             "enabled": settings.ENABLE_RERANKER,
@@ -130,6 +141,7 @@ def health(request: Request, probe: bool = False) -> Dict[str, Any]:
             # results fell back to plain vector-search order.
             "last_call_ok": rnk_last["ok"],
             "last_error": rnk_last["error"],
+            **(listed(rnk) if settings.ENABLE_RERANKER and not rnk_placeholder else {}),
         },
     }
 

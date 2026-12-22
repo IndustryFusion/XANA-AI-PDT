@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -132,6 +133,7 @@ class StructuredIngestionPipeline:
         )
         self.vlm = vlm_client or VLMClient()
         self.chunker = StructuralChunker()
+        self._since: Dict[str, str] = {}  # when each running ingestion's stage began
         # Optional: original-file storage (bring-your-own SeaweedFS). Only
         # constructed when explicitly enabled so ingestion keeps working
         # exactly as before (temp file, deleted after parsing) by default.
@@ -234,19 +236,17 @@ class StructuredIngestionPipeline:
             # Ollama doesn't evict it from memory (default keep-alive is 5 min).
             self.embedding.warmup()
             if not self._docling_models_cached():
-                self.store.update_progress(content_hash, {"stage": "downloading_models"})
+                self._stage(content_hash, "downloading_models")
             else:
-                self.store.update_progress(content_hash, {"stage": "parsing"})
+                self._stage(content_hash, "parsing")
             parsed = parse_document(doc_path)
 
-            self.store.update_progress(content_hash, {"stage": "chunking"})
+            self._stage(content_hash, "chunking")
             chunked = self.chunker.chunk(parsed)
 
             n_text = len(chunked.text_chunks)
             n_images = len(chunked.images or [])
-            self.store.update_progress(content_hash, {
-                "stage": "embedding", "done": 0, "total": n_text + n_images,
-            })
+            self._stage(content_hash, "embedding", done=0, total=n_text + n_images)
 
             summary = self._ingest_chunked(
                 chunked,
@@ -261,6 +261,7 @@ class StructuredIngestionPipeline:
             self.store.fail_ingestion(content_hash, public_error(exc))
             logger.error("Background ingestion failed for %s: %s", doc_path.name, exc)
         finally:
+            self._since.pop(content_hash, None)
             remove_temp_upload(doc_path)
 
     # ------------------------------------------------------------------ #
@@ -281,6 +282,7 @@ class StructuredIngestionPipeline:
         # the retrieval agent can select only relevant documents per machine.
         description: str = ""
         if chunked.text_chunks:
+            self._stage(content_hash, "describing")
             seed_text = "\n\n".join(c.text for c in chunked.text_chunks[:5])
             try:
                 description = self.vlm.summarize_document(seed_text)
@@ -291,7 +293,7 @@ class StructuredIngestionPipeline:
             "filename": chunked.filename,
             "pages": chunked.num_pages,
             "converter": converter,
-            "collection": settings.STRUCTURED_INDEX_NAME,
+            "collection": self.store.collection_name,
             "text_chunks_ingested": len(text_ids),
             "image_records_ingested": len(image_ids),
             "sections": len(
@@ -312,8 +314,21 @@ class StructuredIngestionPipeline:
             return
         try:
             self.store.update_progress(
-                content_hash, {"stage": "embedding", "done": done, "total": total}
+                content_hash,
+                {"stage": "embedding", "done": done, "total": total, "since": self._since.get(content_hash)},
             )
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("Progress update failed for %s: %s", content_hash, exc)
+
+    def _stage(self, content_hash: str | None, stage: str, **extra: Any) -> None:
+        """Records the stage an ingestion is in, with when it began, so a client can show what is going on
+        during the long steps that have no count (parsing a large PDF takes minutes). Best effort."""
+        if not content_hash:
+            return
+        since = datetime.now(timezone.utc).isoformat()
+        self._since[content_hash] = since
+        try:
+            self.store.update_progress(content_hash, {"stage": stage, "since": since, **extra})
         except Exception as exc:  # noqa: BLE001
             logger.debug("Progress update failed for %s: %s", content_hash, exc)
 

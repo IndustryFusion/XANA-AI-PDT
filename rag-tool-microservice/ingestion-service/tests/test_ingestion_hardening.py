@@ -269,6 +269,7 @@ def test_delete_removes_db_rows_before_blobs_and_tolerates_blob_failure():
     store = order.store
     store.get_storage_refs.return_value = ["/rag/abc.pdf"]
     store.delete_document.return_value = 4
+    store.storage_ref_in_use.return_value = False
     storage = order.storage
     storage.delete.side_effect = RuntimeError("filer down")
 
@@ -284,6 +285,24 @@ def test_delete_removes_db_rows_before_blobs_and_tolerates_blob_failure():
     assert order.mock_calls.index(call.store.delete_document("m.pdf")) < order.mock_calls.index(
         call.storage.delete("/rag/abc.pdf")
     )
+
+
+def test_delete_keeps_a_blob_that_another_collection_still_records():
+    store = MagicMock()
+    store.get_storage_refs.return_value = ["/rag/shared.pdf", "/rag/own.pdf"]
+    store.delete_document.return_value = 2
+    store.storage_ref_in_use.side_effect = lambda ref: ref == "/rag/shared.pdf"
+    storage = MagicMock()
+
+    with (
+        patch("src.structured_api.get_store", return_value=store),
+        patch("src.structured_api.get_storage", return_value=storage),
+        patch.object(settings, "ENABLE_SEAWEEDFS", True),
+    ):
+        resp = client.delete("/structured/documents/m.pdf?realm=plant-a")
+
+    assert resp.status_code == 200
+    storage.delete.assert_called_once_with("/rag/own.pdf")
 
 
 def test_500_does_not_leak_exception_text():

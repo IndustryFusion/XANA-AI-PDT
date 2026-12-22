@@ -55,7 +55,7 @@ async def lifespan(app: FastAPI):
             from common_lib.settings import settings as s
             from common_lib.store.pgvector_store import PgVectorStore as PV
             structured_store = PV(collection_name=s.STRUCTURED_INDEX_NAME)
-            n2 = structured_store.fail_orphaned_jobs()
+            n2 = structured_store.fail_orphaned_jobs(include_realms=True)
             if n2:
                 logger.warning("Marked %d orphaned structured job(s) as failed on startup", n2)
         except Exception as exc:  # noqa: BLE001

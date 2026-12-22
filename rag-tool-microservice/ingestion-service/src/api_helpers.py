@@ -35,12 +35,16 @@ def delete_with_blobs(
     """Delete the DB rows first, then best-effort delete the original blobs.
 
     The storage refs are read before the rows go away; if the DB delete
-    fails nothing has been lost. A failed blob delete only leaves an orphan
+    fails nothing has been lost. A blob another collection still records is
+    kept. A failed blob delete only leaves an orphan
     blob behind (logged), never a DB row pointing at missing bytes.
     """
     storage_refs = store.get_storage_refs(filename) if settings.ENABLE_SEAWEEDFS else []
     deleted = store.delete_document(filename)
     for storage_ref in storage_refs:
+        # The same bytes in another collection (pipeline or realm) share the blob.
+        if store.storage_ref_in_use(storage_ref):
+            continue
         try:
             storage_factory().delete(storage_ref)
         except Exception as exc:  # noqa: BLE001

@@ -24,6 +24,7 @@ def _mock_settings():
         api_key=None,
     )
     s.VLM_TEMPERATURE = 0.0
+    s.VLM_REASONING_EFFORT = ""
     s.REQUEST_TIMEOUT_SECONDS = 30
     return s
 
