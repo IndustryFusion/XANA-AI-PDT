@@ -1,0 +1,17 @@
+{
+  "method": "GET",
+  "path": "/api/manuals",
+  "status": 200,
+  "body": [
+    {
+      "name": "recorded-mxuetnz3.md",
+      "status": "done",
+      "uploaded_at": "2026-12-19T12:45:44.261998+00:00",
+      "chunks": 2,
+      "description": "Hydraulic press P-200",
+      "error": null,
+      "job_id": null,
+      "progress": null
+    }
+  ]
+}

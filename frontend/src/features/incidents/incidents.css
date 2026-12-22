@@ -168,6 +168,8 @@
 .step__kind { font-weight: 600; }
 .step__time { font-size: var(--text-xs); }
 .step__summary { overflow-wrap: anywhere; }
+.step__passages { font-size: var(--text-sm); display: flex; flex-direction: column; gap: var(--space-1); overflow-wrap: anywhere; }
+.step__references { font-size: var(--text-sm); overflow-wrap: anywhere; }
 
 .step__toggle {
   align-self: flex-start;

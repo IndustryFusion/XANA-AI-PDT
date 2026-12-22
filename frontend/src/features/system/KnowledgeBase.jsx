@@ -15,26 +15,34 @@
 //
 
 import { useEffect, useId, useState } from 'react'
+import { useManualsAccess } from '../../app/session'
 import { knowledgeBase } from '../../data'
 import { useData } from '../../data/useData'
 import { Button, Card, DataView, EmptyState, ErrorState, LoadingState, StatusBadge, useToast } from '../../ui/components'
 import { formatDate, formatSize } from '../../ui/format'
 import { ConfirmDialog } from '../../ui/structured'
-import { ACCEPT, ACTIVE_INGEST, documentProblem, INGEST_POLL_MS, PIPELINE_INFO, readAsDataUrl } from './documents'
+import { ACCEPT, ACTIVE_INGEST, DEFAULT_PASSAGES, documentProblem, INGEST_POLL_MS, ingestStage, MAX_PASSAGES, readAsDataUrl } from './documents'
 
 /**
- * Knowledge base: documents of the selected ingestion pipeline, upload by
- * drop or file picker with progress, description edit, delete, and a test
- * query showing the ranked passages retrieval returns.
+ * Machine manuals of the operator's realm: the documents with their ingestion, upload by drop or file picker with
+ * progress, description edit, delete, and a test query showing the passages the agent would find. Who may not
+ * change the manuals sees them without the controls that would.
  */
 export default function KnowledgeBase() {
-  const [pipeline, setPipeline] = useState('base')
-  const docs = useData('knowledgeBase', 'listDocuments', [{ pipeline }])
+  const access = useManualsAccess()
+  return access.may ? <Manuals mayChange={access.mayChange} /> : (
+    <Card title="Documents (RAG)" className="knowledge-base">
+      <p className="muted">{access.reason}</p>
+    </Card>
+  )
+}
+
+function Manuals({ mayChange }) {
+  const docs = useData('knowledgeBase', 'listDocuments', [])
   const jobs = useIngestJobs(docs)
   const [refused, setRefused] = useState([])
   const [deleting, setDeleting] = useState(null)
   const notify = useToast()
-  const info = PIPELINE_INFO.find((p) => p.id === pipeline)
 
   async function addFiles(fileList) {
     const problems = []
@@ -47,7 +55,7 @@ export default function KnowledgeBase() {
       }
       try {
         const dataUrl = await readAsDataUrl(file)
-        await knowledgeBase.uploadDocument({ file: { name: file.name, type: file.type, size: file.size, dataUrl }, pipeline })
+        await knowledgeBase.uploadDocument({ file: { name: file.name, type: file.type, size: file.size, dataUrl } })
         added++
       } catch (err) {
         problems.push(`${file.name} was not uploaded: ${err.message}`)
@@ -55,29 +63,21 @@ export default function KnowledgeBase() {
     }
     setRefused(problems)
     if (added) {
-      notify(`${added} ${added === 1 ? 'document' : 'documents'} added to the ${info.label.toLowerCase()}; ingestion started.`)
+      notify(`${added} ${added === 1 ? 'document' : 'documents'} added to the documents (RAG); ingestion started.`)
       docs.refresh()
     }
   }
 
   return (
-    <Card title="Knowledge base" className="knowledge-base">
+    <Card title="Documents (RAG)" className="knowledge-base">
       <div className="stack">
-        <p className="muted">Manuals, maintenance procedures and specification sheets the agent retrieves from when it reasons about an incident.</p>
-        <fieldset className="pipeline-switch">
-          <legend className="field__label">Ingestion pipeline</legend>
-          {PIPELINE_INFO.map((p) => (
-            <label key={p.id} className="pipeline-option">
-              <input type="radio" name="kb-pipeline" value={p.id} checked={pipeline === p.id} onChange={() => { setPipeline(p.id); setRefused([]) }} />
-              <span className="pipeline-option__text">
-                <strong>{p.label}</strong>
-                <span className="muted">{p.description}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        <p className="muted">
+          Manuals, maintenance procedures and specification sheets of your realm. The agent searches them when it
+          diagnoses a machine and names the ones it relied on. Documents are indexed by section, with their tables
+          and figures; a description of what a document covers, such as the machine type, helps the agent choose it.
+        </p>
 
-        <DropZone onFiles={addFiles} pipelineLabel={info.label} />
+        {mayChange && <DropZone onFiles={addFiles} />}
         {refused.length > 0 && (
           <div className="form-error" role="alert">
             <ul className="plain-list" aria-label="Files not added">
@@ -90,18 +90,21 @@ export default function KnowledgeBase() {
           result={docs}
           errorTitle="Could not load the documents"
           isEmpty={(list) => list.length === 0}
-          empty={<EmptyState title="No documents have been ingested yet.">Drop documents above or choose files to add them to the {info.label.toLowerCase()}.</EmptyState>}
+          empty={(
+            <EmptyState title="No documents have been uploaded yet.">
+              {mayChange ? 'Drop documents above or choose files to add them.' : 'A Factory-Admin or tenant superuser can add them.'}
+            </EmptyState>
+          )}
         >
           {(list) => (
             <DocumentTable
-              key={pipeline} documents={list} jobs={jobs} pipeline={pipeline}
-              caption={`Documents in the ${info.label.toLowerCase()}`}
+              documents={list} jobs={jobs} mayChange={mayChange} caption="Documents (RAG)"
               onChanged={docs.refresh} onDelete={setDeleting}
             />
           )}
         </DataView>
 
-        <TestQuery key={pipeline} pipeline={pipeline} pipelineLabel={info.label} />
+        <TestQuery />
       </div>
       <ConfirmDialog
         open={!!deleting}
@@ -110,12 +113,12 @@ export default function KnowledgeBase() {
         variant="danger"
         onClose={() => setDeleting(null)}
         onConfirm={async () => {
-          await knowledgeBase.deleteDocument(deleting.name, { pipeline: deleting.pipeline })
+          await knowledgeBase.deleteDocument(deleting.name)
           notify(`${deleting.name} was deleted.`)
           docs.refresh()
         }}
       >
-        {deleting && <p>{deleting.name} is removed from the {PIPELINE_INFO.find((p) => p.id === deleting.pipeline)?.label.toLowerCase()}; retrieval no longer returns its passages.</p>}
+        {deleting && <p>{deleting.name} is removed from the documents (RAG); the agent no longer finds its passages.</p>}
       </ConfirmDialog>
     </Card>
   )
@@ -145,7 +148,7 @@ function useIngestJobs(docs) {
   return jobs
 }
 
-function DropZone({ onFiles, pipelineLabel }) {
+function DropZone({ onFiles }) {
   const [dragging, setDragging] = useState(false)
   const inputId = useId()
   const hintId = useId()
@@ -165,8 +168,8 @@ function DropZone({ onFiles, pipelineLabel }) {
       onDragLeave={() => setDragging(false)}
       onDrop={drop}
     >
-      <p className="drop-zone__title">Drop documents here to add them to the {pipelineLabel.toLowerCase()}</p>
-      <p id={hintId} className="muted">PDF, Word (.docx) or Markdown, up to 50 MB each.</p>
+      <p className="drop-zone__title">Drop documents here to add them</p>
+      <p id={hintId} className="muted">PDF, Word (.docx), PowerPoint (.pptx), HTML or Markdown, up to 45 MB each.</p>
       <label className="field drop-zone__picker" htmlFor={inputId}>
         <span className="field__label">Or choose files</span>
         <input
@@ -178,7 +181,7 @@ function DropZone({ onFiles, pipelineLabel }) {
   )
 }
 
-function DocumentTable({ documents, jobs, pipeline, caption, onChanged, onDelete }) {
+function DocumentTable({ documents, jobs, mayChange, caption, onChanged, onDelete }) {
   return (
     <div className="table-wrap">
       <table className="table document-table">
@@ -190,34 +193,29 @@ function DocumentTable({ documents, jobs, pipeline, caption, onChanged, onDelete
             <th scope="col">Added</th>
             <th scope="col">Chunks</th>
             <th scope="col">Description</th>
-            <th scope="col"><span className="visually-hidden">Actions</span></th>
+            {mayChange && <th scope="col"><span className="visually-hidden">Actions</span></th>}
           </tr>
         </thead>
         <tbody>
           {documents.map((d) => {
             const job = d.jobId ? jobs[d.jobId] : null
             const status = job && ACTIVE_INGEST.includes(d.status) ? job.status : d.status
-            const progress = job?.progress ?? d.progress
+            const running = job && ACTIVE_INGEST.includes(d.status) ? { ...d, ...job } : d
             return (
               <tr key={d.name} data-document={d.name}>
                 <th scope="row">
                   {d.name}
-                  <span className="muted document-table__size">{formatSize(d.size)}</span>
+                  {d.size != null && <span className="muted document-table__size">{formatSize(d.size)}</span>}
                 </th>
                 <td>
                   <StatusBadge kind="ingest" value={status} />
-                  {ACTIVE_INGEST.includes(status) && progress != null && (
-                    <span className="ingest-progress">
-                      <progress max="100" value={Math.round(progress * 100)} aria-label={`Ingestion progress of ${d.name}`} />
-                      <span>{Math.round(progress * 100)} %</span>
-                    </span>
-                  )}
+                  {ACTIVE_INGEST.includes(status) && <IngestProgress name={d.name} state={{ ...running, status }} />}
                   {status === 'failed' && d.error && <span className="field__error document-table__error">{d.error}</span>}
                 </td>
-                <td><time dateTime={d.uploadedAt}>{formatDate(d.uploadedAt)}</time></td>
+                <td>{d.uploadedAt ? <time dateTime={d.uploadedAt}>{formatDate(d.uploadedAt)}</time> : <span className="muted">—</span>}</td>
                 <td>{d.status === 'done' ? d.chunks : <span className="muted">—</span>}</td>
-                <td><Description document={d} pipeline={pipeline} onSaved={onChanged} /></td>
-                <td><Button size="sm" onClick={() => onDelete(d)} aria-label={`Delete ${d.name}`}>Delete…</Button></td>
+                <td><Description document={d} mayChange={mayChange} onSaved={onChanged} /></td>
+                {mayChange && <td><Button size="sm" onClick={() => onDelete(d)} aria-label={`Delete ${d.name}`}>Delete…</Button></td>}
               </tr>
             )
           })}
@@ -227,7 +225,34 @@ function DocumentTable({ documents, jobs, pipeline, caption, onChanged, onDelete
   )
 }
 
-function Description({ document: doc, pipeline, onSaved }) {
+/**
+ * The step a running ingestion is in, its count while indexing and how long the step has run, with a bar: filled
+ * by the count while indexing, moving while no count is known (reading a large PDF takes minutes).
+ */
+function IngestProgress({ name, state }) {
+  const now = useNow(1000)
+  const { text, fraction } = ingestStage(state.status === 'queued' ? { ...state, stage: state.stage ?? 'queued' } : state, now)
+  return (
+    <span className="ingest-progress" data-stage={state.stage ?? 'queued'}>
+      {fraction != null
+        ? <progress max="100" value={Math.round(fraction * 100)} aria-label={`Ingestion progress of ${name}`} />
+        : <progress aria-label={`Ingestion of ${name} is going on`} />}
+      <span>{text}</span>
+    </span>
+  )
+}
+
+/** The current time, renewed every `ms`, so a duration on screen keeps counting. */
+function useNow(ms) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(id)
+  }, [ms])
+  return now
+}
+
+function Description({ document: doc, mayChange, onSaved }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(doc.description)
   const [busy, setBusy] = useState(false)
@@ -239,7 +264,7 @@ function Description({ document: doc, pipeline, onSaved }) {
     setBusy(true)
     setError(null)
     try {
-      await knowledgeBase.updateDescription(doc.name, text, { pipeline })
+      await knowledgeBase.updateDescription(doc.name, text)
       setEditing(false)
       onSaved()
     } catch (err) {
@@ -253,7 +278,7 @@ function Description({ document: doc, pipeline, onSaved }) {
     return (
       <div className="description">
         {doc.description ? <span>{doc.description}</span> : <span className="muted">No description.</span>}
-        <Button size="sm" variant="ghost" onClick={() => { setText(doc.description); setEditing(true) }} aria-label={`Edit description of ${doc.name}`}>Edit</Button>
+        {mayChange && <Button size="sm" variant="ghost" onClick={() => { setText(doc.description); setEditing(true) }} aria-label={`Edit description of ${doc.name}`}>Edit</Button>}
       </div>
     )
   }
@@ -270,10 +295,14 @@ function Description({ document: doc, pipeline, onSaved }) {
   )
 }
 
-function TestQuery({ pipeline, pipelineLabel }) {
+function TestQuery() {
   const [text, setText] = useState('')
+  const [limit, setLimit] = useState(String(DEFAULT_PASSAGES))
   const [state, setState] = useState({ status: 'idle' })
   const inputId = useId()
+  const limitId = useId()
+  const count = Number(limit)
+  const countValid = Number.isInteger(count) && count >= 1 && count <= MAX_PASSAGES
 
   async function run(e) {
     e.preventDefault()
@@ -281,9 +310,13 @@ function TestQuery({ pipeline, pipelineLabel }) {
       setState({ status: 'invalid' })
       return
     }
+    if (!countValid) {
+      setState({ status: 'invalid_limit' })
+      return
+    }
     setState({ status: 'loading' })
     try {
-      setState({ status: 'success', results: await knowledgeBase.query({ text, pipeline }) })
+      setState({ status: 'success', results: await knowledgeBase.query({ text, limit: count }) })
     } catch (error) {
       setState({ status: 'error', error })
     }
@@ -297,10 +330,20 @@ function TestQuery({ pipeline, pipelineLabel }) {
           <label className="field__label" htmlFor={inputId}>Question</label>
           <input id={inputId} type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="e.g. burr on 3 mm steel" aria-invalid={state.status === 'invalid' ? 'true' : undefined} />
         </div>
+        <div className="field test-query__limit">
+          <label className="field__label" htmlFor={limitId}>Passages</label>
+          <input
+            id={limitId} type="number" inputMode="numeric" min="1" max={MAX_PASSAGES} step="1" value={limit}
+            onChange={(e) => setLimit(e.target.value)} aria-invalid={state.status === 'invalid_limit' ? 'true' : undefined}
+            aria-describedby={`${limitId}-hint`}
+          />
+          <span id={`${limitId}-hint`} className="visually-hidden">How many passages to show, 1 to {MAX_PASSAGES}</span>
+        </div>
         <Button type="submit" variant="primary">Run test query</Button>
       </form>
-      <p className="muted">Searches the {pipelineLabel.toLowerCase()} and shows the passages retrieval returns, most relevant first.</p>
+      <p className="muted">Searches the documents as the agent does and shows the passages it would find, most relevant first.</p>
       {state.status === 'invalid' && <p className="form-error" role="alert">Enter a question.</p>}
+      {state.status === 'invalid_limit' && <p className="form-error" role="alert">Choose 1 to {MAX_PASSAGES} passages.</p>}
       {state.status === 'loading' && <LoadingState label="Searching…" />}
       {state.status === 'error' && <ErrorState title="The test query failed" error={state.error} />}
       {state.status === 'success' && (state.results.length === 0

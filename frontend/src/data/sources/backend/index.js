@@ -16,8 +16,7 @@
 
 /**
  * Backend data source: every operation of the interface comes from the backend. Nothing here uses the mock
- * source, and a test keeps it that way. The optional knowledge base has no backend, so with its build
- * setting on, its operations reject as `unavailable`.
+ * source, and a test keeps it that way.
  */
 import { alerts as backendAlerts } from './alerts'
 import { dataspace as backendDataspace } from './dataspace'
@@ -27,6 +26,7 @@ import { runs as backendRuns } from './runs'
 import { session as backendSession } from './session'
 import { streaming as backendStreaming } from './streaming'
 import { kms as backendKms } from './kms'
+import { knowledgeBase as backendKnowledgeBase } from './manuals'
 import { system as backendSystem } from './system'
 import { users as backendUsers } from './users'
 
@@ -39,11 +39,12 @@ export const dataspace = backendDataspace
 export const system = backendSystem
 export const streaming = backendStreaming
 export const kms = backendKms
+export const knowledgeBase = backendKnowledgeBase
 export const users = backendUsers
 
 /** The operations of each area that the backend serves. */
 export const SERVED = Object.fromEntries(
-  Object.entries({ session, runs, incidents, entities, alerts, dataspace, system, streaming, kms, users }).map(([name, ops]) => [name, Object.keys(ops)]),
+  Object.entries({ session, runs, incidents, entities, alerts, dataspace, knowledgeBase, system, streaming, kms, users }).map(([name, ops]) => [name, Object.keys(ops)]),
 )
 
 export const info = { name: 'backend' }

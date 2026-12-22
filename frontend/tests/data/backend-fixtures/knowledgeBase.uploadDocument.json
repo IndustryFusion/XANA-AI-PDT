@@ -1,0 +1,10 @@
+{
+  "method": "POST",
+  "path": "/api/manuals",
+  "status": 202,
+  "body": {
+    "job_id": "5e3c455334e071dd3fc99d5ba932f9212e4caea002f66526b54caca17c67385c",
+    "name": "recorded-mxuetnz3.md",
+    "status": "queued"
+  }
+}

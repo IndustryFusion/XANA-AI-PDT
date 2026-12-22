@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { paths } from '../../src/app/router'
 import { renderAppWith, signInMock } from '../helpers'
 
@@ -23,7 +23,13 @@ const openAs = (path, controls) => renderAppWith(signInMock, { path, controls: {
 const accessRow = (id) => document.querySelector(`[data-access="${id}"]`)
 const checkRow = (id) => document.querySelector(`.health-table tr[data-check="${id}"]`)
 
+/** Opens a pane of the System screen by its tab. */
+async function showPane(name) {
+  fireEvent.click(await screen.findByRole('tab', { name }))
+}
+
 async function accessSection() {
+  await showPane('Access')
   const section = await screen.findByRole('region', { name: 'Your access' })
   await within(section).findByRole('table')
   return section
@@ -55,8 +61,9 @@ describe('access of the signed-in operator', () => {
     expect(accessRow('broker_read')).toBeInTheDocument()
     expect(accessRow('machine_events')).toBeNull()
     expect(within(section).queryByText(/Machine events/)).not.toBeInTheDocument()
-    const health = screen.getByRole('region', { name: 'Dependency health' })
-    expect(within(health).getByText('Machine events')).toBeVisible()
+    await showPane('Health')
+    const health = await screen.findByRole('region', { name: 'Dependency health' })
+    expect(await within(health).findByText('Machine events')).toBeVisible()
     expect(within(checkRow('machine_events')).getByText('OK')).toBeVisible()
   })
 

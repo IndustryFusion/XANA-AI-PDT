@@ -28,10 +28,6 @@
  *   source's responsibility and invisible to screens.
  */
 
-/** Build setting that turns the optional knowledge base on (value `on`). It is off by default. */
-export const KNOWLEDGE_BASE_SETTING = 'VITE_KNOWLEDGE_BASE'
-export const KNOWLEDGE_BASE_ENABLED = import.meta.env.VITE_KNOWLEDGE_BASE === 'on'
-
 /** Interface areas and their operations. */
 export const OPERATIONS = {
   session: ['getAuthConfig', 'getSession', 'signIn', 'signOut', 'getFactory'],
@@ -53,7 +49,8 @@ export const OPERATIONS = {
     'getConnection', 'getConnectionConfig', 'connect', 'disconnect', 'listPeers', 'getPeerCapabilities', 'getAccessLevels',
     'listCapabilityRequests', 'decideCapabilityRequest', 'setCapabilityPolicy', 'resolveNames', 'resolveBuilders', 'resolveMachines',
   ],
-  ...(KNOWLEDGE_BASE_ENABLED ? { knowledgeBase: ['listDocuments', 'uploadDocument', 'getIngestJob', 'updateDescription', 'deleteDocument', 'query'] } : {}),
+  // The machine manuals of the operator's realm, which the agent searches during a round.
+  knowledgeBase: ['listDocuments', 'uploadDocument', 'getIngestJob', 'updateDescription', 'deleteDocument', 'query'],
   system: ['getHealth', 'getServiceSettings', 'saveServiceSettings', 'listAllowedContexts', 'checkContext', 'allowContext', 'removeAllowedContext'],
   // Read-only: the Flink cluster and its jobs, a job's backpressure, Kafka consumer lag.
   streaming: ['getFlinkOverview', 'getJobBackpressure', 'getKafkaLag'],
@@ -141,8 +138,7 @@ export const GATEWAY_STATES = ['auto', 'on-request', 'pending', 'approved', 'den
 export const POLICY_ACTIONS = ['grant', 'deny', 'reset']
 export const REQUEST_STATES = ['pending', 'approved', 'denied']
 
-/** Knowledge base: ingestion pipelines and the statuses of documents and ingestion jobs. */
-export const PIPELINES = ['base', 'structured']
+/** Machine manuals: the statuses of documents and ingestion jobs. */
 export const INGEST_STATES = ['queued', 'processing', 'done', 'failed']
 
 /**
@@ -266,10 +262,9 @@ export const INGEST_STATES = ['queued', 'processing', 'done', 'failed']
  *
  * @typedef {Object} KnowledgeDocument
  * @property {string} name
- * @property {string} pipeline           One of PIPELINES.
  * @property {string} status             One of INGEST_STATES.
- * @property {string} uploadedAt         ISO 8601.
- * @property {number} size               Bytes.
+ * @property {string|null} uploadedAt    ISO 8601.
+ * @property {number|null} size          Bytes, where known.
  * @property {number} chunks
  * @property {string} description
  * @property {string|null} error         Why ingestion failed.
@@ -279,7 +274,6 @@ export const INGEST_STATES = ['queued', 'processing', 'done', 'failed']
  * @typedef {Object} IngestJob
  * @property {string} jobId
  * @property {string} name
- * @property {string} pipeline
  * @property {string} status             One of INGEST_STATES.
  * @property {number} progress           0–1.
  * @property {string|null} error
@@ -390,7 +384,12 @@ const capabilityRequest = {
   id: 'string', requesterId: 'string', capability: 'string', purpose: '?string', requestedAt: 'date',
   status: { $enum: REQUEST_STATES }, note: '?string', decidedAt: '?date',
 }
-const ingestJob = { jobId: 'string', name: 'string', pipeline: { $enum: PIPELINES }, status: { $enum: INGEST_STATES }, progress: 'number', error: '?string', chunks: '?number' }
+const ingestJob = {
+  jobId: 'string', name: 'string', status: { $enum: INGEST_STATES }, progress: 'number', error: '?string', chunks: '?number',
+  // While running: the step (queued, downloading_models, parsing, chunking, embedding, describing), since when, and
+  // while embedding how many of how many records.
+  stage: { $optional: '?string' }, stageSince: { $optional: '?date' }, processed: { $optional: '?number' }, total: { $optional: '?number' },
+}
 const serviceSetting = { key: 'string', label: 'string', value: 'string', deploymentValue: 'string', changed: 'boolean', editable: { $optional: 'boolean' } }
 
 /** Result shapes of implemented operations, checked by the data-interface tests. */
@@ -538,8 +537,9 @@ export const SHAPES = {
   },
   knowledgeBase: {
     listDocuments: [{
-      name: 'string', pipeline: { $enum: PIPELINES }, status: { $enum: INGEST_STATES }, uploadedAt: 'date', size: 'number',
+      name: 'string', status: { $enum: INGEST_STATES }, uploadedAt: '?date', size: { $optional: '?number' },
       chunks: 'number', description: 'string', error: '?string', jobId: '?string', progress: '?number',
+      stage: { $optional: '?string' }, stageSince: { $optional: '?date' }, processed: { $optional: '?number' }, total: { $optional: '?number' },
     }],
     uploadDocument: { jobId: 'string' },
     getIngestJob: ingestJob,
@@ -553,7 +553,9 @@ export const SHAPES = {
       checkedAt: 'date',
       checks: [{ id: 'string', label: 'string', status: { $enum: HEALTH_STATES }, latencyMs: '?number', detail: '?string', probe: { $optional: '?string' }, hint: { $optional: '?string' } }],
       access: { $optional: [{ id: 'string', label: 'string', status: { $enum: ACCESS_STATES }, detail: '?string' }] },
-      models: [{ name: 'string', role: 'string', provider: 'string', available: 'boolean' }],
+      // role: agent, or rag_embedding, rag_vlm, rag_reranker (the RAG tool's, configured apart); available null:
+      // the model's endpoint offers no model list to check.
+      models: [{ name: 'string', role: 'string', provider: 'string', available: '?boolean' }],
     },
     getServiceSettings: [serviceSetting],
     saveServiceSettings: [serviceSetting],

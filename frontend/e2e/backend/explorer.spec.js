@@ -109,6 +109,7 @@ test('import from a file, with a result per entity, then delete by type', async 
   await expect(dialog.getByRole('region', { name: 'Deleted entities' })).toContainText(`${kind}: ${n} ${n === 1 ? 'entity' : 'entities'} deleted`)
   await dialog.getByRole('button', { name: 'Done' }).click()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'System' }).click()
+  await page.getByRole('tab', { name: 'Logs' }).click()
   const latest = page.getByRole('region', { name: 'Bulk deletions' }).getByRole('row').filter({ hasText: kind })
   await expect(latest).toContainText(`${kind}: ${n} of ${n}`)
   await expect(latest).toContainText('Succeeded')

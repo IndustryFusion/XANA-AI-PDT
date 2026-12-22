@@ -48,6 +48,7 @@ test('without a read role the broker is healthy, access says the role is missing
   const health = page.getByRole('region', { name: 'Dependency health' })
   await expect(health.getByText('Overall health: OK')).toBeVisible()
   await expect(health.locator('tr[data-check="context-broker"]').getByText('OK', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Access' }).click()
   const access = page.getByRole('region', { name: 'Your access' })
   await expect(access.locator('tr[data-access="broker_read"]').getByText('No access (role missing)')).toBeVisible()
   await page.goto('/')

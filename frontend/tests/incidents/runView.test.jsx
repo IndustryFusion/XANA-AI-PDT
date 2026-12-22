@@ -24,7 +24,6 @@ import StepFeed from '../../src/features/incidents/StepFeed'
 import { DecisionCard, HypothesisList } from '../../src/features/incidents/Analysis'
 import { OutcomePanel } from '../../src/features/incidents/panels'
 import { addRun, findRun, renderApp, renderAppWith, renderWithRouter, signInMock } from '../helpers'
-import { KNOWLEDGE_BASE_ENABLED } from '../../src/data/interface'
 import { dataspace } from '../../src/data'
 import { DataError } from '../../src/data/errors'
 import { store } from '../../src/data/sources/mock'
@@ -75,8 +74,7 @@ describe('live step feed', () => {
     expect(within(feed).getByRole('status')).toHaveTextContent('The agent is working…')
     await within(feed).findByText('Validate')
     const kinds = within(feed).getAllByRole('listitem').filter((li) => li.classList.contains('step')).map((li) => li.dataset.node)
-    expect(kinds.filter((k) => k !== 'retrieve_documents').slice(0, 4)).toEqual(['observe', 'hypothesize', 'retrieve_similar_incidents', 'validate'])
-    expect(kinds.includes('retrieve_documents')).toBe(KNOWLEDGE_BASE_ENABLED)
+    expect(kinds.slice(0, 6)).toEqual(['observe', 'retrieve_manuals', 'hypothesize', 'retrieve_similar_incidents', 'retrieve_evidence', 'validate'])
     await within(feed).findByText('Decide')
     await waitFor(() => expect(within(feed).queryByRole('status')).not.toBeInTheDocument())
   })
@@ -110,6 +108,48 @@ describe('live step feed', () => {
     expect(field('Tier')).toHaveTextContent('Tier 1 · machine data')
     expect(field('Sent')).toHaveTextContent('Machine attributes')
     expect(field('Withheld')).toHaveTextContent('Oil analysis report')
+  })
+})
+
+describe('the manuals in the feed', () => {
+  const at = '2026-11-02T10:00:00Z'
+  const passage = (id, document, location) => ({ id, document, location, score: 0.8, text: `Text of ${document}` })
+  const found = {
+    node: 'retrieve_manuals',
+    input: { documents: 2 },
+    output: {
+      queries: ['oil temperature'], documents: ['a.pdf', 'b.pdf'],
+      passages: [passage('m1', 'a.pdf', 'p. 4'), passage('m2', 'b.pdf', 'p. 9'), passage('m3', 'a.pdf', 'p. 5'), passage('m4', 'a.pdf', 'p. 6')],
+      sources: [{ source: 'Documents (RAG)', status: 'ok', detail: '4 passages from 1 query.' }],
+    },
+    at,
+  }
+  const evidence = { node: 'retrieve_evidence', input: {}, output: { queries: ['q'], passages: [passage('e1', 'a.pdf', 'p. 4')], sources: [] }, at }
+  const decided = { node: 'decide', input: {}, output: { rootCause: 'Cooler', confidence: 0.92, threshold: 0.9, references: [{ document: 'a.pdf', location: 'p. 4' }, { document: 'b.pdf', location: '' }] }, at }
+
+  test('the retrieval steps say what they found and show the best passages', () => {
+    renderWithRouter(<StepFeed steps={[found, evidence, decided]} running={false} />)
+    const manuals = screen.getByText('Documents (RAG)', { selector: '.step__kind' }).closest('li')
+    expect(manuals).toHaveTextContent('4 passages from 2 documents for the issue')
+    const listed = within(within(manuals).getByRole('list', { name: 'Passages found in the documents' })).getAllByRole('listitem')
+    expect(listed).toHaveLength(3)
+    expect(listed[0]).toHaveTextContent('a.pdf, p. 4: Text of a.pdf')
+    const second = screen.getByText('Document evidence').closest('li')
+    expect(second).toHaveTextContent('1 passage from 1 document for the hypotheses')
+  })
+
+  test('a decision names the places in the manuals it relied on', () => {
+    renderWithRouter(<StepFeed steps={[decided]} running={false} />)
+    expect(screen.getByText('Decide').closest('li')).toHaveTextContent('Based on the documents (RAG): a.pdf, p. 4; b.pdf')
+  })
+
+  test('unreachable or empty manuals show why', () => {
+    const down = { ...found, output: { ...found.output, passages: [], sources: [{ source: 'Documents (RAG)', status: 'unavailable', detail: 'The document service (RAG) is not reachable (ConnectError). Went on without the documents.' }] } }
+    const none = { ...found, output: { ...found.output, passages: [], sources: [{ source: 'Documents (RAG)', status: 'ok', detail: 'No documents (RAG) are uploaded for this realm.' }] } }
+    renderWithRouter(<StepFeed steps={[down, none]} running={false} />)
+    expect(screen.getByText(/not reachable \(ConnectError\)\. Went on without the documents\./)).toBeVisible()
+    expect(screen.getByText('No documents (RAG) are uploaded for this realm.')).toBeVisible()
+    expect(screen.queryByRole('list', { name: 'Passages found in the documents' })).not.toBeInTheDocument()
   })
 })
 
@@ -178,6 +218,8 @@ describe('state panels', () => {
     const p = await panel('Confirm the proposed resolution')
     expect(p).toHaveTextContent('Worn electrode in the left spray gun')
     expect(p).toHaveTextContent('Replace the electrode')
+    const cited = within(p).getByRole('list', { name: 'Documents the resolution relies on' })
+    expect(within(cited).getAllByRole('listitem')[0]).toHaveTextContent(/, p\. \d+$/)
     await user.click(within(p).getByRole('button', { name: 'Reject…' }))
     await user.click(within(p).getByRole('button', { name: 'Submit rejection' }))
     expect(within(p).getByText('Give a reason for the rejection.')).toBeVisible()

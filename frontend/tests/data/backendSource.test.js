@@ -359,6 +359,7 @@ describe('without the mock', () => {
       ],
       alerts: ['listAlerts', 'countAlerts', 'getAlert', 'applyAlertAction', 'listEnvironments', 'listServices', 'getAlertSettings'],
       dataspace: ['getConnection', 'getConnectionConfig', 'getAccessLevels', 'connect', 'disconnect', 'listPeers', 'getPeerCapabilities', 'listCapabilityRequests', 'decideCapabilityRequest', 'setCapabilityPolicy', 'resolveNames', 'resolveBuilders', 'resolveMachines'],
+      knowledgeBase: ['listDocuments', 'uploadDocument', 'getIngestJob', 'updateDescription', 'deleteDocument', 'query'],
       system: ['getHealth', 'getServiceSettings', 'saveServiceSettings', 'listAllowedContexts', 'checkContext', 'allowContext', 'removeAllowedContext'],
       streaming: ['getFlinkOverview', 'getJobBackpressure', 'getKafkaLag'],
       kms: ['getKmsState', 'uploadPackage', 'removePackage', 'startAction', 'getAction'],
@@ -370,7 +371,7 @@ describe('without the mock', () => {
   })
 
   test('every operation of the interface is served, none by the mock', () => {
-    const expected = Object.fromEntries(Object.entries(OPERATIONS).filter(([area]) => area !== 'knowledgeBase').map(([area, ops]) => [area, [...ops].sort()]))
+    const expected = Object.fromEntries(Object.entries(OPERATIONS).map(([area, ops]) => [area, [...ops].sort()]))
     const served = Object.fromEntries(Object.entries(backend.SERVED).map(([area, ops]) => [area, [...ops].sort()]))
     expect(served).toEqual(expected)
     for (const [area, ops] of Object.entries(backend.SERVED)) {
@@ -384,10 +385,32 @@ describe('without the mock', () => {
     for (const [file, text] of files) expect(text, file).not.toMatch(/from\s+['"][^'"]*mock/)
   })
 
-  test('no knowledge base and no development controls', async () => {
-    expect(backend.knowledgeBase).toBeUndefined()
+  test('no development controls', async () => {
     expect(backend.DevControls).toBeUndefined()
     await expect(bindArea('system', { ...backend.system, getHealth: undefined }).getHealth()).rejects.toMatchObject({ kind: 'unavailable' })
+  })
+
+  test('the machine manuals come from /api/manuals, in camelCase, without a realm or pipeline', async () => {
+    fakeFetch({
+      'GET /api/manuals': { status: 200, body: [{ name: 'a.pdf', status: 'done', uploaded_at: '2026-12-19T10:00:00Z', chunks: 4, description: '', error: null, job_id: 'j1', progress: null }] },
+      'POST /api/manuals': { status: 202, body: { job_id: 'j2', name: 'b.pdf', status: 'queued' } },
+      'GET /api/manuals/jobs/j2': { status: 200, body: { job_id: 'j2', name: 'b.pdf', status: 'processing', progress: 0.5, error: null, chunks: null } },
+      'PUT /api/manuals/a%20b.pdf/description': { status: 204 },
+      'DELETE /api/manuals/a%20b.pdf': { status: 204 },
+      'POST /api/manuals/search': { status: 200, body: [{ document: 'a.pdf', location: 'p. 1', text: 'Oil', score: 0.9 }] },
+    })
+    const kb = bindArea('knowledgeBase', backend.knowledgeBase)
+    expect(await kb.listDocuments()).toEqual([{ name: 'a.pdf', status: 'done', uploadedAt: '2026-12-19T10:00:00Z', chunks: 4, description: '', error: null, jobId: 'j1', progress: null }])
+    expect(await kb.uploadDocument({ file: { name: 'b.pdf', type: 'application/pdf', size: 3, dataUrl: 'data:application/pdf;base64,eA==' } })).toMatchObject({ jobId: 'j2' })
+    expect(await kb.getIngestJob('j2')).toMatchObject({ jobId: 'j2', status: 'processing', progress: 0.5 })
+    await kb.updateDescription('a b.pdf', 'Press P-200')
+    await kb.deleteDocument('a b.pdf')
+    expect(await kb.query({ text: 'oil' })).toEqual([{ document: 'a.pdf', location: 'p. 1', text: 'Oil', score: 0.9 }])
+    const sent = fetch.mock.calls.map(([url, init]) => [init.method, url, init.body && JSON.parse(init.body)])
+    expect(sent).toContainEqual(['POST', '/api/manuals', { name: 'b.pdf', data_url: 'data:application/pdf;base64,eA==' }])
+    expect(sent).toContainEqual(['PUT', '/api/manuals/a%20b.pdf/description', { description: 'Press P-200' }])
+    expect(sent).toContainEqual(['POST', '/api/manuals/search', { text: 'oil', limit: 8 }])
+    expect(JSON.stringify(sent)).not.toMatch(/realm|pipeline/)
   })
 
   test('service settings come from the backend, read-only', async () => {

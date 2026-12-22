@@ -14,8 +14,6 @@
 // limitations under the License.
 //
 
-import { KNOWLEDGE_BASE_ENABLED } from '../../../interface'
-
 /**
  * Building blocks of scenario scripts. Each builder returns timed events for
  * the run engine; delays are base milliseconds at playback speed 1.
@@ -36,6 +34,21 @@ const pct = (n) => Math.round(n * 100) / 100
 
 /** Index of the hypothesis that leads in a round, given how many were rejected. */
 const leadIndex = (rejectedCount) => Math.min(rejectedCount, 2)
+
+/** Passages of the scenario's manuals, as the retrieval steps give them, best first. */
+function manualPassages(ctx, prefix, text) {
+  return ctx.content.manuals.map((name, i) => ({
+    id: `${prefix}${i + 1}`,
+    document: name,
+    location: `p. ${12 + i * 7}`,
+    score: pct(0.82 - i * 0.11),
+    text: `${text} (${name}).`,
+  }))
+}
+
+const manualSource = (passages) => ({
+  source: 'Documents (RAG)', status: 'ok', detail: `${passages.length} passage${passages.length === 1 ? '' : 's'} from 2 queries.`,
+})
 
 function confidences(mode, rejectedCount) {
   if (mode === 'low') return [0.48, 0.44, 0.2]
@@ -80,26 +93,23 @@ function observe(ctx, { degraded }) {
   }
 }
 
-/** One analysis round: (observe, and document retrieval if the knowledge base is on, on the first round), hypothesize, validate, decide. */
+/** One analysis round: (observe on the first round), the manuals, hypothesize, the manuals' evidence, validate, decide. */
 export function analysis(ctx, { mode = 'confident', degraded = false } = {}) {
   const round = ctx.run.round
   const rejectedCount = ctx.run.rejected.length
   const values = confidences(mode, rejectedCount)
   const lead = mode === 'confident' ? leadIndex(rejectedCount) : 0
   const events = []
-  if (round === 1) {
-    events.push(observe(ctx, { degraded }))
-    if (KNOWLEDGE_BASE_ENABLED) {
-      events.push({
-        delay: 1100,
-        step: {
-          node: 'retrieve_documents',
-          input: { query: ctx.run.issue },
-          output: { passages: ctx.content.manuals.map((title, i) => ({ title, relevance: pct(0.82 - i * 0.11) })) },
-        },
-      })
-    }
-  }
+  if (round === 1) events.push(observe(ctx, { degraded }))
+  const found = manualPassages(ctx, 'm', 'Documented causes and limits for this symptom')
+  events.push({
+    delay: 1100,
+    step: {
+      node: 'retrieve_manuals',
+      input: { documents: ctx.content.manuals.length },
+      output: { queries: [ctx.run.issue], documents: ctx.content.manuals, passages: found, sources: [manualSource(found)] },
+    },
+  })
   const context = ctx.run.rejected.length
     ? { rejectedRootCauses: ctx.run.rejected.map((r) => r.rootCause), reason: ctx.run.rejected[ctx.run.rejected.length - 1].reason }
     : mode === 'clarified' ? { clarification: ctx.lastClarification ?? null } : { observations: ctx.content.signals.length }
@@ -117,6 +127,15 @@ export function analysis(ctx, { mode = 'confident', degraded = false } = {}) {
       },
     })
   }
+  const evidence = manualPassages(ctx, 'e', 'Inspection procedure and threshold')
+  events.push({
+    delay: 900,
+    step: {
+      node: 'retrieve_evidence',
+      input: { hypotheses: hypothesesFor(ctx, round, values, false).map((h) => h.id) },
+      output: { queries: ctx.content.hypotheses.map((h) => h.title), passages: evidence, sources: [manualSource(evidence)] },
+    },
+  })
   const validated = hypothesesFor(ctx, round, values, true)
   events.push({ delay: 1400, step: { node: 'validate', input: { hypotheses: validated.map((h) => h.id) }, output: { hypotheses: validated } } })
 
@@ -135,7 +154,8 @@ export function analysis(ctx, { mode = 'confident', degraded = false } = {}) {
     recommendedAction: ctx.content.actions[lead],
     confidence: values[lead],
   }
-  events.push({ delay: 1000, step: { node: 'decide', input: { threshold: CONFIDENT_THRESHOLD }, output: { ...decision, threshold: CONFIDENT_THRESHOLD } } })
+  const references = [{ document: evidence[0].document, location: evidence[0].location }]
+  events.push({ delay: 1000, step: { node: 'decide', input: { threshold: CONFIDENT_THRESHOLD }, output: { ...decision, threshold: CONFIDENT_THRESHOLD, references } } })
   events.push({ delay: 300, status: 'awaiting_confirmation', data: { ...decision, rejected: ctx.run.rejected } })
   return events
 }

@@ -112,6 +112,13 @@ const ARGS = {
   'entities.getAttributeStatus': () => ['urn:m'],
   'entities.listTypesAt': () => ['2026-01-01T00:00:00Z'],
   'entities.queryEntitiesAt': () => ['2026-01-01T00:00:00Z', { type: 'Machine' }],
+  // Recorded with scripts/record-manuals-fixtures.mjs, as the local realm's operator.
+  'knowledgeBase.listDocuments': () => [],
+  'knowledgeBase.uploadDocument': () => [{ file: { name: 'manual.md', type: 'text/markdown', size: 10, dataUrl: 'data:text/markdown;base64,eA==' } }],
+  'knowledgeBase.getIngestJob': (f) => [f.body.job_id],
+  'knowledgeBase.updateDescription': () => ['manual.md', 'Hydraulic press P-200'],
+  'knowledgeBase.deleteDocument': () => ['manual.md'],
+  'knowledgeBase.query': () => [{ text: 'oil cooler temperature' }],
   // Recorded with scripts/record-users-fixtures.mjs, as the local realm's tenant superuser.
   'users.listUsers': () => [{ first: 0, max: 25 }],
   'users.createUser': () => [{ username: 'anna', firstName: 'Anna', lastName: 'Berg', email: 'anna@example.org', roleSets: ['factory-reader'] }],

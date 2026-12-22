@@ -201,6 +201,24 @@ export function useDataAccess() {
 }
 
 /**
+ * Whether the signed-in operator may read the machine manuals (Factory-Admin or Factory-Reader, or a tenant
+ * superuser) and change them (Factory-Admin, or a tenant superuser), and, where not, why. Everyone may with sign-in
+ * off, or when the backend does not tell. The backend checks it again on every request.
+ */
+export function useManualsAccess() {
+  const context = useContext(SessionContext)
+  const session = context?.authEnabled && context.session?.valid ? context.session : null
+  const tenant = session?.mayManageUsers === true
+  const may = tenant || session?.mayReadData !== false
+  const mayChange = tenant || (may && session?.mayWriteData !== false)
+  return {
+    may,
+    mayChange,
+    reason: may ? null : 'You may not see the documents (RAG): that needs Factory-Admin or Factory-Reader, or the tenant superuser role.',
+  }
+}
+
+/**
  * The props of a control that changes the factory's data: as given, or, for an operator who may not change it,
  * greyed out (aria-disabled, so its tooltip still shows) with the reason, doing nothing.
  */

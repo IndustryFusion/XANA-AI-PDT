@@ -53,8 +53,8 @@ test('an administrator and a reader at once: each their own user and rights, the
   const admin = await browserFor(browser, baseURL)
   const reader = await browserFor(browser, baseURL)
   try {
-    await signIn(admin.page, ADMIN)
-    await signIn(reader.page, READER)
+    await signIn(admin.page, ADMIN, '/system#access')
+    await signIn(reader.page, READER, '/system#access')
 
     // Each browser shows its own operator, also after the other signed in.
     await admin.page.reload()

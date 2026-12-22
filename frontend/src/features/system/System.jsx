@@ -14,38 +14,78 @@
 // limitations under the License.
 //
 
-import { useState } from 'react'
-import { KNOWLEDGE_BASE_ENABLED } from '../../data'
+import { useCallback, useEffect, useState } from 'react'
+import { Tabs } from '../../ui/components'
 import AllowedContexts from './AllowedContexts'
 import BulkDeletions from './BulkDeletions'
-import HealthSection from './HealthSection'
+import HealthSection, { AccessSection } from './HealthSection'
 import KnowledgeBase from './KnowledgeBase'
 import ServiceSettings from './ServiceSettings'
 import SessionSection from './SessionSection'
 import './system.css'
 
+/** The panes of the System area, each with its own address: /system#<id>. The first is the default. */
+export const SYSTEM_PANES = [
+  { id: 'health', label: 'Health' },
+  { id: 'access', label: 'Access' },
+  { id: 'configuration', label: 'Configuration' },
+  { id: 'logs', label: 'Logs' },
+  { id: 'documents', label: 'Documents (RAG)' },
+]
+const PANE_IDS = SYSTEM_PANES.map((p) => p.id)
+// Addresses the panes had before, still followed.
+const ALIASES = { manuals: 'documents' }
+
+/** The pane the address names, or the first. */
+export function paneOf(hash) {
+  const id = decodeURIComponent(String(hash ?? '').replace(/^#/, '')).toLowerCase()
+  const known = ALIASES[id] ?? id
+  return PANE_IDS.includes(known) ? known : PANE_IDS[0]
+}
+
+/** The pane in the address's fragment, kept in step with back and forward; choosing one adds a history entry. */
+function usePane() {
+  const [pane, setPane] = useState(() => paneOf(window.location.hash))
+  useEffect(() => {
+    const sync = () => setPane(paneOf(window.location.hash))
+    window.addEventListener('hashchange', sync)
+    window.addEventListener('popstate', sync)
+    return () => {
+      window.removeEventListener('hashchange', sync)
+      window.removeEventListener('popstate', sync)
+    }
+  }, [])
+  const choose = useCallback((id) => {
+    if (id !== paneOf(window.location.hash)) {
+      window.history.pushState(null, '', `${window.location.pathname}${window.location.search}#${id}`)
+    }
+    setPane(id)
+  }, [])
+  return [pane, choose]
+}
+
 /**
- * System area: dependency health, service settings, the session, the contexts an imported entity
- * may name, the record of bulk deletions and, if it is turned on, the knowledge base the agent retrieves from.
+ * System area in panes: Health (the dependencies), Access (the session and what the operator may do),
+ * Configuration (service settings and the contexts an imported entity may name), Logs (the record of bulk
+ * deletions) and Documents (RAG) (the documents the agent searches). Each section keeps its own role rules.
  */
 export default function System() {
   const [round, setRound] = useState(0)
+  const [pane, choose] = usePane()
   const checkAgain = () => setRound((r) => r + 1)
+  const content = {
+    health: <HealthSection round={round} onCheckAgain={checkAgain} />,
+    access: <div className="stack"><SessionSection /><AccessSection /></div>,
+    configuration: <div className="stack"><ServiceSettings onSaved={checkAgain} /><AllowedContexts /></div>,
+    logs: <BulkDeletions />,
+    documents: <KnowledgeBase />,
+  }
   return (
     <section className="page system" aria-labelledby="page-title">
       <div className="page__header">
         <h1 id="page-title">System</h1>
       </div>
-      <div className="system__top">
-        <HealthSection round={round} onCheckAgain={checkAgain} />
-        <div className="stack">
-          <ServiceSettings onSaved={checkAgain} />
-          <SessionSection />
-        </div>
-      </div>
-      <AllowedContexts />
-      <BulkDeletions />
-      {KNOWLEDGE_BASE_ENABLED && <KnowledgeBase />}
+      <Tabs label="System panes" value={pane} onChange={choose} tabs={SYSTEM_PANES.map((p) => ({ ...p, content: content[p.id] }))} />
     </section>
   )
 }

@@ -1,0 +1,19 @@
+{
+  "method": "POST",
+  "path": "/api/manuals/search",
+  "status": 200,
+  "body": [
+    {
+      "document": "recorded-mxuetnz3.md",
+      "location": "Oil temperature",
+      "text": "Above 60 degrees the oil cooler is clogged or the pump is worn.",
+      "score": 0.6866018176078992
+    },
+    {
+      "document": "recorded-mxuetnz3.md",
+      "location": "Filter",
+      "text": "Replace the filter every 2000 hours.",
+      "score": 0.4171143072162494
+    }
+  ]
+}

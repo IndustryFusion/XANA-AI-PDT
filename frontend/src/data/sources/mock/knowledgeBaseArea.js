@@ -16,11 +16,11 @@
 
 import { DataError } from '../../errors'
 import { applyControls, currentControls } from './controls'
-import { chunkCount, KB_SIZE_LIMIT, PIPELINES } from './kbContent'
+import { chunkCount, KB_SIZE_LIMIT } from './kbContent'
 
 /**
- * Mock implementation of the `knowledgeBase` area: documents per ingestion
- * pipeline, simulated ingestion jobs and retrieval by term overlap.
+ * Mock implementation of the `knowledgeBase` area, the machine manuals:
+ * documents, simulated ingestion jobs and retrieval by term overlap.
  */
 
 /** Ingestion advances in steps of this duration (divided by the playback speed). */
@@ -28,12 +28,18 @@ export const INGEST_STEP_MS = 800
 const STEPS = 5
 /** Ingestion of a file whose name contains this word fails, to demonstrate failure. */
 export const FAILING_NAME = 'corrupt'
+/** The stage of a mock ingestion at each of its steps: queued, then the RAG tool's stages. */
+const MOCK_STAGES = ['queued', 'parsing', 'chunking', 'embedding', 'describing']
 export const FAILURE_REASON = 'The document could not be parsed: the file is damaged or encrypted.'
-const MAX_RESULTS = 5
+const DEFAULT_RESULTS = 8
+const MAX_RESULTS = 20
 
 export const DOCUMENT_TYPES = {
   pdf: ['application/pdf'],
   docx: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  pptx: ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+  html: ['text/html'],
+  htm: ['text/html'],
   md: ['text/markdown', 'text/x-markdown', 'text/plain'],
   markdown: ['text/markdown', 'text/x-markdown', 'text/plain'],
 }
@@ -42,8 +48,8 @@ export const DOCUMENT_TYPES = {
 export function fileProblem({ name, type, size }) {
   const ext = String(name ?? '').toLowerCase().split('.').pop()
   const types = DOCUMENT_TYPES[ext]
-  if (!types || (type && !types.includes(type))) return 'Only PDF, Word (.docx) and Markdown documents can be ingested.'
-  if (size > KB_SIZE_LIMIT) return 'The file is larger than 50 MB.'
+  if (!types || (type && !types.includes(type))) return 'Only PDF, Word (.docx), PowerPoint (.pptx), HTML and Markdown documents can be ingested.'
+  if (size > KB_SIZE_LIMIT) return 'The file is larger than 45 MB.'
   return null
 }
 
@@ -91,12 +97,6 @@ export function createKnowledgeBaseArea(store) {
   const fail = (kind, message) => new DataError('knowledgeBase', kind, message)
   const speed = () => Number(currentControls().speed) || 1
 
-  function pipelineOf(pipeline) {
-    const p = pipeline ?? 'base'
-    if (!PIPELINES.includes(p)) throw fail('invalid', `Unknown pipeline ${p}; use ${PIPELINES.join(' or ')}.`)
-    return p
-  }
-
   /** Moves every running job forward according to the time elapsed since it started. */
   function advance() {
     const now = Date.now()
@@ -108,13 +108,18 @@ export function createKnowledgeBaseArea(store) {
         const step = Math.min(STEPS, Math.floor(((now - job.startedAt) * speed()) / INGEST_STEP_MS))
         job.progress = step / STEPS
         job.status = step === 0 ? 'queued' : 'processing'
+        // The steps the RAG tool reports: reading, sections, indexing (counted), description.
+        const stage = MOCK_STAGES[step] ?? null
+        if (stage !== job.stage) Object.assign(job, { stage, stageSince: stage ? new Date(now).toISOString() : null })
+        job.total = stage === 'embedding' ? job.passages.length * 2 + 2 : null
+        job.processed = stage === 'embedding' ? Math.ceil(job.total / 2) : null
         const doc = s.kb.documents.find((d) => d.jobId === job.jobId)
         if (job.fails && step >= 3) {
           Object.assign(job, { status: 'failed', error: FAILURE_REASON, passages: [] })
         } else if (step === STEPS) {
           job.status = 'done'
           job.chunks = chunkCount(job.size, job.passages.length)
-          s.kb.passages.push(...job.passages.map((p) => ({ document: job.name, pipeline: job.pipeline, ...p })))
+          s.kb.passages.push(...job.passages.map((p) => ({ document: job.name, ...p })))
           job.passages = []
         }
         if (doc) Object.assign(doc, { status: job.status, chunks: job.chunks ?? 0, error: job.error ?? null })
@@ -123,34 +128,40 @@ export function createKnowledgeBaseArea(store) {
     })
   }
 
-  const findDocument = (name, pipeline) => store.get().kb.documents.find((d) => d.name === name && d.pipeline === pipeline)
-  const jobResult = ({ jobId, name, pipeline, status, progress, error, chunks }) =>
-    ({ jobId, name, pipeline, status, progress, error: error ?? null, chunks: chunks ?? null })
+  const findDocument = (name) => store.get().kb.documents.find((d) => d.name === name)
+  const running = (job) => ['queued', 'processing'].includes(job.status)
+  const stageOf = (job) => (running(job)
+    ? { stage: job.stage ?? 'queued', stageSince: job.stageSince ?? null, processed: job.processed ?? null, total: job.total ?? null }
+    : { stage: null, stageSince: null, processed: null, total: null })
+  const jobResult = (job) => ({
+    jobId: job.jobId, name: job.name, status: job.status, progress: job.progress,
+    error: job.error ?? null, chunks: job.chunks ?? null, ...stageOf(job),
+  })
 
   return {
-    listDocuments: withControls(({ pipeline } = {}) => {
-      const p = pipelineOf(pipeline)
+    listDocuments: withControls(() => {
       const { documents, jobs } = store.get().kb
-      return documents
-        .filter((d) => d.pipeline === p)
+      return [...documents]
         .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt) || a.name.localeCompare(b.name))
-        .map((d) => ({ ...structuredClone(d), progress: d.jobId && jobs[d.jobId] ? jobs[d.jobId].progress : null }))
+        .map((d) => {
+          const job = d.jobId ? jobs[d.jobId] : null
+          return { ...structuredClone(d), progress: job ? job.progress : null, ...(job ? stageOf(job) : {}) }
+        })
     }),
 
-    uploadDocument: withControls(({ file, pipeline } = {}) => {
-      const p = pipelineOf(pipeline)
+    uploadDocument: withControls(({ file } = {}) => {
       if (!file?.name) throw fail('invalid', 'Choose a file to upload.')
       const problem = fileProblem(file)
       if (problem) throw fail('invalid', `${file.name}: ${problem}`)
-      if (findDocument(file.name, p)) throw fail('conflict', `${file.name} is already in this pipeline; delete it first to ingest it again.`)
+      if (findDocument(file.name)) throw fail('conflict', `${file.name} is already in the documents; delete it first to ingest it again.`)
       let jobId
       store.update((s) => {
         jobId = `job-${s.counters.job++}`
         s.kb.jobs[jobId] = {
-          jobId, name: file.name, pipeline: p, status: 'queued', progress: 0, error: null, chunks: null,
+          jobId, name: file.name, status: 'queued', progress: 0, error: null, chunks: null,
           size: file.size, startedAt: Date.now(), fails: file.name.toLowerCase().includes(FAILING_NAME), passages: extractPassages(file),
         }
-        s.kb.documents.push({ name: file.name, pipeline: p, status: 'queued', uploadedAt: new Date().toISOString(), size: file.size, chunks: 0, description: '', error: null, jobId })
+        s.kb.documents.push({ name: file.name, status: 'queued', uploadedAt: new Date().toISOString(), size: file.size, chunks: 0, description: '', error: null, jobId })
         return s
       })
       return { jobId }
@@ -162,34 +173,32 @@ export function createKnowledgeBaseArea(store) {
       return jobResult(job)
     }),
 
-    updateDescription: withControls((name, description, { pipeline } = {}) => {
-      const p = pipelineOf(pipeline)
-      if (!findDocument(name, p)) throw fail('not_found', `${name} is not in the ${p} pipeline.`)
+    updateDescription: withControls((name, description) => {
+      if (!findDocument(name)) throw fail('not_found', `${name} is not in the documents.`)
       store.update((s) => {
-        s.kb.documents.find((d) => d.name === name && d.pipeline === p).description = String(description ?? '').trim()
+        s.kb.documents.find((d) => d.name === name).description = String(description ?? '').trim()
         return s
       })
     }),
 
-    deleteDocument: withControls((name, { pipeline } = {}) => {
-      const p = pipelineOf(pipeline)
-      const doc = findDocument(name, p)
-      if (!doc) throw fail('not_found', `${name} is not in the ${p} pipeline.`)
+    deleteDocument: withControls((name) => {
+      const doc = findDocument(name)
+      if (!doc) throw fail('not_found', `${name} is not in the documents.`)
       store.update((s) => {
-        s.kb.documents = s.kb.documents.filter((d) => !(d.name === name && d.pipeline === p))
-        s.kb.passages = s.kb.passages.filter((x) => !(x.document === name && x.pipeline === p))
+        s.kb.documents = s.kb.documents.filter((d) => d.name !== name)
+        s.kb.passages = s.kb.passages.filter((x) => x.document !== name)
         if (doc.jobId) delete s.kb.jobs[doc.jobId]
         return s
       })
     }),
 
-    query: withControls(({ text, pipeline } = {}) => {
-      const p = pipelineOf(pipeline)
+    query: withControls(({ text, limit = DEFAULT_RESULTS } = {}) => {
+      if (!Number.isInteger(limit) || limit < 1 || limit > MAX_RESULTS) throw fail('invalid', `Choose 1 to ${MAX_RESULTS} passages.`)
       const wanted = terms(text)
       if (wanted.length === 0) throw fail('invalid', 'Enter a question.')
-      const done = new Set(store.get().kb.documents.filter((d) => d.pipeline === p && d.status === 'done').map((d) => d.name))
+      const done = new Set(store.get().kb.documents.filter((d) => d.status === 'done').map((d) => d.name))
       return store.get().kb.passages
-        .filter((x) => x.pipeline === p && done.has(x.document))
+        .filter((x) => done.has(x.document))
         .map((x) => {
           const words = terms(`${x.location} ${x.text}`)
           const hits = wanted.filter((t) => words.some((w) => w === t || (t.length > 4 && w.startsWith(t.slice(0, -1)))))
@@ -197,7 +206,7 @@ export function createKnowledgeBaseArea(store) {
         })
         .filter((x) => x.score > 0)
         .sort((a, b) => b.score - a.score || a.document.localeCompare(b.document) || a.location.localeCompare(b.location))
-        .slice(0, MAX_RESULTS)
+        .slice(0, limit)
     }),
   }
 }

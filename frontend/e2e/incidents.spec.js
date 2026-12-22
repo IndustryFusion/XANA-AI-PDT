@@ -141,3 +141,14 @@ test.describe('the incident history in a time zone 14 hours east of UTC', () => 
     await expect.poll(days).toEqual([day])
   })
 })
+
+test('a run searches the documents (RAG) and the proposed resolution names the ones it relied on', async ({ page }) => {
+  await page.goto('/incidents/run-1004')
+  const feed = page.getByRole('region', { name: 'Agent steps' })
+  const manuals = feed.locator('li[data-node="retrieve_manuals"]').first()
+  await expect(manuals).toContainText(/\d+ passages from \d+ documents for the issue/)
+  await expect(manuals.getByRole('list', { name: 'Passages found in the documents' }).getByRole('listitem').first()).toBeVisible()
+  await expect(feed.locator('li[data-node="retrieve_evidence"]').first()).toContainText('for the hypotheses')
+  const panel = page.getByRole('region', { name: 'Confirm the proposed resolution' })
+  await expect(panel.getByRole('list', { name: 'Documents the resolution relies on' }).getByRole('listitem').first()).toContainText(/, p\. \d+$/)
+})

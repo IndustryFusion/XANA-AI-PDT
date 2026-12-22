@@ -33,11 +33,11 @@ test('a wrong password stays on Keycloak\'s page with its message; XANA never se
 })
 
 test('sign in opens the requested screen with the user, token time and factory; sign out ends both sessions', async ({ page }) => {
-  await page.goto('/system?tab=session')
+  await page.goto('/system#access')
   await expect(page.getByText('Sign in with Keycloak')).toBeVisible()
   await expect(page.getByText(/Mock data:/)).toHaveCount(0)
   await signInAtKeycloak(page, { username: 'operator', password: 'operator' })
-  await expect(page).toHaveURL(/\/system\?tab=session$/)
+  await expect(page).toHaveURL(/\/system#access$/)
   const session = page.getByRole('region', { name: 'Session' })
   await expect(session.getByText('Sample Operator')).toBeVisible()
   await expect(session.getByText('Active')).toBeVisible()

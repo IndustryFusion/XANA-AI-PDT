@@ -21,15 +21,26 @@ import { StatusBadge } from '../../ui/components'
 import { StructuredFields } from '../../ui/structured'
 import { confidenceTone } from '../../ui/status'
 import { formatTime, humanize, percent } from '../../ui/format'
-import { feedSteps, stepLabel } from './runModel'
+import { feedSteps, referenceLabels, stepLabel } from './runModel'
 
 const SENDERS = { operator: 'Operator', agent: 'Incident agent', machine_builder: 'Machine builder' }
 const count = (list, one, many) => `${list?.length ?? 0} ${list?.length === 1 ? one : many}`
 const lead = (hypotheses = []) => [...hypotheses].sort((a, b) => b.confidence - a.confidence)[0]
+const SHOWN_PASSAGES = 3
+
+/** What a retrieval step found, or why it found nothing. */
+function retrieval(o, purpose) {
+  const source = o.sources?.[0]
+  if (source?.status === 'unavailable' || !o.passages?.length) return source?.detail ?? 'No passages found.'
+  const documents = new Set(o.passages.map((p) => p.document))
+  return `${count(o.passages, 'passage', 'passages')} from ${documents.size} ${documents.size === 1 ? 'document' : 'documents'} ${purpose}`
+}
 
 /** One-line summaries of known step kinds. */
 const SUMMARIES = {
   observe: (o) => o.summary,
+  retrieve_manuals: (o) => retrieval(o, 'for the issue'),
+  retrieve_evidence: (o) => retrieval(o, 'for the hypotheses'),
   hypothesize: (o) => `${count(o.hypotheses, 'hypothesis', 'hypotheses')}; leading: ${lead(o.hypotheses)?.title} (${percent(lead(o.hypotheses)?.confidence)})`,
   validate: (o) => `${count(o.hypotheses, 'hypothesis', 'hypotheses')} validated; leading: ${lead(o.hypotheses)?.title} (${percent(lead(o.hypotheses)?.confidence)})`,
   decide: (o) => (o.rootCause
@@ -58,6 +69,31 @@ function genericSummary(output) {
 function PolicyCheck({ output }) {
   return (
     <StructuredFields value={{ tier: output.tier, recipient: output.recipient, sent: output.sent, withheld: output.withheld }} />
+  )
+}
+
+/** The best passages a retrieval step found: document, place and the start of the text. */
+function FoundPassages({ passages }) {
+  if (!passages?.length) return null
+  return (
+    <ul className="plain-list step__passages" aria-label="Passages found in the documents">
+      {passages.slice(0, SHOWN_PASSAGES).map((p) => (
+        <li key={p.id ?? `${p.document}-${p.location}`}>
+          <strong>{p.document}</strong>{p.location && <span className="muted">, {p.location}</span>}: {p.text}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The places in the manuals a decision relied on. */
+function References({ decision }) {
+  const labels = referenceLabels(decision)
+  if (!labels.length) return null
+  return (
+    <p className="step__references">
+      <span className="muted">Based on the documents (RAG): </span>{labels.join('; ')}
+    </p>
   )
 }
 
@@ -94,6 +130,8 @@ export function StepItem({ step, showInput = false }) {
       <p className="step__summary">{summary}</p>
       {step.node === 'policy_check' && <PolicyCheck output={step.output} />}
       {step.node === 'observe' && <ObservedAlerts alerts={step.output?.alerts} />}
+      {step.node.startsWith('retrieve_') && <FoundPassages passages={step.output?.passages} />}
+      {step.node === 'decide' && <References decision={step.output} />}
       <button type="button" className="step__toggle" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen((o) => !o)}>
         {open ? 'Hide details' : 'Show details'}<span className="visually-hidden"> of {label} step</span>
       </button>

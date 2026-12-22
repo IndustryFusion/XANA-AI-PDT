@@ -75,7 +75,31 @@ describe('dependency health', () => {
     const models = within(health).getByTestId('health-models')
     expect(within(models).getByText('llama3.1')).toBeVisible()
     expect(within(models).getByText(/Agent · Ollama/)).toBeVisible()
-    expect(within(models).getByText('Available')).toBeVisible()
+    expect(within(models.querySelector('[data-model-role="agent"]')).getByText('Available')).toBeVisible()
+  })
+
+  test('models: the RAG stages\' models are listed apart from the agent\'s, each with its role', async () => {
+    open()
+    const models = within(await healthTable()).getByTestId('health-models')
+    const role = (r) => models.querySelector(`[data-model-role="${r}"]`)
+    expect(role('rag_embedding')).toHaveTextContent(/bge-m3\s*Documents \(RAG\): embedding · Ollama/)
+    expect(role('rag_vlm')).toHaveTextContent(/gemma4\s*Documents \(RAG\): figures and descriptions · Ollama/)
+    expect(within(role('rag_vlm')).getByText('Available')).toBeVisible()
+  })
+
+  test('models: a RAG model whose endpoint has no model list is not checked, one that is missing is not available', async () => {
+    const report = await areas.system.getHealth()
+    const read = vi.spyOn(areas.system, 'getHealth').mockResolvedValue({
+      ...report,
+      models: [...report.models.filter((m) => m.role === 'agent'),
+        { name: 'qwen3-emb', role: 'rag_embedding', provider: 'OVMS', available: null },
+        { name: 'gemma4', role: 'rag_vlm', provider: 'Ollama', available: false }],
+    })
+    open()
+    const models = within(await healthTable()).getByTestId('health-models')
+    expect(within(models.querySelector('[data-model-role="rag_embedding"]')).getByText('Not checked')).toBeVisible()
+    expect(within(models.querySelector('[data-model-role="rag_vlm"]')).getByText('Not available')).toBeVisible()
+    read.mockRestore()
   })
 
   test('one dependency down: error with the detail, overall degraded, the others still shown', async () => {
@@ -109,6 +133,7 @@ describe('dependency health', () => {
 })
 
 describe('service settings', () => {
+  const open = (controls = {}) => renderApp({ path: '/system#configuration', controls: { authEnabled: false, ...controls } })
   test('read-only settings show the addresses, and nothing to change them with', async () => {
     const read = vi.spyOn(areas.system, 'getServiceSettings').mockResolvedValue([
       { key: 'context_broker', label: 'Context broker', value: 'http://broker:9090', deploymentValue: 'http://broker:9090', changed: false, editable: false },
@@ -141,6 +166,7 @@ describe('service settings', () => {
     await waitFor(() => expect(within(settingField('contextBroker')).getByText('Changed')).toBeVisible())
     expect(within(settingField('contextBroker')).getByText('http://context-broker.example.org:9090/ngsi-ld/v1')).toBeVisible()
     expect(store.get().settings).toEqual({ contextBroker: 'https://broker-2.example.org/ngsi-ld/v1' })
+    await user.click(screen.getByRole('tab', { name: 'Health' }))
     await waitFor(() => expect(within(checkRow('context-broker')).getByText('Reached at https://broker-2.example.org/ngsi-ld/v1')).toBeVisible())
   })
 
@@ -166,27 +192,29 @@ describe('service settings', () => {
 
   test('resetting a changed setting uses the deployment value again', async () => {
     const user = userEvent.setup()
-    renderAppWith(() => { store.update((s) => { s.settings.messageBroker = 'mqtt://other.example.org:1883'; return s }) }, { path: '/system', controls: { authEnabled: false } })
+    renderAppWith(() => { store.update((s) => { s.settings.messageBroker = 'mqtt://other.example.org:1883'; return s }) }, { path: '/system#configuration', controls: { authEnabled: false } })
     const settings = await region('Service settings')
     expect(await within(settings).findByLabelText('Message broker')).toHaveValue('mqtt://other.example.org:1883')
     await user.click(within(settings).getByRole('button', { name: 'Reset to deployment value: Message broker' }))
     await waitFor(() => expect(within(settings).getByLabelText('Message broker')).toHaveValue('mqtt://message-broker.example.org:1883'))
     expect(within(settingField('messageBroker')).getByText('Deployment value')).toBeVisible()
     expect(store.get().settings).toEqual({})
+    await user.click(screen.getByRole('tab', { name: 'Health' }))
     await waitFor(() => expect(within(checkRow('message-broker')).getByText('Reached at mqtt://message-broker.example.org:1883')).toBeVisible())
   })
 })
 
 describe('session', () => {
+  const open = (controls = {}) => renderApp({ path: '/system#access', controls: { authEnabled: false, ...controls } })
   test('shows the time left on the token', async () => {
-    renderApp({ path: '/system', controls: { authEnabled: true } })
+    renderApp({ path: '/system#access', controls: { authEnabled: true } })
     await signInMock()
     const session = await region('Session')
     expect(await within(session).findByTestId('token-countdown')).toHaveTextContent(/[0-5]:\d\d left/)
   })
 
   test('shows the identity provider, the user and an active session', async () => {
-    renderAppWith(signInMock, { path: '/system' })
+    renderAppWith(signInMock, { path: '/system#access' })
     const session = await region('Session')
     expect(await within(session).findByText('Mock identity provider')).toBeVisible()
     expect(within(session).getByText('Alex Operator')).toBeVisible()
@@ -194,7 +222,7 @@ describe('session', () => {
   })
 
   test('the time left follows the backend renewing the token', async () => {
-    renderApp({ path: '/system', controls: { authEnabled: true }, sessionCheckMs: 40 })
+    renderApp({ path: '/system#access', controls: { authEnabled: true }, sessionCheckMs: 40 })
     await signInMock()
     const session = await region('Session')
     await within(session).findByTestId('token-countdown')
@@ -208,7 +236,7 @@ describe('session', () => {
 
   test('says the session is unknown while the backend cannot be reached', async () => {
     const config = vi.spyOn(areas.session, 'getAuthConfig').mockResolvedValue({ enabled: false, provider: 'Keycloak', backendUnreachable: true })
-    renderApp({ path: '/system' })
+    renderApp({ path: '/system#access' })
     expect(await within(await region('Session')).findByText(/Unknown/)).toBeVisible()
     expect(screen.queryByText('Sign-in not required')).not.toBeInTheDocument()
     config.mockRestore()
@@ -221,9 +249,10 @@ describe('session', () => {
 })
 
 describe('allowed contexts', () => {
+  const open = (controls = {}) => renderApp({ path: '/system#configuration', controls: { authEnabled: false, ...controls } })
   const card = () => screen.findByRole('list', { name: 'Allowed contexts' })
   // Only a signed-in operator with the role may change the list, as on the backend.
-  const openSignedIn = (controls = {}) => renderAppWith(signInMock, { path: '/system', controls: { authEnabled: true, ...controls } })
+  const openSignedIn = (controls = {}) => renderAppWith(signInMock, { path: '/system#configuration', controls: { authEnabled: true, ...controls } })
 
   test('lists each allowed context with where it comes from', async () => {
     openSignedIn()
@@ -316,6 +345,7 @@ describe('allowed contexts', () => {
 })
 
 describe('bulk deletions', () => {
+  const open = (controls = {}) => renderApp({ path: '/system#logs', controls: { authEnabled: false, ...controls } })
   const card = () => screen.findByRole('region', { name: 'Bulk deletions' })
 
   test('says when there were none', async () => {

@@ -18,7 +18,6 @@ import { COMPONENTS, LINES, MACHINES, PEERS, SENSORS, urn } from './catalog'
 import { applyNext, createRunRecord, incidentFromRun, initialCounters, simulate } from './runCore'
 import { machineStatusAt, sensorValueAt } from './history'
 import { buildKnowledgeBase } from './kbContent'
-import { KNOWLEDGE_BASE_ENABLED } from '../../interface'
 
 export { PEERS }
 
@@ -290,7 +289,7 @@ const HEALTH_CHECKS = [
   ['llm', 'Language model', 240],
   ['gateway', 'Dataspace gateway', 64],
   ['machine_events', 'Machine events', 12],
-  ...(KNOWLEDGE_BASE_ENABLED ? [['knowledge-base', 'Knowledge base', 35]] : []),
+  ['manuals', 'Documents (RAG)', 35],
 ]
 
 /**
@@ -348,6 +347,6 @@ export function buildSeed({ seed = SEED, now = Date.now() } = {}) {
     dataspace: buildDataspace(now),
     health: HEALTH_CHECKS.map(([id, label, latencyMs]) => ({ id, label, latencyMs })),
     settings: {},
-    ...(KNOWLEDGE_BASE_ENABLED ? { kb: buildKnowledgeBase(now) } : {}),
+    kb: buildKnowledgeBase(now),
   }
 }

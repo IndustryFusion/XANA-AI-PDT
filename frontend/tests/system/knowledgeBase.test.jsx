@@ -17,10 +17,11 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { store } from '../../src/data/sources/mock'
-import { renderApp, renderAppWith } from '../helpers'
+import { renderApp, renderAppWith, signInMock } from '../helpers'
 
-const open = () => renderApp({ path: '/system', controls: { authEnabled: false } })
-const kb = () => screen.findByRole('region', { name: 'Knowledge base' })
+const open = () => renderApp({ path: '/system#documents', controls: { authEnabled: false } })
+const openAs = (controls) => renderAppWith(signInMock, { path: '/system#documents', controls: { authEnabled: true, ...controls } })
+const kb = () => screen.findByRole('region', { name: 'Documents (RAG)' })
 const row = (name) => document.querySelector(`tr[data-document="${CSS.escape(name)}"]`)
 const names = () => [...document.querySelectorAll('tr[data-document]')].map((r) => r.dataset.document)
 const markdown = (name, text) => new File([text], name, { type: 'text/markdown' })
@@ -35,34 +36,60 @@ async function documentsLoaded() {
 
 afterEach(() => vi.useRealTimers())
 
-describe('documents per pipeline', () => {
-  test('switching pipelines lists that pipeline’s documents and explains each pipeline', async () => {
-    const user = userEvent.setup()
+describe('documents', () => {
+  test('the realm’s manuals are listed with their state, date and description, without a pipeline choice', async () => {
     open()
     const region = await kb()
     await documentsLoaded()
-    expect(within(region).getByRole('radio', { name: /Base pipeline/ })).toBeChecked()
-    expect(within(region).getByText(/Indexes the text of each page\. Faster/)).toBeVisible()
-    expect(within(region).getByText(/Section-aware\. Slower; better for documents with tables and diagrams/)).toBeVisible()
-    expect(names()).toContain('PB-2200 hydraulic maintenance.pdf')
+    expect(within(region).queryByRole('radio')).not.toBeInTheDocument()
+    expect(within(region).getByText(/The agent searches them when it diagnoses a machine/)).toBeVisible()
+    expect(names()).toEqual(expect.arrayContaining(['PB-2200 hydraulic maintenance.pdf', 'PB-2200 spare parts catalogue.pdf']))
     const doc = row('PB-2200 hydraulic maintenance.pdf')
     expect(within(doc).getByText('Done')).toBeVisible()
     expect(within(doc).getByText('Hydraulic system maintenance for press brakes 01 and 02.')).toBeVisible()
     expect(doc.querySelector('time')).toHaveAttribute('dateTime')
-
-    await user.click(within(region).getByRole('radio', { name: /Structured pipeline/ }))
-    await waitFor(() => expect(names()).toContain('PB-2200 spare parts catalogue.pdf'))
-    expect(names()).not.toContain('PB-2200 hydraulic maintenance.pdf')
-    expect(within(region).getByRole('table', { name: 'Documents in the structured pipeline' })).toBeVisible()
+    expect(within(region).getByRole('table', { name: 'Documents (RAG)' })).toBeVisible()
   })
 
-  test('a pipeline without documents says so', async () => {
-    const user = userEvent.setup()
-    renderAppWith(() => { store.update((s) => { s.kb.documents = s.kb.documents.filter((d) => d.pipeline !== 'structured'); return s }) }, { path: '/system', controls: { authEnabled: false } })
+  test('without documents it says so', async () => {
+    renderAppWith(() => { store.update((s) => { s.kb.documents = []; return s }) }, { path: '/system#documents', controls: { authEnabled: false } })
+    const region = await kb()
+    expect(await within(region).findByText('No documents have been uploaded yet.')).toBeVisible()
+    expect(within(region).getByText('Drop documents above or choose files to add them.')).toBeVisible()
+  })
+})
+
+describe('who may', () => {
+  test('a Factory-Admin may add, describe and delete', async () => {
+    openAs({ users: { notTenantAdmin: true } })
     const region = await kb()
     await documentsLoaded()
-    await user.click(within(region).getByRole('radio', { name: /Structured pipeline/ }))
-    expect(await within(region).findByText('No documents have been ingested yet.')).toBeVisible()
+    expect(within(region).getByRole('group', { name: 'Add documents' })).toBeVisible()
+    expect(within(row('Shift handover checklist.md')).getByRole('button', { name: 'Delete Shift handover checklist.md' })).toBeVisible()
+  })
+
+  test('a tenant superuser without factory roles may add and delete too', async () => {
+    openAs({ noReadRole: true })
+    const region = await kb()
+    await documentsLoaded()
+    expect(within(region).getByRole('group', { name: 'Add documents' })).toBeVisible()
+    expect(within(row('Shift handover checklist.md')).getByRole('button', { name: 'Edit description of Shift handover checklist.md' })).toBeVisible()
+  })
+
+  test('a reader sees the manuals and the test search, without the controls that change them', async () => {
+    openAs({ noWriteRole: true, users: { notTenantAdmin: true } })
+    const region = await kb()
+    await documentsLoaded()
+    expect(within(region).queryByRole('group', { name: 'Add documents' })).not.toBeInTheDocument()
+    expect(within(row('Shift handover checklist.md')).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(region).getByRole('button', { name: 'Run test query' })).toBeVisible()
+  })
+
+  test('without a factory role or the tenant role the manuals are not shown', async () => {
+    openAs({ noReadRole: true, users: { notTenantAdmin: true } })
+    const region = await kb()
+    expect(within(region).getByText(/You may not see the documents \(RAG\)/)).toBeVisible()
+    expect(within(region).queryByRole('table')).not.toBeInTheDocument()
   })
 })
 
@@ -74,10 +101,16 @@ describe('upload', () => {
     await documentsLoaded()
     drop([markdown('Torque table.md', '# Torque values\nGauge screws 12 Nm.\n# Lubrication\nGrease the ball screw monthly.')])
     await waitFor(() => expect(row('Torque table.md')).not.toBeNull())
-    await act(() => vi.advanceTimersByTimeAsync(2100))
-    await waitFor(() => expect(within(row('Torque table.md')).getByText('Processing')).toBeVisible())
-    expect(within(row('Torque table.md')).getByRole('progressbar', { name: 'Ingestion progress of Torque table.md' })).toBeVisible()
-    expect(within(row('Torque table.md')).getByText(/\d+ %/)).toBeVisible()
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+    await waitFor(() => expect(within(row('Torque table.md')).getByText(/Step 1 of 4: Reading the document: text, tables and figures/)).toBeVisible())
+    await act(() => vi.advanceTimersByTimeAsync(800))
+    await waitFor(() => expect(within(row('Torque table.md')).getByText(/Step 2 of 4: Splitting it into sections · for \d+ s/)).toBeVisible())
+    expect(within(row('Torque table.md')).getByText('Processing')).toBeVisible()
+    // No count yet: a moving bar says that work goes on.
+    expect(within(row('Torque table.md')).getByRole('progressbar', { name: 'Ingestion of Torque table.md is going on' })).not.toHaveAttribute('value')
+    await act(() => vi.advanceTimersByTimeAsync(800))
+    await waitFor(() => expect(within(row('Torque table.md')).getByText(/Step 3 of 4: Indexing sections and figures · 3 of 6/)).toBeVisible())
+    expect(within(row('Torque table.md')).getByRole('progressbar', { name: 'Ingestion progress of Torque table.md' })).toHaveAttribute('value', '50')
     await act(() => vi.advanceTimersByTimeAsync(4000))
     await waitFor(() => expect(within(row('Torque table.md')).getByText('Done')).toBeVisible())
     expect(within(row('Torque table.md')).getByRole('cell', { name: '2' })).toBeVisible()
@@ -91,7 +124,7 @@ describe('upload', () => {
     await documentsLoaded()
     await user.upload(within(region).getByLabelText('Or choose files'), new File(['%PDF-1.4'], 'Valve datasheet.pdf', { type: 'application/pdf' }))
     await waitFor(() => expect(row('Valve datasheet.pdf')).not.toBeNull())
-    expect(store.get().kb.documents.find((d) => d.name === 'Valve datasheet.pdf').pipeline).toBe('base')
+    expect(store.get().kb.documents.find((d) => d.name === 'Valve datasheet.pdf').status).toBe('queued')
   })
 
   test('unsupported types and files above the size limit are refused with the reason, and nothing is uploaded', async () => {
@@ -99,11 +132,11 @@ describe('upload', () => {
     const region = await kb()
     await documentsLoaded()
     const big = new File(['x'], 'Large manual.pdf', { type: 'application/pdf' })
-    Object.defineProperty(big, 'size', { value: 51 * 1024 * 1024 })
+    Object.defineProperty(big, 'size', { value: 46 * 1024 * 1024 })
     drop([new File(['x'], 'photo.png', { type: 'image/png' }), big])
     const alert = await within(region).findByRole('alert')
-    expect(alert).toHaveTextContent('photo.png was refused: only PDF, Word (.docx) and Markdown documents can be added.')
-    expect(alert).toHaveTextContent('Large manual.pdf was refused: the file is larger than 50 MB.')
+    expect(alert).toHaveTextContent('photo.png was refused: only PDF, Word (.docx), PowerPoint (.pptx), HTML and Markdown documents can be added.')
+    expect(alert).toHaveTextContent('Large manual.pdf was refused: the file is larger than 45 MB.')
     expect(Object.keys(store.get().kb.jobs)).toHaveLength(0)
     expect(names()).not.toContain('photo.png')
   })
@@ -147,7 +180,7 @@ describe('describe and delete', () => {
     await documentsLoaded()
     await user.click(within(row('Shift handover checklist.md')).getByRole('button', { name: 'Delete Shift handover checklist.md' }))
     const dialog = screen.getByRole('dialog', { name: 'Delete Shift handover checklist.md?' })
-    expect(dialog).toHaveTextContent('removed from the base pipeline')
+    expect(dialog).toHaveTextContent('removed from the documents (RAG); the agent no longer finds its passages')
     expect(names()).toContain('Shift handover checklist.md')
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(names()).not.toContain('Shift handover checklist.md'))
@@ -178,5 +211,58 @@ describe('test retrieval', () => {
     await user.type(within(region).getByLabelText('Question'), 'xylophone zeppelin')
     await user.click(within(region).getByRole('button', { name: 'Run test query' }))
     expect(await within(region).findByText('No passages were found.')).toBeVisible()
+  })
+})
+
+describe('the steps of an ingestion', () => {
+  test('each step with its number, the count while indexing and how long it has run', async () => {
+    const { ingestStage, elapsed } = await import('../../src/features/system/documents')
+    const now = Date.parse('2026-12-19T10:03:05Z')
+    const since = '2026-12-19T10:00:00Z'
+    expect(ingestStage({ stage: 'parsing', stageSince: since }, now)).toEqual({
+      text: 'Step 1 of 4: Reading the document: text, tables and figures · for 3 min', step: 1, steps: 4, fraction: null,
+    })
+    expect(ingestStage({ stage: 'embedding', stageSince: since, processed: 45, total: 99 }, now).text).toBe('Step 3 of 4: Indexing sections and figures · 45 of 99 · for 3 min')
+    expect(ingestStage({ stage: 'embedding', processed: 45, total: 99 }, now).fraction).toBeCloseTo(45 / 99)
+    expect(ingestStage({ stage: 'describing' }, now).text).toBe('Step 4 of 4: Writing a description for the agent')
+    expect(ingestStage({ stage: 'downloading_models', stageSince: since }, now).text).toBe('Preparing the document reader (first time only) · for 3 min')
+    expect(ingestStage({ stage: 'queued' }, now).text).toBe('Waiting to start')
+    expect(ingestStage({ stage: 'something new' }, now).text).toBe('Waiting to start')
+    expect([elapsed('2026-12-19T10:02:20Z', now), elapsed('2026-12-19T08:58:05Z', now), elapsed(null, now)]).toEqual(['45 s', '1 h 5 min', null])
+  })
+})
+
+describe('how many passages the test search shows', () => {
+  test('the operator chooses the number; 8 by default', async () => {
+    const user = userEvent.setup()
+    open()
+    const region = await kb()
+    const passages = within(region).getByLabelText('Passages')
+    expect(passages).toHaveValue(8)
+    await user.type(within(region).getByLabelText('Question'), 'hydraulic pressure oil valve cooler')
+    await user.click(within(region).getByRole('button', { name: 'Run test query' }))
+    const many = (await within(region).findByRole('list', { name: 'Retrieved passages' })).querySelectorAll('li').length
+    expect(many).toBeGreaterThan(2)
+    await user.clear(passages)
+    await user.type(passages, '2')
+    await user.click(within(region).getByRole('button', { name: 'Run test query' }))
+    await waitFor(() => expect(within(region).getByRole('list', { name: 'Retrieved passages' }).querySelectorAll('li')).toHaveLength(2))
+  })
+
+  test('a number out of range is refused before searching', async () => {
+    const user = userEvent.setup()
+    const query = vi.spyOn((await import('../../src/data')).knowledgeBase, 'query')
+    open()
+    const region = await kb()
+    await user.type(within(region).getByLabelText('Question'), 'oil')
+    for (const wrong of ['0', '21', '2.5']) {
+      await user.clear(within(region).getByLabelText('Passages'))
+      await user.type(within(region).getByLabelText('Passages'), wrong)
+      await user.click(within(region).getByRole('button', { name: 'Run test query' }))
+      expect(await within(region).findByRole('alert')).toHaveTextContent('Choose 1 to 20 passages.')
+      expect(within(region).getByLabelText('Passages')).toHaveAttribute('aria-invalid', 'true')
+    }
+    expect(query).not.toHaveBeenCalled()
+    query.mockRestore()
   })
 })

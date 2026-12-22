@@ -223,6 +223,7 @@ test('delete by type: "Select all types" selects every type, is mixed when some 
 
   // The deletion is recorded: who, the types with their counts, and the outcome.
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'System' }).click()
+  await page.getByRole('tab', { name: 'Logs' }).click()
   const record = page.getByRole('region', { name: 'Bulk deletions' })
   const latest = record.getByRole('row').nth(1)
   await expect(latest).toContainText('Sensor: 13 of 13')

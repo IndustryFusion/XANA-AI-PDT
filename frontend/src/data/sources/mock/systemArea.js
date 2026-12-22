@@ -127,7 +127,7 @@ export function createSystemArea(store, { connectionState }) {
     if (address && unreachable(address)) return down(`No response from ${address}.`)
     if (id === 'context-broker' && failed('entities')) return down('Not reachable (simulated failure).')
     if (id === 'alerts' && failed('alerts')) return down('Not reachable (simulated failure).')
-    if (id === 'knowledge-base' && failed('knowledgeBase')) return down('Not reachable (simulated failure).')
+    if (id === 'manuals' && failed('knowledgeBase')) return down('Not reachable (simulated failure).')
     if (id === 'gateway') {
       if (failed('dataspace') || !gatewayReachable) return down('Not reachable (simulated failure).')
       if (connectionState() === 'not_configured') return { id, label, status: 'not_configured', latencyMs: null, detail: 'No dataspace is configured.' }
@@ -176,7 +176,11 @@ export function createSystemArea(store, { connectionState }) {
           role: 'agent',
           provider: 'Ollama',
           available: checks.find((c) => c.id === 'llm')?.status === 'ok',
-        }],
+        },
+        // The RAG tool's models, configured apart from the agent's.
+        ...[['bge-m3', 'rag_embedding'], ['gemma4', 'rag_vlm']].map(([name, role]) => ({
+          name, role, provider: 'Ollama', available: checks.find((c) => c.id === 'manuals')?.status === 'ok',
+        }))],
       }
     }),
 

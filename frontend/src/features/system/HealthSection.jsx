@@ -27,8 +27,12 @@ function Models({ models = [] }) {
       <h3 className="health__models-title">Models</h3>
       <ul className="health__model-list">
         {models.map((m) => (
-          <li key={`${m.role}-${m.name}`} className="row">
-            <StatusBadge kind="health" value={m.available ? 'ok' : 'error'} label={m.available ? 'Available' : 'Not available'} />
+          <li key={`${m.role}-${m.name}`} className="row" data-model-role={m.role}>
+            <StatusBadge
+              kind="health"
+              value={m.available == null ? 'unknown' : m.available ? 'ok' : 'error'}
+              label={m.available == null ? 'Not checked' : m.available ? 'Available' : 'Not available'}
+            />
             <span><strong>{m.name}</strong> <span className="muted">{ROLES[m.role] ?? m.role} · {m.provider}</span></span>
           </li>
         ))}
@@ -37,9 +41,19 @@ function Models({ models = [] }) {
   )
 }
 
-const ROLES = { agent: 'Agent' }
+const ROLES = {
+  agent: 'Agent',
+  rag_embedding: 'Documents (RAG): embedding',
+  rag_vlm: 'Documents (RAG): figures and descriptions',
+  rag_reranker: 'Documents (RAG): reranker',
+}
 
-/** What the signed-in operator may do: shown apart from the health, which it never degrades. */
+/** What the signed-in operator may do, from the health report: read, change, live updates. */
+export function AccessSection() {
+  const result = useData('system', 'getHealth', [{ fresh: false }])
+  return <Access access={result.data?.access} />
+}
+
 function Access({ access }) {
   if (!access?.length) return null
   return (
@@ -120,7 +134,6 @@ export default function HealthSection({ round, onCheckAgain }) {
         )}
       </DataView>
     </Card>
-    <Access access={health?.access} />
     </>
   )
 }

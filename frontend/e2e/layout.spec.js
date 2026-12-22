@@ -92,9 +92,12 @@ test('dataspace and system sections stack below 900 px', async ({ page }) => {
   await page.goto('/system')
   await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible()
   expect(await overflow(), 'system overflows horizontally').toBeLessThanOrEqual(0)
-  const [health, settings] = await Promise.all(['.health', '.service-settings'].map(box))
-  expect(settings.top).toBeGreaterThan(health.top)
-  expect(Math.round(settings.left)).toBe(Math.round(health.left))
+  await page.goto('/system#configuration')
+  await expect(page.getByRole('region', { name: 'Allowed contexts' })).toBeVisible()
+  expect(await overflow(), 'system configuration overflows horizontally').toBeLessThanOrEqual(0)
+  const [settings, contexts] = await Promise.all(['.service-settings', '.allowed-contexts'].map(box))
+  expect(contexts.top).toBeGreaterThan(settings.top)
+  expect(Math.round(contexts.left)).toBe(Math.round(settings.left))
 })
 
 test('buttons next to inputs and selects are level with them', async ({ page }) => {
@@ -116,7 +119,7 @@ for (const [name, path, open] of [
     await expect(page.getByRole('button', { name: 'Fetch' })).toBeVisible()
   }],
   ['alert filters', '/alerts', async (page) => expect(page.locator('tbody tr').first()).toBeVisible()],
-  ['system forms', '/system', async (page) => expect(page.getByRole('button', { name: process.env.VITE_KNOWLEDGE_BASE === 'on' ? 'Run test query' : 'Save settings' })).toBeVisible()],
+  ['system forms', '/system#documents', async (page) => expect(page.getByRole('button', { name: 'Run test query' })).toBeVisible()],
   ['dataspace', '/dataspace?peer=peer-formwerk', async (page) => expect(page.getByRole('table', { name: 'What Formwerk Press Technology may access here' })).toBeVisible()],
   ['dataspace connect form', '/dataspace', async (page) => {
     await page.getByRole('button', { name: 'Disconnect…' }).click()

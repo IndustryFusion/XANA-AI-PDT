@@ -27,7 +27,9 @@ export const isOpen = (status) => OPEN_STATES.includes(status)
 
 const STEP_LABELS = {
   observe: 'Observe',
+  retrieve_manuals: 'Documents (RAG)',
   hypothesize: 'Hypothesize',
+  retrieve_evidence: 'Document evidence',
   validate: 'Validate',
   decide: 'Decide',
   act: 'Act',
@@ -52,6 +54,11 @@ export function currentHypotheses(steps = []) {
   if (!step) return null
   const hypotheses = [...(step.output?.hypotheses ?? [])].sort((a, b) => b.confidence - a.confidence)
   return { validated: step.node === 'validate', hypotheses }
+}
+
+/** The places in the manuals a decision relied on, as "document, location", once each. */
+export function referenceLabels(decision) {
+  return [...new Set((decision?.references ?? []).map((r) => (r.location ? `${r.document}, ${r.location}` : r.document)))]
 }
 
 /** The latest decision with a root cause, or null. */

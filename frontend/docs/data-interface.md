@@ -36,9 +36,10 @@ Served by the backend. It doesn't use the mock source, and `tests/data/backendSo
 | alerts | `listAlerts`, `countAlerts`, `getAlert`, `applyAlertAction`, `listEnvironments`, `listServices`, `getAlertSettings` | `/api/alerta/…` |
 | dataspace | `getConnection`, `connect`, `disconnect`, `listPeers`, `getPeerCapabilities`, `listCapabilityRequests`, `decideCapabilityRequest`, `setCapabilityPolicy`, `resolveNames`, `resolveBuilders` | `/api/gateway/…`, `/api/ifric/…` |
 | system | `getHealth`, `getServiceSettings`, `saveServiceSettings`, `listAllowedContexts`, `checkContext`, `allowContext`, `removeAllowedContext` | `/api/diagnostics`, `/api/config`, `/api/ngsi/contexts`; saving service settings is refused here as `conflict` |
+| knowledgeBase | `listDocuments`, `uploadDocument`, `getIngestJob`, `updateDescription`, `deleteDocument`, `query` | `GET`/`POST /api/manuals`, `GET /api/manuals/jobs/{id}`, `PUT /api/manuals/{name}/description`, `DELETE /api/manuals/{name}`, `POST /api/manuals/search`; always the operator's realm |
 | users | `listUsers`, `createUser`, `setUserRoles`, `disableUser`, `enableUser`, `resetUserPassword`, `deleteUser`, `listUserActions` | `GET`/`POST /api/users`, `PUT /api/users/{id}/roles`, `POST /api/users/{id}/disable`, `/enable`, `/reset-password`, `DELETE /api/users/{id}` (body `{ confirm }`), `GET /api/users/actions` |
 
-The optional knowledge base has no backend: with its build setting on, its operations reject as `unavailable`. There are no development controls on this source. `SERVED` in `src/data/sources/backend/index.js` lists what is served.
+There are no development controls on this source. `SERVED` in `src/data/sources/backend/index.js` lists what is served.
 
 - **Stopped backend:** until the backend has answered, `getAuthConfig` reports `backendUnreachable: true` and sign-in as off, so the app opens and each area shows its own state. The session gate checks again every 10 seconds, and applies the real configuration when the backend answers. Once the backend has answered, a failed `getAuthConfig` or `getSession` stays `unavailable`.
 - **Transport:** relative paths (`/api/…`, `/ws/…`), so the development server's proxy reaches the backend (`XANA_BACKEND_URL`). `VITE_BACKEND_BASE` sets another prefix or origin. Requests time out after 15 s.
@@ -238,22 +239,20 @@ Entities are NGSI-LD entities in compacted form: `id`, `type` and one member per
 
 **Mock specifics.** Connected by default with participant `participant-plant-north`, a session of 8 hours (expired once past) and the tier `minimal`. The credential is `plant-north-secret` unless the controls' *Configuration provides the dataspace credential* is set; *Dataspace gateway reachable* off makes `connect` fail as `unavailable`. A connection state preset in the controls applies until the operator connects or disconnects. Four peers (the machine builders of the factory's machines), seeded policies, and five capability requests (three pending, one from a service company that is not a peer).
 
-## knowledgeBase — optional, off by default
+## knowledgeBase — the machine manuals
 
-This area exists only in a build with `VITE_KNOWLEDGE_BASE=on`. It works on the mock source only: on the backend source its operations reject as `unavailable`. With the default setting, the data layer has no `knowledgeBase` area, the System screen has no knowledge base, health has no knowledge base check and simulated runs have no document retrieval step. The rest of this section applies when it is on.
-
-Documents belong to an ingestion pipeline: `base` (page text, faster) or `structured` (section-aware, better for tables and diagrams). A document name is unique within its pipeline.
+The documents the agent searches during a round: manuals, procedures and specification sheets of the operator's realm. The backend chooses the realm (its `KEYCLOAK_REALM`); no operation names one. Factory-Admin or a tenant superuser may change them, Factory-Reader reads and searches them (`useManualsAccess` in `src/app/session.jsx`). The documents are indexed by section, with their tables and figures; a document name is unique.
 
 | Operation | Input | Result | Errors |
 |---|---|---|---|
-| `listDocuments({ pipeline })` | pipeline (default `base`) | `[{ name, pipeline, status: queued \| processing \| done \| failed, uploadedAt, size, chunks, description, error, jobId, progress }]` newest first; `progress` (0–1) while ingesting, `error` when failed | `invalid` (unknown pipeline), `unavailable` |
-| `uploadDocument({ file, pipeline })` | `file`: `{ name, type, size, dataUrl }` read in the browser; PDF, Word (`.docx`) or Markdown by extension and MIME type, at most 50 MB | `{ jobId }`; the document is listed at once with status `queued` | `invalid` (type or size, with the reason), `conflict` (name exists in the pipeline) |
-| `getIngestJob(jobId)` | job ID | `{ jobId, name, pipeline, status, progress, error, chunks }`; screens poll it every second until `done` or `failed` | `not_found` |
-| `updateDescription(name, description, { pipeline })` | document, text, its pipeline (default `base`) | nothing | `not_found` |
-| `deleteDocument(name, { pipeline })` | document and its pipeline (default `base`); also removes a failed or running ingestion | nothing | `not_found` |
-| `query({ text, pipeline })` | test question | up to five passages `[{ document, location, text, score }]`, most relevant first; `location` is a page or section, `score` 0–1; empty when nothing matches | `invalid` (empty question), `unavailable` |
+| `listDocuments()` | — | `[{ name, status: queued \| processing \| done \| failed, uploadedAt, size?, chunks, description, error, jobId, progress }]` newest first; `progress` (0–1) while ingesting, `error` when failed; `size` where known (the mock) | `unauthorized`, `unavailable` |
+| `uploadDocument({ file })` | `file`: `{ name, type, size, dataUrl }` read in the browser; PDF, Word (`.docx`), PowerPoint (`.pptx`), HTML or Markdown by extension and MIME type, at most 45 MB | `{ jobId }`; the document is listed at once with status `queued` | `invalid` (type or size, with the reason), `conflict` (the mock: name exists; the backend: the same content is being ingested), `unauthorized` |
+| `getIngestJob(jobId)` | job ID | `{ jobId, name, status, progress, error, chunks }`; screens poll it every second until `done` or `failed` | `not_found` |
+| `updateDescription(name, description)` | document, text | nothing | `not_found`, `unauthorized` |
+| `deleteDocument(name)` | document; also removes a failed or running ingestion | nothing | `not_found`, `unauthorized` |
+| `query({ text, limit })` | test question; `limit` 1–20 passages (default 8) | passages `[{ document, location, text, score }]`, most relevant first, as the agent would find them; `location` is a page or section, `score` 0–1; empty when nothing matches | `invalid` (empty question, a limit out of range), `unavailable` |
 
-**Mock specifics.** Seeded manuals, procedures and specification sheets for the factory's machines in both pipelines, including one failed ingestion. Ingestion advances in five steps of 0.8 s (divided by the playback speed); a file whose name contains `corrupt` fails at 60 %. Markdown files are split into passages at their headings (location `section <heading>`); other files yield one passage from their name, since the mock does not parse PDF or Word. Retrieval ranks passages by the share of question terms they contain (deterministic).
+**Mock specifics.** Seeded manuals, procedures and specification sheets for the factory's machines, including one failed ingestion. Ingestion advances in five steps of 0.8 s (divided by the playback speed); a file whose name contains `corrupt` fails at 60 %. Markdown files are split into passages at their headings (location `section <heading>`); other files yield one passage from their name, since the mock does not parse PDF or Word. Retrieval ranks passages by the share of question terms they contain (deterministic).
 
 ## system — implemented
 
@@ -267,7 +266,7 @@ Documents belong to an ingestion pipeline: `base` (page text, faster) or `struct
 | `allowContext(url)` | a context's URL | the list (as `listAllowedContexts`) | `invalid` (not a plain http(s) URL, or allowed already), `unauthorized` (not `changeRole`), `unavailable` (no memory database) |
 | `removeAllowedContext(url)` | a context added here | the list (as `listAllowedContexts`) | `not_found` (not among the added ones), `unauthorized` (not `changeRole`), `unavailable` |
 
-**Mock specifics.** Seven dependency checks with fixed latencies, and an eighth for the knowledge base when it is on. Checks of services with a setting report the address in use in `detail`; a host under the reserved `.invalid` domain does not answer, to show a failing dependency. Failures injected for `entities`, `alerts`, `knowledgeBase` or `dataspace`, or an unreachable gateway in the controls, fail the matching check. Overrides are kept in the mock store.
+**Mock specifics.** Nine dependency checks with fixed latencies, the manuals' (`manuals`) among them. Checks of services with a setting report the address in use in `detail`; a host under the reserved `.invalid` domain does not answer, to show a failing dependency. Failures injected for `entities`, `alerts`, `knowledgeBase` or `dataspace`, or an unreachable gateway in the controls, fail the matching check. Overrides are kept in the mock store.
 
 ## streaming — implemented
 

@@ -19,7 +19,7 @@
  * of the UI data interface (see interface.js), backed by the data source that
  * VITE_DATA_SOURCE selects: `mock` (default) or `backend`.
  */
-import { KNOWLEDGE_BASE_ENABLED, OPERATIONS } from './interface'
+import { OPERATIONS } from './interface'
 import { DataError, toDataError } from './errors'
 import * as backendSource from './sources/backend'
 import { basePath, onSessionRefused } from './sources/backend/http'
@@ -28,7 +28,7 @@ import * as mockSource from './sources/mock'
 export { DataError } from './errors'
 export {
   OPERATIONS, RUN_STATES, RUN_SOURCES, DELIVERY_STATES, INCIDENT_OUTCOMES, ALERT_STATUSES, ALERT_ACTIONS, LIVE_UPDATE_STATES, IMPORT_RESULTS,
-  SHARING_TIERS, POLICY_STATES, REQUEST_STATES, PIPELINES, INGEST_STATES, KNOWLEDGE_BASE_ENABLED, KNOWLEDGE_BASE_SETTING,
+  SHARING_TIERS, POLICY_STATES, REQUEST_STATES, INGEST_STATES,
   STREAM_HEALTH, BACKPRESSURE_LEVELS, CONSUMER_KINDS, ROLE_SET_STATES, USER_ACTIONS, USER_ACTION_OUTCOMES, USERS_PAGE_SIZE,
 } from './interface'
 
@@ -136,14 +136,13 @@ export const incidents = bindArea('incidents', source.incidents)
 export const entities = bindArea('entities', source.entities)
 export const alerts = bindArea('alerts', source.alerts)
 export const dataspace = emitAfter(bindArea('dataspace', source.dataspace), ['connect', 'disconnect'], CONNECTION_CHANGED)
-/** Present only while the knowledge base is turned on. */
-export const knowledgeBase = KNOWLEDGE_BASE_ENABLED ? bindArea('knowledgeBase', source.knowledgeBase) : undefined
+export const knowledgeBase = bindArea('knowledgeBase', source.knowledgeBase)
 export const system = bindArea('system', source.system)
 export const streaming = bindArea('streaming', source.streaming)
 export const kms = bindArea('kms', source.kms)
 export const users = bindArea('users', source.users)
 
-export const areas = { session, runs, incidents, entities, alerts, dataspace, ...(KNOWLEDGE_BASE_ENABLED ? { knowledgeBase } : {}), system, streaming, kms, users }
+export const areas = { session, runs, incidents, entities, alerts, dataspace, knowledgeBase, system, streaming, kms, users }
 
 /** Development-only controls of the source (null in production builds). */
 export const DevControls = import.meta.env.DEV ? (source.DevControls ?? null) : null

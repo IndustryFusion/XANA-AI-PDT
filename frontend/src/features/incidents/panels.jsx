@@ -23,6 +23,7 @@ import { ConfidenceMeter, ConfirmDialog, FileAttachments } from '../../ui/struct
 import { percent } from '../../ui/format'
 import { paths, useRoute } from '../../app/router'
 import EscalationDialog from './EscalationDialog'
+import { currentDecision, referenceLabels } from './runModel'
 import { capabilityLabel } from '../dataspace/model'
 
 /** Runs an action with busy and error state; the caller's inputs stay as they are on failure. */
@@ -111,6 +112,7 @@ export function ResolutionPanel({ run }) {
   const [missing, setMissing] = useState(false)
   const action = useAction()
   const { rootCause, recommendedAction, confidence, rejected = [] } = run.data
+  const references = referenceLabels(currentDecision(run.steps))
 
   function reject(e) {
     e.preventDefault()
@@ -126,6 +128,12 @@ export function ResolutionPanel({ run }) {
           <dt>Root cause</dt><dd>{rootCause}</dd>
           <dt>Recommended action</dt><dd>{recommendedAction}</dd>
           <dt>Confidence</dt><dd><ConfidenceMeter value={confidence} label="" /></dd>
+          {references.length > 0 && (
+            <>
+              <dt>From the documents (RAG)</dt>
+              <dd><ul className="plain-list" aria-label="Documents the resolution relies on">{references.map((r) => <li key={r}>{r}</li>)}</ul></dd>
+            </>
+          )}
         </dl>
         {rejected.length > 0 && (
           <section aria-labelledby={`${run.runId}-rejected`}>

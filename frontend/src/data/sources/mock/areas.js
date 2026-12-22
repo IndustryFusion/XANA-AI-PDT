@@ -23,7 +23,6 @@ import { createAlertsArea } from './alertsArea'
 import { createEntitiesArea } from './entitiesArea'
 import { createDataspaceArea } from './dataspaceArea'
 import { createKnowledgeBaseArea } from './knowledgeBaseArea'
-import { KNOWLEDGE_BASE_ENABLED } from '../../interface'
 import { createStreamingArea } from './streamingArea'
 import { createKmsArea } from './kmsArea'
 import { createSystemArea } from './systemArea'
@@ -239,7 +238,7 @@ export function createAreas(store) {
     }),
   }
 
-  const knowledgeBase = KNOWLEDGE_BASE_ENABLED ? createKnowledgeBaseArea(store) : undefined
+  const knowledgeBase = createKnowledgeBaseArea(store)
   const system = createSystemArea(store, { connectionState })
 
   const streaming = createStreamingArea()
