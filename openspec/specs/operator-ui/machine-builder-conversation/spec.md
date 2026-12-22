@@ -6,7 +6,7 @@ Supports the structured exchange between the factory operator and the machine bu
 ## Requirements
 
 ### Requirement: Conversation view after escalation
-Once a run is escalated, the run view SHALL offer two views as tabs, "AI Diagnostics" and "Incident Agent", the latter holding the conversation with the machine builder, and SHALL switch to the conversation when escalation starts.
+Once a run is escalated, the run view SHALL offer two views as tabs, "AI Diagnostics" and "Incident Agent", the latter holding the conversation with the machine builder, and SHALL switch to the conversation when escalation starts. The unread count SHALL be the machine builder's messages this browser hasn't shown, kept per conversation across reloads; showing the conversation or the messages dialog SHALL mark them as read.
 
 #### Scenario: Escalation opens the conversation
 - **WHEN** a run is escalated
@@ -16,23 +16,35 @@ Once a run is escalated, the run view SHALL offer two views as tabs, "AI Diagnos
 - **WHEN** the machine builder sends a message while the "AI Diagnostics" tab is shown
 - **THEN** the "Incident Agent" tab shows the number of unread messages
 
+#### Scenario: Read stays read
+- **WHEN** the operator has read a new message in the messages dialog and reloads the run
+- **THEN** the message is no longer counted as new
+
 ### Requirement: Message thread
-The conversation SHALL show agent, operator and machine-builder messages in time order with sender, time, kind of act, and for messages sent by the operator their delivery status.
+The conversation SHALL show agent, operator and machine-builder messages in time order with sender, time, kind of act, and for messages sent by the operator their delivery status. It SHALL begin with the support request: the issue, its reference, the recipient, the tier and the data sent with it.
 
 #### Scenario: Thread with delivery status
 - **WHEN** the conversation is shown
 - **THEN** every message shows its sender, time and act, and every outgoing message shows whether it is pending, delivered or failed
 
 #### Scenario: Empty thread
-- **WHEN** no message has been exchanged yet
-- **THEN** the thread says so and shows what was sent with the escalation
+- **WHEN** no message has been exchanged after the support request
+- **THEN** the thread shows the support request from "You" with the issue, its reference, the recipient, the tier and the data sent, and no empty-thread note
+
+#### Scenario: The support request first
+- **WHEN** the conversation has messages and policy checks
+- **THEN** the support request comes before them
 
 ### Requirement: Structured acts
-The operator SHALL be able to send structured acts (inform, request, grant or deny a pending request, ask for direct contact, end direct contact, close with an outcome, cancel), offered only when valid in the conversation's current state.
+The operator SHALL be able to send structured acts (inform, request, grant or deny a pending request, request direct contact, end direct contact, close with an outcome, withdraw a request), offered only when valid in the conversation's current state. Withdraw a request SHALL be offered only while the operator has a request without a reply that wasn't withdrawn, and SHALL let the operator choose which.
 
 #### Scenario: Acts depend on state
 - **WHEN** the conversation is open
-- **THEN** inform, request, ask for direct contact, close and cancel are offered, and grant or deny only while a request is pending
+- **THEN** "Inform", "Request", "Request direct contact" and "Close with outcome" are offered, "Withdraw a request" only while the operator has an open request, and grant or deny only while a request is pending
+
+#### Scenario: Withdraw a request
+- **WHEN** the operator chooses "Withdraw a request", picks one of their open requests under "Request to withdraw" (the latest is preselected) and sends
+- **THEN** a `cancel` naming that request is sent, the run keeps waiting for the machine builder, and "Withdraw a request" is no longer offered when no request is open
 
 #### Scenario: Close with outcome
 - **WHEN** the operator closes the conversation and chooses an outcome
@@ -40,25 +52,37 @@ The operator SHALL be able to send structured acts (inform, request, grant or de
 
 #### Scenario: Direct contact requested by the machine builder
 - **WHEN** the machine builder asks for direct contact
-- **THEN** the conversation shows this state and does not offer close or end direct contact to the operator
+- **THEN** the conversation shows this state and does not offer close or end direct contact to the operator; it offers inform, request, and withdraw a request while one is open
 
 #### Scenario: Close as escalated
 - **WHEN** direct contact was requested by the operator and the operator closes with outcome escalated
 - **THEN** the run is stopped and is not reopenable
 
 ### Requirement: Suggested actions
-The conversation SHALL show suggested next acts proposed by the incident agent, which the operator can use as a starting point.
+The conversation SHALL show suggested next acts proposed by the incident agent, which the operator can use as a starting point. The latest suggestions SHALL be shown only until the machine builder writes after them.
 
 #### Scenario: Use a suggestion
 - **WHEN** the operator chooses a suggested action
 - **THEN** the corresponding act is prepared with the suggested text for review before sending
 
+#### Scenario: The machine builder wrote since
+- **WHEN** the machine builder sends a message after the agent's latest suggestions
+- **THEN** those suggestions are no longer shown
+
+#### Scenario: The operator wrote since
+- **WHEN** the operator sends a message after the agent's latest suggestions
+- **THEN** the suggestions are still shown
+
 ### Requirement: Questions to the incident agent
-The operator SHALL be able to ask the incident agent free-text questions about the conversation and see the answers in the thread, marked as agent messages.
+The operator SHALL be able to ask the incident agent free-text questions about the conversation and see the answers in the thread, marked as agent messages. When the agent's answer says to show the received or sent messages, the messages dialog SHALL open on the inbox or the outbox.
 
 #### Scenario: Ask the agent
 - **WHEN** the operator sends a question to the incident agent
 - **THEN** the question and the agent's answer appear in the thread, and nothing is sent to the machine builder
+
+#### Scenario: Show what was sent
+- **WHEN** the operator asks the incident agent "Show me what we sent" and the agent opens the sent messages
+- **THEN** the messages dialog opens with the "Outbox" tab selected
 
 ### Requirement: Policy-gated data requests
 When the machine builder requests data, the conversation SHALL show whether the request is within the configured data-sharing tier, and every request SHALL wait for the operator's decision.
@@ -82,12 +106,16 @@ The operator SHALL be able to check whether the machine builder has closed the c
 - **WHEN** the operator records a close with outcome and reason and confirms
 - **THEN** the run moves to `mb_closed` and the thread notes that the close was recorded by the operator
 
+#### Scenario: Outcomes of a recorded close
+- **WHEN** the operator opens the form to record the machine builder's close
+- **THEN** it offers resolved, withdrawn, rejected, failed, timed out, escalated and superseded
+
 ### Requirement: Close outcomes offered
-The close form SHALL offer resolved, not resolved, rejected, timed out and escalated in an open conversation and in one the operator escalated, and SHALL show what happened when an escalated close stops part way.
+The close form SHALL offer the protocol's outcomes resolved, withdrawn, rejected, failed, timed out and escalated, each with a short explanation, in an open conversation and in one the operator escalated, and SHALL show what happened when an escalated close stops part way. A stored `not_resolved` SHALL be shown as "Failed".
 
 #### Scenario: Outcomes in an open conversation
 - **WHEN** the operator chooses to close an open conversation
-- **THEN** resolved, not resolved, rejected, timed out and escalated are offered
+- **THEN** "Resolved: the issue is fixed", "Withdrawn: we give up or no longer need help", "Rejected: the proposed solution is not accepted", "Failed: the machine builder cannot fix it", "Timed out: no answer in time" and "Escalated: continued elsewhere" are offered
 
 #### Scenario: Close as escalated from open
 - **WHEN** the operator closes an open conversation as escalated and confirms
@@ -96,6 +124,10 @@ The close form SHALL offer resolved, not resolved, rejected, timed out and escal
 #### Scenario: Escalate refused
 - **WHEN** the `escalate` of an escalated close is refused or not delivered
 - **THEN** the form stays with the reason, and the thread shows the `escalate`'s delivery
+
+#### Scenario: An earlier outcome
+- **WHEN** a closed conversation's outcome is `not_resolved`, as earlier versions stored it
+- **THEN** its outcome is shown as "Failed"
 
 ### Requirement: The builder's current access when approving
 The approval panel for a data request SHALL show what the machine builder may access at this factory, read from the gateway when the panel opens and on request.
@@ -111,3 +143,41 @@ The approval panel for a data request SHALL show what the machine builder may ac
 #### Scenario: Read fails
 - **WHEN** the access can't be read
 - **THEN** the panel says so, and approving and denying still work
+
+### Requirement: Messages with the machine builder
+An escalated run SHALL show, above its tabs and in every state, a bar "Messages with <machine builder>" with "Inbox" and "Outbox" and their counts, and "History". Each SHALL open a dialog with tabs for the received messages, the sent ones with the support request first, and all of them. The agent's questions and answers SHALL not be listed, and nothing SHALL be sent from the dialog.
+
+#### Scenario: From the diagnostics tab
+- **WHEN** the "AI Diagnostics" tab is shown and the operator chooses "Outbox"
+- **THEN** the dialog lists the support request and the operator's messages with their delivery status, and the "Inbox" tab lists only the machine builder's messages
+
+#### Scenario: After the run stopped
+- **WHEN** the run was stopped and the operator chooses "History"
+- **THEN** the dialog lists the support request and every message of both sides
+
+#### Scenario: New messages
+- **WHEN** the machine builder's message hasn't been shown in this browser
+- **THEN** "Inbox" shows "1 new", the message is marked "New" in the dialog until the dialog closes, and the count goes once it was opened
+
+#### Scenario: Answered
+- **WHEN** a message of the machine builder replies to one of the operator's
+- **THEN** the operator's message is marked "Answered" in the dialog
+
+#### Scenario: A narrow window
+- **WHEN** the window is 480 pixels wide and the dialog is open
+- **THEN** the dialog stays inside the window; on a wide window it is wider than 700 pixels
+
+### Requirement: The dataspace's IDs of the messages
+The messages dialog SHALL show the conversation's ID and each message's ID as the gateway gave them, for the support request the request's and the data message's, as selectable text with a "Copy" button, so that both sides can compare what was sent. A close the operator recorded SHALL show no ID.
+
+#### Scenario: Copy the conversation ID
+- **WHEN** the operator chooses "Copy" beside the conversation ID
+- **THEN** the conversation ID is on the clipboard, and a notice says it was copied
+
+#### Scenario: The support request's IDs
+- **WHEN** the dialog shows the support request
+- **THEN** it shows its "Message ID" and its "Data message ID"; when the step holds no request ID, the one of the run's delivery list is shown
+
+#### Scenario: A recorded close
+- **WHEN** the dialog shows a close the operator recorded
+- **THEN** no message ID is shown for it

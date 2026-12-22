@@ -6,7 +6,7 @@ Shows one diagnostic run as structured, live information (steps, hypotheses, dec
 ## Requirements
 
 ### Requirement: Run header
-The run view SHALL show a run as one card. Its header line SHALL hold the incident number (`#43`, named "Incident #43") when assigned, the escalation reference once escalated, the machine's ID, the issue on one line, cut with its whole text as the tooltip, and the run status as a text label. Below it SHALL follow the machine's name and entity reference, who started the run, its start time and the run ID.
+The run view SHALL show a run as one card. Its header line SHALL hold the incident number (`#43`, named "Incident #43") when assigned, the escalation reference once escalated, the machine's ID, the issue on one line, cut with its whole text as the tooltip, and the run status as a text label. Below it SHALL follow the machine's name and entity reference, who started the run, its start time and the run ID. A long machine ID SHALL break anywhere inside the header.
 
 #### Scenario: Header of an escalated run
 - **WHEN** an escalated run is shown
@@ -15,6 +15,10 @@ The run view SHALL show a run as one card. Its header line SHALL hold the incide
 #### Scenario: A long issue
 - **WHEN** the issue holds a long IRI, at a width of 1280 or 800 pixels
 - **THEN** the header's issue stays on one line inside the header, with the whole issue as the tooltip, and the page doesn't scroll sideways
+
+#### Scenario: A long machine ID
+- **WHEN** the machine's ID is a long URN, at a width of 1500, 1000 or 480 pixels
+- **THEN** the machine ID stays inside the header and doesn't run under the status badge
 
 ### Requirement: Live step feed
 The run view SHALL show the run's agent steps in the order they complete, each as a coloured badge naming its kind, a one-line summary, its time for assistive technology and "Show details", and SHALL add new steps as they arrive. Summaries: observe "Found n entities, m signals", noting partial data; hypothesize "Generated n hypotheses"; validate "n hypotheses survived validation"; decide "Root cause: …" or "Decision pending…".
@@ -113,15 +117,15 @@ For each waiting state the run view SHALL show one panel, after the diagnostics,
 - **THEN** the run is stopped
 
 ### Requirement: Escalation pre-flight
-Before escalating, the UI SHALL show who would receive the incident, which data would be sent and under which data-sharing tier, or why escalation is not possible, and ask for confirmation.
+Before sending a support request, the UI SHALL show, in a dialog "Send a support request to the machine builder", who would receive the incident, which data would be sent and under which data-sharing tier, or why a support request is not possible, and ask for confirmation with "Send request". The dialog SHALL say that the request opens a normal conversation and that direct contact is a separate step in it.
 
 #### Scenario: Escalation possible
-- **WHEN** the operator chooses to escalate
-- **THEN** a dialog shows the recipient, the data to be sent and the tier, and escalation starts only after confirmation
+- **WHEN** the operator chooses "Contact machine builder"
+- **THEN** the dialog shows the recipient, the "Data sent with the request" and the tier, and the support request is sent only after "Send request"
 
 #### Scenario: Escalation not possible
-- **WHEN** escalation is not possible
-- **THEN** the dialog explains why and offers no confirm action
+- **WHEN** a support request is not possible
+- **THEN** the dialog says "A support request is not possible.", explains why, and offers no "Send request"
 
 ### Requirement: Run outcomes
 The run view SHALL show completed, failed, stopped and closed-by-machine-builder outcomes with their details, and offer reopen and archive where the run allows them.
@@ -221,3 +225,10 @@ The details of a validate step that removed hypotheses SHALL read "Removed below
 #### Scenario: One removed
 - **WHEN** validation removed "Loose coupling" as refuted with 10 %
 - **THEN** the step's details read "Removed below 0.20: Loose coupling (refuted, 10%)"
+
+### Requirement: The support request in the run
+The run view SHALL name the sending to the machine builder a support request: the step's label SHALL be "Support request" with the summary "Support request ESC-… sent to <recipient>", and the panel while waiting for the machine builder SHALL say "Support request ESC-… sent."
+
+#### Scenario: After sending
+- **WHEN** the operator has sent a support request
+- **THEN** the step feed shows a "Support request" step with its reference and recipient, and the waiting panel says "Support request ESC-… sent."

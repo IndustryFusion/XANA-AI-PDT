@@ -14,7 +14,7 @@ Sends an incident to the machine builder through the dataspace, with only the da
 
 #### Scenario: Run state
 - **WHEN** the run is in another state, or is already escalated
-- **THEN** the answer is not possible, and the reason says so
+- **THEN** the answer is not possible, and the reason says so; for another state it names the run's status and says that a support request is possible while it waits for input or for a confirmation
 
 #### Scenario: No dataspace or token
 - **WHEN** no dataspace is configured, or the backend isn't connected, or the token has run out
@@ -64,11 +64,15 @@ Before sending, the backend SHALL filter the data to `DATA_SHARING_POLICY` and t
 - **THEN** it holds no related entity or history
 
 ### Requirement: Escalation
-`POST /api/agent/escalate/{id}` SHALL send the data with `POST /outbox/files`, the incident with `POST /outbox/messages` as a `request` in the same conversation, and move the run to `awaiting_machine_builder` with an `ESC-…` reference.
+`POST /api/agent/escalate/{id}` SHALL send the data with `POST /outbox/files`, the incident with `POST /outbox/messages` as a `request` in the same conversation, and move the run to `awaiting_machine_builder` with an `ESC-…` reference. Its `escalate` step SHALL hold the gateway's conversation ID, the request's message ID and the data message's ID.
 
 #### Scenario: Sent
 - **WHEN** the operator escalates a run where the preflight says it is possible
 - **THEN** the builder's participant receives the files and the request in one conversation, and the run shows the reference, recipient, tier and data sent
+
+#### Scenario: The gateway's IDs
+- **WHEN** an escalation has been sent, also after a retry of the message
+- **THEN** the `escalate` step's `conversation_id`, `message_id` and `files_message_id` are the IDs the gateway gave the conversation, the request and the files
 
 #### Scenario: Not possible
 - **WHEN** the preflight would say it is not possible

@@ -94,8 +94,8 @@ Its results SHALL have the shapes the interface documents.
 - **THEN** the run shows as completed, and then appears in incident history with its full trace
 
 #### Scenario: Escalation not offered yet
-- **WHEN** the operator opens the escalation dialog of a run on the backend data source
-- **THEN** the dialog says that escalation is not possible and gives the backend's reason
+- **WHEN** the operator opens the support request dialog of a run on the backend data source, with a backend that has no dataspace
+- **THEN** the dialog says that a support request is not possible and gives the backend's reason
 
 #### Scenario: Shapes checked
 - **WHEN** the data-interface tests run against the backend data source with a recorded backend
@@ -217,7 +217,7 @@ The backend data source SHALL serve `escalationPreflight`, `escalate` and `getOu
 - **THEN** the dialog says why, and the run's panel goes on working
 
 ### Requirement: The conversation from the backend
-The backend data source SHALL serve `sendConversationAct`, `askAgent`, `refreshConversationStatus`, `recordMachineBuilderClose`, `approveDataRequest` and `replyToRecommendation` from the backend, and nothing of runs from the mock.
+The backend data source SHALL serve `sendConversationAct`, `askAgent`, `refreshConversationStatus`, `recordMachineBuilderClose`, `approveDataRequest` and `replyToRecommendation` from the backend, and nothing of runs from the mock. `askAgent` SHALL answer the reply and `showMessages`, `inbox`, `outbox` or null, as the backend gives them.
 
 #### Scenario: Slow answers
 - **WHEN** the agent or a send takes longer than other requests may
@@ -226,6 +226,10 @@ The backend data source SHALL serve `sendConversationAct`, `askAgent`, `refreshC
 #### Scenario: A free-text request
 - **WHEN** a message is a free-text request
 - **THEN** grant and deny aren't offered for it
+
+#### Scenario: The agent shows the messages
+- **WHEN** the backend's answer to a question holds `show_messages` `outbox`
+- **THEN** `askAgent` answers with `showMessages` `outbox`, and the run view opens the outbox
 
 ### Requirement: Source in the interface
 `RunSummary` and `IncidentSummary` SHALL have `source`, on the mock and backend sources alike.
