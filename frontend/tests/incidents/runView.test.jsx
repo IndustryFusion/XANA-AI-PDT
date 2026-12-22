@@ -67,6 +67,25 @@ describe('run header', () => {
   })
 })
 
+describe('operator input at the end of the run', () => {
+  test('the panel to answer follows steps, hypotheses and decision, and the header jumps to it', async () => {
+    const user = userEvent.setup()
+    openRun('run-1004')
+    const answer = await panel(/Did this solve the problem/)
+    const order = (a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+    for (const name of ['Agent steps', 'Decision']) expect(order(await panel(name), answer)).toBeTruthy()
+    expect(answer.closest('#run-input')).not.toBeNull()
+    await user.click(screen.getByRole('button', { name: /Your input is needed/ }))
+    expect(document.activeElement).toBe(document.getElementById('run-input'))
+  })
+
+  test('without a question for the operator there is no jump button', async () => {
+    openRun('run-1003')
+    await screen.findByRole('heading', { name: 'Incident #43', level: 2 })
+    expect(screen.queryByRole('button', { name: /Your input is needed/ })).not.toBeInTheDocument()
+  })
+})
+
 describe('live step feed', () => {
   test('steps stream in at the end with a progress indication while running', async () => {
     openRun('run-1001')
@@ -74,7 +93,7 @@ describe('live step feed', () => {
     expect(within(feed).getByRole('status')).toHaveTextContent('The agent is working…')
     await within(feed).findByText('Validate')
     const kinds = within(feed).getAllByRole('listitem').filter((li) => li.classList.contains('step')).map((li) => li.dataset.node)
-    expect(kinds.slice(0, 6)).toEqual(['observe', 'retrieve_manuals', 'hypothesize', 'retrieve_similar_incidents', 'retrieve_evidence', 'validate'])
+    expect(kinds.slice(0, 5)).toEqual(['observe', 'retrieve_manuals', 'hypothesize', 'retrieve_evidence', 'validate'])
     await within(feed).findByText('Decide')
     await waitFor(() => expect(within(feed).queryByRole('status')).not.toBeInTheDocument())
   })
@@ -101,13 +120,45 @@ describe('live step feed', () => {
     expect(within(details).getByText('Partial data', { selector: 'dt' }).nextSibling).toHaveTextContent('No')
   })
 
-  test('a policy check lists what was sent, the tier and what was withheld', () => {
+  test('a policy check lists what was sent, the tier and what was withheld', async () => {
     renderWithRouter(<StepFeed steps={steps} running={false} />)
     const item = screen.getByText('Policy check').closest('li')
-    const field = (label) => within(item).getByText(label, { selector: 'dt' }).nextSibling
+    await userEvent.click(within(item).getByRole('button', { name: /Show details/ }))
+    const field = (label) => within(item).getAllByText(label, { selector: 'dt' })[0].nextSibling
     expect(field('Tier')).toHaveTextContent('Tier 1 · machine data')
     expect(field('Sent')).toHaveTextContent('Machine attributes')
     expect(field('Withheld')).toHaveTextContent('Oil analysis report')
+  })
+
+  test('observe, hypothesize, validate and decide each say in one line what they found', () => {
+    const at = '2026-11-02T10:00:00Z'
+    const ids = (n) => Array.from({ length: n }, (_, i) => ({ id: `h${i}`, title: `H${i}`, confidence: 0.5, evidence: [] }))
+    const summaries = [
+      { node: 'observe', output: { entities: ['a', 'b', 'c', 'd'], signals: [1, 2, 3, 4, 5, 6].map((n) => ({ name: `s${n}` })), partialData: true }, at },
+      { node: 'observe', output: { entities: ['a'], signals: [{ name: 's' }], partialData: false }, at },
+      { node: 'hypothesize', output: { hypotheses: ids(3) }, at },
+      { node: 'validate', output: { hypotheses: ids(2) }, at },
+      { node: 'decide', output: { rootCause: 'Worn pump', confidence: 0.92, threshold: 0.9 }, at },
+      { node: 'decide', output: {}, at },
+    ]
+    renderWithRouter(<StepFeed steps={summaries} running={false} />)
+    const lines = [...document.querySelectorAll('.step__summary')].map((el) => el.textContent)
+    expect(lines).toEqual([
+      'Found 4 entities, 6 signals; continuing with partial data',
+      'Found 1 entity, 1 signal',
+      'Generated 3 hypotheses',
+      '2 hypotheses survived validation',
+      'Root cause: Worn pump',
+      'Decision pending…',
+    ])
+  })
+
+  test('without steps the feed says the diagnostics are in progress, or that none were recorded', () => {
+    const { rerender } = renderWithRouter(<StepFeed steps={[]} running />)
+    expect(screen.getByText('Diagnostics in progress…')).toBeVisible()
+    rerender(<StepFeed steps={[]} running={false} />)
+    expect(screen.getByText('No diagnostic steps recorded.')).toBeVisible()
+    expect(screen.queryByText('Diagnostics in progress…')).not.toBeInTheDocument()
   })
 })
 
@@ -127,10 +178,11 @@ describe('the manuals in the feed', () => {
   const evidence = { node: 'retrieve_evidence', input: {}, output: { queries: ['q'], passages: [passage('e1', 'a.pdf', 'p. 4')], sources: [] }, at }
   const decided = { node: 'decide', input: {}, output: { rootCause: 'Cooler', confidence: 0.92, threshold: 0.9, references: [{ document: 'a.pdf', location: 'p. 4' }, { document: 'b.pdf', location: '' }] }, at }
 
-  test('the retrieval steps say what they found and show the best passages', () => {
+  test('the retrieval steps say what they found and show the best passages with their details', async () => {
     renderWithRouter(<StepFeed steps={[found, evidence, decided]} running={false} />)
-    const manuals = screen.getByText('Documents (RAG)', { selector: '.step__kind' }).closest('li')
+    const manuals = screen.getByText('Documents (RAG)', { selector: '.step-badge' }).closest('li')
     expect(manuals).toHaveTextContent('4 passages from 2 documents for the issue')
+    await userEvent.click(within(manuals).getByRole('button', { name: /Show details/ }))
     const listed = within(within(manuals).getByRole('list', { name: 'Passages found in the documents' })).getAllByRole('listitem')
     expect(listed).toHaveLength(3)
     expect(listed[0]).toHaveTextContent('a.pdf, p. 4: Text of a.pdf')
@@ -138,8 +190,28 @@ describe('the manuals in the feed', () => {
     expect(second).toHaveTextContent('1 passage from 1 document for the hypotheses')
   })
 
-  test('a decision names the places in the manuals it relied on', () => {
+  test('the documents step says which documents were chosen and why', async () => {
+    const chosen = { ...found, output: { ...found.output, selection: [
+      { name: 'a.pdf', criterion: 'machine', reason: 'Press P-200 in its description' },
+      { name: 'b.pdf', criterion: 'issue', reason: 'oil temperature alarms' },
+    ] } }  // prettier-ignore
+    renderWithRouter(<StepFeed steps={[chosen]} running={false} />)
+    await userEvent.click(screen.getByRole('button', { name: /Show details/ }))
+    const items = within(screen.getByRole('list', { name: 'Documents chosen' })).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('a.pdf (matches the machine): Press P-200 in its description')
+    expect(items[1]).toHaveTextContent('b.pdf (helps with the issue): oil temperature alarms')
+  })
+
+  test('the validation names the hypotheses it removed', async () => {
+    const validated = { node: 'validate', input: {}, output: { hypotheses: [{ id: 'a', title: 'Cooler', confidence: 0.75, evidence: [] }], dropped: [{ id: 'b', title: 'Sensor fault', verdict: 'refuted', confidence: 0.1 }] }, at }
+    renderWithRouter(<StepFeed steps={[validated]} running={false} />)
+    await userEvent.click(screen.getByRole('button', { name: /Show details/ }))
+    expect(screen.getByText('Validate').closest('li')).toHaveTextContent('Removed below 0.20: Sensor fault (refuted, 10%)')
+  })
+
+  test('a decision names the places in the manuals it relied on', async () => {
     renderWithRouter(<StepFeed steps={[decided]} running={false} />)
+    await userEvent.click(screen.getByRole('button', { name: /Show details/ }))
     expect(screen.getByText('Decide').closest('li')).toHaveTextContent('Based on the documents (RAG): a.pdf, p. 4; b.pdf')
   })
 
@@ -160,11 +232,11 @@ describe('hypotheses and decision', () => {
 
   test('validated hypotheses replace the proposal, ordered by confidence with notes', () => {
     const { rerender } = renderWithRouter(<HypothesisList steps={[proposed]} />)
-    expect(screen.getByRole('heading', { name: 'Hypotheses (not validated yet)' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Hypotheses' })).toBeVisible()
     rerender(<HypothesisList steps={[proposed, validated]} />)
     expect(screen.getByRole('heading', { name: 'Validated hypotheses' })).toBeVisible()
-    const items = screen.getAllByRole('listitem').filter((li) => li.classList.contains('hypothesis'))
-    expect(items.map((li) => li.querySelector('strong').textContent)).toEqual(['Pump', 'Valve'])
+    const items = screen.getAllByRole('listitem').filter((li) => li.classList.contains('hypothesis-card'))
+    expect(items.map((li) => li.querySelector('.hypothesis-card__title').textContent)).toEqual(['Pump', 'Valve'])
     expect(items[0]).toHaveTextContent('84%')
     expect(items[0]).toHaveTextContent('Running hours')
     expect(items[0]).toHaveTextContent('Delivery 82 %')
@@ -172,25 +244,23 @@ describe('hypotheses and decision', () => {
 
   test('hypotheses are colour-coded by confidence: high green, medium amber, low red', () => {
     renderWithRouter(<HypothesisList steps={[proposed, validated]} />)
-    const items = screen.getAllByRole('listitem').filter((li) => li.classList.contains('hypothesis'))
-    expect(items[0]).toHaveClass('toned--success')
-    expect(within(items[0]).getByText('High')).toBeVisible()
-    expect(items[1]).toHaveClass('toned--danger')
-    expect(within(items[1]).getByText('Low')).toBeVisible()
+    const items = screen.getAllByRole('listitem').filter((li) => li.classList.contains('hypothesis-card'))
+    expect(within(items[0]).getByText('84%')).toHaveClass('confidence--high')
+    expect(within(items[0]).getByRole('meter', { name: 'Confidence' })).toHaveAttribute('aria-valuenow', '84')
+    expect(within(items[1]).getByText('30%')).toHaveClass('confidence--low')
   })
 
-  test('the decision card shows root cause, recommended action and confidence', () => {
+  test('the decision card shows root cause and, highlighted, the recommended action', () => {
     renderWithRouter(<DecisionCard steps={[{ node: 'decide', output: { rootCause: 'Worn pump', recommendedAction: 'Replace pump', confidence: 0.84 }, at }]} />)
     const card = screen.getByRole('region', { name: 'Decision' })
+    expect(card).toHaveTextContent('Root cause')
     expect(card).toHaveTextContent('Worn pump')
-    expect(card).toHaveTextContent('Replace pump')
-    expect(card).toHaveTextContent('84%')
-    expect(card).toHaveClass('toned--success')
-    expect(within(card).getByText('High')).toBeVisible()
+    expect(within(card).getByText('Replace pump')).toHaveClass('decision-card__value--action')
   })
 
-  test('no decision card while confidence is below the threshold', () => {
-    renderWithRouter(<DecisionCard steps={[{ node: 'decide', output: { rootCause: null, confidence: 0.4 }, at }]} />)
+  test('no decision card while the run asks the operator for more information', () => {
+    const decide = { node: 'decide', output: { rootCause: 'Worn pump', recommendedAction: 'Replace pump', confidence: 0.4 }, at }
+    renderWithRouter(<DecisionCard steps={[decide]} status="awaiting_input" />)
     expect(screen.queryByRole('region', { name: 'Decision' })).not.toBeInTheDocument()
   })
 })
@@ -199,58 +269,65 @@ describe('state panels', () => {
   test('clarification: question, confidence, text and files; submitting resumes the run', async () => {
     const user = userEvent.setup()
     openRun('run-1002')
-    const p = await panel('The agent needs more information')
-    expect(p).toHaveTextContent('Does the pressure drop on every bend')
-    expect(p).toHaveTextContent('48%')
+    const p = await panel(/Insufficient confidence/)
+    expect(p).toHaveTextContent('I cannot reach a confident conclusion (confidence: 48%)')
+    expect(p).toHaveTextContent('Insufficient confidence (48%)')
     expect(within(p).getByLabelText('Attach files (optional)')).toBeVisible()
-    expect(within(p).getByRole('button', { name: 'Escalate to machine builder…' })).toBeVisible()
-    await user.type(within(p).getByLabelText('Your clarification'), 'Only on parts longer than 2 m.')
-    await user.click(within(p).getByRole('button', { name: 'Submit clarification' }))
+    expect(within(p).getByRole('button', { name: 'Contact machine builder' })).toBeVisible()
+    expect(within(p).getByRole('button', { name: 'Close' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Decision' })).not.toBeInTheDocument()
+    await user.type(within(p).getByLabelText('Additional context'), 'Only on parts longer than 2 m.')
+    await user.click(within(p).getByRole('button', { name: 'Provide more info' }))
     expect(await screen.findAllByText('Running')).not.toHaveLength(0)
     const feed = await panel('Agent steps')
     expect(await within(feed).findByText(/Operator clarified: “Only on parts longer than 2 m.”/)).toBeVisible()
-    expect(await panel('Confirm the proposed resolution')).toBeVisible()
+    expect(await panel(/Did this solve the problem/)).toBeVisible()
   })
 
   test('confirm resolution shows root cause, action and the rejected ones; rejecting starts a new round', async () => {
     const user = userEvent.setup()
     openRun('run-1004')
-    const p = await panel('Confirm the proposed resolution')
-    expect(p).toHaveTextContent('Worn electrode in the left spray gun')
-    expect(p).toHaveTextContent('Replace the electrode')
-    const cited = within(p).getByRole('list', { name: 'Documents the resolution relies on' })
+    const p = await panel(/Did this solve the problem/)
+    expect(p).toHaveTextContent('I identified a likely root cause (confidence:')
+    const decision = screen.getByRole('region', { name: 'Decision' })
+    expect(decision).toHaveTextContent('Worn electrode in the left spray gun')
+    expect(decision).toHaveTextContent('Replace the electrode')
+    const cited = within(decision).getByRole('list', { name: 'Documents the resolution relies on' })
     expect(within(cited).getAllByRole('listitem')[0]).toHaveTextContent(/, p\. \d+$/)
-    await user.click(within(p).getByRole('button', { name: 'Reject…' }))
-    await user.click(within(p).getByRole('button', { name: 'Submit rejection' }))
-    expect(within(p).getByText('Give a reason for the rejection.')).toBeVisible()
-    await user.type(within(p).getByLabelText('Reason for rejecting'), 'Electrode replaced yesterday.')
-    await user.click(within(p).getByRole('button', { name: 'Submit rejection' }))
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Confirm the proposed resolution' })).not.toBeInTheDocument())
-    const next = await panel('Confirm the proposed resolution')
-    const rejected = within(next).getByRole('region', { name: 'Previously rejected resolutions' })
+    await user.click(within(p).getByRole('button', { name: 'No — still not fixed' }))
+    await user.click(within(p).getByRole('button', { name: 'Analyse again' }))
+    expect(within(p).getByText('Describe what is still wrong so the agent can analyse again.')).toBeVisible()
+    await user.type(within(p).getByLabelText('What is still wrong?'), 'Electrode replaced yesterday.')
+    await user.click(within(p).getByRole('button', { name: 'Analyse again' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: /Did this solve the problem/ })).not.toBeInTheDocument())
+    const next = await panel(/Did this solve the problem/)
+    expect(next).toHaveTextContent('Analysis round 2 — 1 earlier proposal was rejected.')
+    await user.click(within(next).getByText('Previously rejected (1)'))
+    const rejected = within(next).getByRole('list', { name: 'Previously rejected resolutions' })
     expect(rejected).toHaveTextContent('Worn electrode in the left spray gun')
     expect(rejected).toHaveTextContent('Electrode replaced yesterday.')
-    expect(within(next).getByText('Powder hose partly blocked')).toBeVisible()
+    expect(await within(screen.getByRole('region', { name: 'Decision' })).findByText('Powder hose partly blocked')).toBeVisible()
   })
 
   test('diagnostics show the agent steps first, then the hypotheses, then the decision', async () => {
     openRun('run-1004')
-    await panel('Confirm the proposed resolution')
+    await panel(/Did this solve the problem/)
     const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
     const order = ['Agent steps', 'Validated hypotheses', 'Decision'].map((t) => headings.indexOf(t))
     expect(order.every((i) => i >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
   })
 
-  test('while a resolution waits for confirmation the operator can escalate to the machine builder', async () => {
+  test('when the resolution did not help the operator can contact the machine builder', async () => {
     const user = userEvent.setup()
     openRun('run-1004')
-    const p = await panel('Confirm the proposed resolution')
-    await user.click(within(p).getByRole('button', { name: 'Escalate to machine builder…' }))
+    const p = await panel(/Did this solve the problem/)
+    await user.click(within(p).getByRole('button', { name: 'No — still not fixed' }))
+    await user.click(within(p).getByRole('button', { name: 'Contact machine builder' }))
     const dialog = await screen.findByRole('dialog', { name: 'Escalate to the machine builder' })
     await user.click(await within(dialog).findByRole('button', { name: 'Escalate' }))
     expect(await screen.findByText(/^Escalated as/)).toBeVisible()
-    expect(screen.queryByRole('region', { name: 'Confirm the proposed resolution' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /Did this solve the problem/ })).not.toBeInTheDocument()
   })
 
   test('recommendation review shows summary and ordered actions; resolved completes the run', async () => {
@@ -308,7 +385,7 @@ describe('state panels', () => {
   test("a machine's asset name from the registry is shown next to its ID", async () => {
     const spy = vi.spyOn(dataspace, 'resolveMachines').mockImplementation(async (ids) => Object.fromEntries(ids.map((id) => [id, 'Asset seven'])))
     openRun('run-1002')
-    await panel('The agent needs more information')
+    await panel(/Insufficient confidence/)
     expect(await within(document.querySelector('.run-header')).findByTestId('machine-name')).toHaveTextContent('Asset seven')
     spy.mockRestore()
   })
@@ -316,21 +393,48 @@ describe('state panels', () => {
   test('without the registry the run view shows the machine ID and works', async () => {
     const spy = vi.spyOn(dataspace, 'resolveMachines').mockRejectedValue(new DataError('dataspace', 'unavailable', 'No registry.'))
     openRun('run-1002')
-    expect(await panel('The agent needs more information')).toBeVisible()
+    expect(await panel(/Insufficient confidence/)).toBeVisible()
     expect(within(document.querySelector('.run-header')).queryByTestId('machine-name')).toBeNull()
     expect(document.querySelector('.run-header')).toHaveTextContent(findRun('run-1002').machineId.split(':').pop())
     spy.mockRestore()
   })
 
+  test('confirming with a note sends the note with the confirmation and completes the run', async () => {
+    const { runs } = await import('../../src/data')
+    const sent = vi.spyOn(runs, 'confirmResolution')
+    const user = userEvent.setup()
+    openRun('run-1004')
+    const p = await panel(/Did this solve the problem/)
+    await user.click(within(p).getByRole('button', { name: 'Yes — issue resolved' }))
+    await user.type(within(p).getByLabelText('What did you do? (optional — stored with the incident)'), 'Replaced the electrode.')
+    await user.click(within(p).getByRole('button', { name: 'Confirm & close incident' }))
+    expect(sent).toHaveBeenCalledWith('run-1004', { confirmed: true, text: 'Replaced the electrode.' })
+    expect(await panel('Completed')).toBeVisible()
+    await waitFor(() => expect(findRun('run-1004').status).toBe('completed'))
+    sent.mockRestore()
+  })
+
+  test('closing an incident without a resolution stops the run after confirmation', async () => {
+    const user = userEvent.setup()
+    openRun('run-1002')
+    const p = await panel(/Insufficient confidence/)
+    await user.click(within(p).getByRole('button', { name: 'Close' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Close this incident?' })
+    expect(findRun('run-1002').status).toBe('awaiting_input')
+    await user.click(within(dialog).getByRole('button', { name: 'Close incident' }))
+    expect(await panel('Stopped')).toBeVisible()
+    expect(findRun('run-1002').status).toBe('stopped')
+  })
+
   test('a failing action keeps the panel and the input and shows the reason', async () => {
     const user = userEvent.setup()
     openRun('run-1002')
-    const p = await panel('The agent needs more information')
-    await user.type(within(p).getByLabelText('Your clarification'), 'Long parts only')
+    const p = await panel(/Insufficient confidence/)
+    await user.type(within(p).getByLabelText('Additional context'), 'Long parts only')
     writeControls({ failure: { runs: 'unavailable' } })
-    await user.click(within(p).getByRole('button', { name: 'Submit clarification' }))
+    await user.click(within(p).getByRole('button', { name: 'Provide more info' }))
     expect(await within(p).findByRole('alert')).toHaveTextContent('runs is unavailable')
-    expect(within(p).getByLabelText('Your clarification')).toHaveValue('Long parts only')
+    expect(within(p).getByLabelText('Additional context')).toHaveValue('Long parts only')
   })
 })
 
@@ -338,7 +442,7 @@ describe('escalation pre-flight', () => {
   test('shows recipient, data and tier; escalates only after confirmation', async () => {
     const user = userEvent.setup()
     openRun('run-1002')
-    await user.click(await screen.findByRole('button', { name: 'Escalate to machine builder…' }))
+    await user.click(await screen.findByRole('button', { name: 'Contact machine builder' }))
     const dialog = await screen.findByRole('dialog', { name: 'Escalate to the machine builder' })
     expect(await within(dialog).findByText('Formwerk Press Technology')).toBeVisible()
     expect(dialog).toHaveTextContent('minimal · machine entity only')
@@ -352,7 +456,7 @@ describe('escalation pre-flight', () => {
   test('when escalation is not possible the dialog explains why and offers no confirm', async () => {
     const user = userEvent.setup()
     openRun('run-1002', { connection: 'disconnected' })
-    await user.click(await screen.findByRole('button', { name: 'Escalate to machine builder…' }))
+    await user.click(await screen.findByRole('button', { name: 'Contact machine builder' }))
     const dialog = await screen.findByRole('dialog', { name: 'Escalate to the machine builder' })
     expect(await within(dialog).findByText('Escalation is not possible.')).toBeVisible()
     expect(dialog).toHaveTextContent('The dataspace is not connected')
@@ -448,8 +552,9 @@ describe('a missing role is not a missing session', () => {
     const refused = vi.spyOn(runs, 'confirmResolution').mockRejectedValue(new DataError('runs', 'unauthorized', message))
     const user = userEvent.setup()
     renderAppWith(() => { signInMock(); return 'run-1004' }, { controls: { ...controls, authEnabled: true } })
-    const p = await panel('Confirm the proposed resolution')
-    await user.click(within(p).getByRole('button', { name: 'Confirm resolution' }))
+    const p = await panel(/Did this solve the problem/)
+    await user.click(await within(p).findByRole('button', { name: 'Yes — issue resolved' }))
+    await user.click(await within(p).findByRole('button', { name: 'Confirm & close incident' }))
     expect(await within(p).findByRole('alert')).toHaveTextContent(message)
     expect(refused).toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()

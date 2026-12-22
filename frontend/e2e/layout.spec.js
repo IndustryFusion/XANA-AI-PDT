@@ -15,7 +15,7 @@
 //
 
 import { test, expect } from '@playwright/test'
-import { AREAS, misalignedControls, presetControls } from './helpers'
+import { AREAS, misalignedControls, presetControls, startScenario } from './helpers'
 
 test.use({ viewport: { width: 800, height: 900 } })
 
@@ -135,3 +135,62 @@ for (const [name, path, open] of [
     expect(await misalignedControls(page)).toEqual([])
   })
 }
+
+test('an issue with a long IRI stays inside its card in the list and in the run view, at any width', async ({ page }) => {
+  const issue = 'Model validation for relationship https://industryfusion.github.io/contexts/example/v0.1/hasFilterCartridgeWithAVeryLongName failed for urn:filter:2. Found 0 relationships instead of [1, 1]! why is that?'
+  await startScenario(page, 'confident', { issue })
+  for (const width of [1280, 800]) {
+    await page.setViewportSize({ width, height: 900 })
+    const item = page.locator('.run-list__item', { hasText: 'Model validation for relationship' }).first()
+    await expect(item).toBeVisible()
+    const text = item.locator('.run-list__issue')
+    await expect(text).toHaveAttribute('title', issue)
+    const [box, card] = await Promise.all([text.boundingBox(), page.locator('.run-list').first().boundingBox()])
+    expect(box.x + box.width, `the issue overflows its card at ${width} px`).toBeLessThanOrEqual(card.x + card.width + 1)
+    expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    // The run header shows the issue on one line, cut with an ellipsis, and all of it as the tooltip.
+    const header = page.locator('.run-header__issue')
+    await expect(header).toHaveAttribute('title', issue)
+    const [h, bar] = await Promise.all([header.boundingBox(), page.locator('.run-header').boundingBox()])
+    expect(h.x + h.width).toBeLessThanOrEqual(bar.x + bar.width + 1)
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+  }
+})
+
+test('a past incident with a long IRI stays inside its card in the history list and in the incident detail', async ({ page }) => {
+  const iri = 'https://industryfusion.github.io/contexts/example/v0.1/hasFilterCartridgeWithAVeryLongNameThatDoesNotBreak'
+  const issue = `Model validation for relationship ${iri} failed for urn:filter:2. Found 0 relationships instead of [1, 1]!`
+  const rootCause = `The relationship ${iri} points to no cartridge`
+  await presetControls(page, { authEnabled: false })
+  // The mock keeps its store in sessionStorage: load it once, give incident 32 the long issue and root cause, and
+  // load again.
+  await page.goto('/history')
+  await expect(page.getByRole('heading', { level: 1, name: 'Incident history' })).toBeVisible()
+  await page.evaluate(([long]) => {
+    const state = JSON.parse(sessionStorage.getItem('xana.mock.store.v1'))
+    Object.assign(state.incidents.find((i) => i.id === '32'), { issue: long.issue, rootCause: long.rootCause })
+    sessionStorage.setItem('xana.mock.store.v1', JSON.stringify(state))
+  }, [{ issue, rootCause }])
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  for (const width of [1280, 800]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/history')
+    const text = page.locator('.incident-list .run-list__issue', { hasText: 'Model validation for relationship' })
+    await expect(text).toHaveAttribute('title', issue)
+    const [box, card] = await Promise.all([text.boundingBox(), page.locator('.incident-list').boundingBox()])
+    expect(box.x + box.width, `the issue overflows its card at ${width} px`).toBeLessThanOrEqual(card.x + card.width + 1)
+    expect(await text.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    expect(await overflow(), `the history list scrolls sideways at ${width} px`).toBeLessThanOrEqual(0)
+
+    await page.goto('/history/32')
+    await expect(page.getByRole('heading', { level: 2, name: 'Incident #32' })).toBeVisible()
+    const value = page.locator('.details dd', { hasText: rootCause })
+    await expect(value).toBeVisible()
+    const summary = page.getByRole('region', { name: 'Summary' })
+    const [v, s] = await Promise.all([value.boundingBox(), summary.boundingBox()])
+    expect(v.x + v.width, `the root cause overflows the detail at ${width} px`).toBeLessThanOrEqual(s.x + s.width + 1)
+    expect(await value.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    expect(await overflow(), `the incident detail scrolls sideways at ${width} px`).toBeLessThanOrEqual(0)
+  }
+})

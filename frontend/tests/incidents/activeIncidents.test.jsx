@@ -89,7 +89,8 @@ describe('open runs list', () => {
   test('the list stays current when the selected run changes state', async () => {
     const user = userEvent.setup()
     open(paths.run('run-1004'))
-    await user.click(await screen.findByRole('button', { name: 'Confirm resolution' }))
+    await user.click(await screen.findByRole('button', { name: 'Yes — issue resolved' }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm & close incident' }))
     const row = (await items()).find((li) => li.textContent.includes('Uneven coating'))
     await waitFor(() => expect(within(row).getByText('Completed')).toBeVisible())
   })

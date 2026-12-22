@@ -221,7 +221,7 @@ describe('incident detail', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/incidents/run-1005'))
     expect(await screen.findByRole('heading', { name: 'Incident #35', level: 2 })).toBeVisible()
     expect(within(await screen.findByRole('region', { name: 'Open runs' })).getByRole('link', { name: /Extraction volume too low/ })).toHaveAttribute('aria-current', 'true')
-    expect(await screen.findByRole('tab', { name: 'Conversation' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByRole('tab', { name: 'Incident Agent' })).toHaveAttribute('aria-selected', 'true')
     expect(within(await screen.findByRole('region', { name: 'Message thread' })).getByText('Conversation reopened by the operator.')).toBeVisible()
   })
 })

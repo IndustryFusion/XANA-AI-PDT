@@ -23,7 +23,6 @@ import { ConfidenceMeter, ConfirmDialog, FileAttachments } from '../../ui/struct
 import { percent } from '../../ui/format'
 import { paths, useRoute } from '../../app/router'
 import EscalationDialog from './EscalationDialog'
-import { currentDecision, referenceLabels } from './runModel'
 import { capabilityLabel } from '../dataspace/model'
 
 /** Runs an action with busy and error state; the caller's inputs stay as they are on failure. */
@@ -64,6 +63,23 @@ function TextField({ label, value, onChange, invalid, errorText, disabled, requi
   )
 }
 
+/** A panel in the run view's style: icon, title and message on top, then its form. */
+function RunPanel({ tone, icon, title, message, testId, children }) {
+  const id = useId()
+  return (
+    <section className={`run-panel run-panel--${tone}`} aria-labelledby={id} data-testid={testId}>
+      <div className="run-panel__header">
+        <span className="run-panel__icon" aria-hidden="true">{icon}</span>
+        <div>
+          <h3 id={id} className="run-panel__title">{title}</h3>
+          {message && <p className="run-panel__message">{message}</p>}
+        </div>
+      </div>
+      {children}
+    </section>
+  )
+}
+
 /* ── awaiting_input ─────────────────────────────────────────────────────── */
 
 export function ClarificationPanel({ run }) {
@@ -71,8 +87,10 @@ export function ClarificationPanel({ run }) {
   const [files, setFiles] = useState([])
   const [missing, setMissing] = useState(false)
   const [escalating, setEscalating] = useState(false)
+  const [closing, setClosing] = useState(false)
   const action = useAction()
-  const { question, confidence, threshold } = run.data
+  const textId = useId()
+  const { question, confidence } = run.data
 
   function submit(e) {
     e.preventDefault()
@@ -82,92 +100,105 @@ export function ClarificationPanel({ run }) {
   }
 
   return (
-    <Card headingLevel={3} title="The agent needs more information" className="panel panel--attention">
+    <RunPanel tone="attention" icon="⚠" title={`Insufficient confidence (${percent(confidence ?? 0)})`} message={question} testId="clarification-panel">
       <form className="stack" onSubmit={submit} noValidate>
-        <p className="panel__question">{question}</p>
-        <p className="row">
-          <ConfidenceMeter value={confidence} />
-          {threshold != null && <span className="muted">below the {percent(threshold)} threshold</span>}
-        </p>
-        <TextField label="Your clarification" value={text} onChange={setText} disabled={action.busy} invalid={missing} errorText="Enter a clarification or attach a file." />
+        <div className="field">
+          <label className="field__label" htmlFor={textId}>Additional context</label>
+          <textarea
+            id={textId} value={text} disabled={action.busy} rows={3}
+            placeholder="Describe what you observe: error codes, recent changes, ambient conditions…"
+            aria-invalid={missing || undefined} aria-describedby={missing ? `${textId}-error` : undefined}
+            onChange={(e) => setText(e.target.value)}
+          />
+          {missing && <p id={`${textId}-error`} className="field__error">Describe what you observe or attach a file.</p>}
+        </div>
         <FileAttachments files={files} onChange={setFiles} disabled={action.busy} />
         <ActionError error={action.error} />
-        <div className="row">
-          <Button type="submit" variant="primary" disabled={action.busy}>{action.busy ? 'Submitting…' : 'Submit clarification'}</Button>
-          <Button onClick={() => setEscalating(true)} disabled={action.busy}>Escalate to machine builder…</Button>
+        <div className="row run-panel__actions">
+          <Button type="submit" variant="primary" disabled={action.busy}>{action.busy ? 'Submitting…' : 'Provide more info'}</Button>
+          <Button variant="special" onClick={() => setEscalating(true)} disabled={action.busy}>Contact machine builder</Button>
+          <Button variant="danger" className="run-panel__close" onClick={() => setClosing(true)} disabled={action.busy}>Close</Button>
         </div>
       </form>
       <EscalationDialog open={escalating} runId={run.runId} onClose={() => setEscalating(false)} />
-    </Card>
+      <ConfirmDialog open={closing} title="Close this incident?" confirmLabel="Close incident" variant="danger" onConfirm={() => runs.stopRun(run.runId)} onClose={() => setClosing(false)}>
+        <p>The agent stops working on this incident without a resolution.</p>
+      </ConfirmDialog>
+    </RunPanel>
   )
 }
 
 /* ── awaiting_confirmation ──────────────────────────────────────────────── */
 
+/** What the run says when it proposes a resolution. */
+export const confirmationMessage = (confidence) =>
+  `I identified a likely root cause (confidence: ${percent(confidence ?? 0)}) and recommended a corrective action. `
+  + 'Please carry it out and let me know: did this solve the problem? If not, tell me what you observed and I will run another round of analysis.'
+
 export function ResolutionPanel({ run }) {
-  const [rejecting, setRejecting] = useState(false)
+  const [mode, setMode] = useState(null)
   const [escalating, setEscalating] = useState(false)
-  const [reason, setReason] = useState('')
+  const [text, setText] = useState('')
   const [files, setFiles] = useState([])
   const [missing, setMissing] = useState(false)
   const action = useAction()
-  const { rootCause, recommendedAction, confidence, rejected = [] } = run.data
-  const references = referenceLabels(currentDecision(run.steps))
+  const textId = useId()
+  const { confidence, rejected = [] } = run.data
+  const round = rejected.length + 1
 
-  function reject(e) {
+  function choose(next) { setMode(next); setText(''); setMissing(false) }
+  function submit(e) {
     e.preventDefault()
-    if (!reason.trim()) { setMissing(true); return }
-    setMissing(false)
-    action.run(() => runs.confirmResolution(run.runId, { confirmed: false, text: reason, files }))
+    if (mode === 'reject' && !text.trim()) { setMissing(true); return }
+    action.run(() => runs.confirmResolution(run.runId, mode === 'confirm' ? { confirmed: true, text } : { confirmed: false, text, files }))
   }
 
   return (
-    <Card headingLevel={3} title="Confirm the proposed resolution" className="panel panel--info">
-      <div className="stack">
-        <dl className="details">
-          <dt>Root cause</dt><dd>{rootCause}</dd>
-          <dt>Recommended action</dt><dd>{recommendedAction}</dd>
-          <dt>Confidence</dt><dd><ConfidenceMeter value={confidence} label="" /></dd>
-          {references.length > 0 && (
-            <>
-              <dt>From the documents (RAG)</dt>
-              <dd><ul className="plain-list" aria-label="Documents the resolution relies on">{references.map((r) => <li key={r}>{r}</li>)}</ul></dd>
-            </>
-          )}
-        </dl>
-        {rejected.length > 0 && (
-          <section aria-labelledby={`${run.runId}-rejected`}>
-            <h4 id={`${run.runId}-rejected`} className="panel__subtitle">Previously rejected resolutions</h4>
-            <ol className="plain-list rejected-list">
-              {rejected.map((r, i) => (
-                <li key={i}><strong>{r.rootCause}</strong> <span className="muted">Reason: {r.reason}</span></li>
-              ))}
-            </ol>
-          </section>
-        )}
-        {!rejecting && (
-          <div className="row">
-            <Button variant="primary" disabled={action.busy} onClick={() => action.run(() => runs.confirmResolution(run.runId, { confirmed: true }))}>
-              Confirm resolution
-            </Button>
-            <Button disabled={action.busy} onClick={() => setRejecting(true)}>Reject…</Button>
-            <Button disabled={action.busy} onClick={() => setEscalating(true)}>Escalate to machine builder…</Button>
+    <RunPanel tone="info" icon="✓" title={`Did this solve the problem? (confidence ${percent(confidence ?? 0)})`} message={confirmationMessage(confidence)} testId="resolution-confirm-panel">
+      {round > 1 && (
+        <p className="run-panel__round">Analysis round {round} — {rejected.length} earlier {rejected.length === 1 ? 'proposal was' : 'proposals were'} rejected.</p>
+      )}
+      {rejected.length > 0 && (
+        <details className="run-panel__rejected">
+          <summary>Previously rejected ({rejected.length})</summary>
+          <ol className="plain-list rejected-list" aria-label="Previously rejected resolutions">
+            {rejected.map((r, i) => (
+              <li key={i}><strong>{r.rootCause}</strong>{r.reason && <em> — “{r.reason}”</em>}</li>
+            ))}
+          </ol>
+        </details>
+      )}
+      {mode === null && (
+        <div className="row run-panel__actions">
+          <Button variant="primary" disabled={action.busy} onClick={() => choose('confirm')}>Yes — issue resolved</Button>
+          <Button disabled={action.busy} onClick={() => choose('reject')}>No — still not fixed</Button>
+        </div>
+      )}
+      {mode !== null && (
+        <form className="stack" onSubmit={submit} noValidate aria-label={mode === 'confirm' ? 'Confirm the resolution' : 'Reject the resolution'}>
+          <div className="field">
+            <label className="field__label" htmlFor={textId}>{mode === 'confirm' ? 'What did you do? (optional — stored with the incident)' : 'What is still wrong?'}</label>
+            <textarea
+              id={textId} value={text} disabled={action.busy} rows={mode === 'confirm' ? 2 : 3} autoFocus
+              placeholder={mode === 'confirm' ? 'e.g. Replaced the fan assembly; temperature back to normal.' : 'Describe what you tried and what you still observe: error codes, noises, readings…'}
+              aria-invalid={missing || undefined} aria-describedby={missing ? `${textId}-error` : undefined}
+              onChange={(e) => setText(e.target.value)}
+            />
+            {missing && <p id={`${textId}-error`} className="field__error">Describe what is still wrong so the agent can analyse again.</p>}
           </div>
-        )}
-        {rejecting && (
-          <form className="stack" onSubmit={reject} noValidate aria-label="Reject the resolution">
-            <TextField label="Reason for rejecting" value={reason} onChange={setReason} disabled={action.busy} invalid={missing} errorText="Give a reason for the rejection." required />
-            <FileAttachments files={files} onChange={setFiles} disabled={action.busy} />
-            <div className="row">
-              <Button type="submit" variant="primary" disabled={action.busy}>Submit rejection</Button>
-              <Button disabled={action.busy} onClick={() => setRejecting(false)}>Cancel</Button>
-            </div>
-          </form>
-        )}
-        <ActionError error={action.error} />
-      </div>
+          {mode === 'reject' && <FileAttachments files={files} onChange={setFiles} disabled={action.busy} />}
+          <div className="row run-panel__actions">
+            <Button type="submit" variant="primary" disabled={action.busy}>
+              {mode === 'confirm' ? (action.busy ? 'Closing…' : 'Confirm & close incident') : (action.busy ? 'Re-analysing…' : 'Analyse again')}
+            </Button>
+            {mode === 'reject' && <Button variant="special" disabled={action.busy} onClick={() => setEscalating(true)}>Contact machine builder</Button>}
+            <Button disabled={action.busy} onClick={() => choose(null)}>Back</Button>
+          </div>
+        </form>
+      )}
+      <ActionError error={action.error} />
       <EscalationDialog open={escalating} runId={run.runId} onClose={() => setEscalating(false)} />
-    </Card>
+    </RunPanel>
   )
 }
 

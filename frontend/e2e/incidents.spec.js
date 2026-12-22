@@ -73,7 +73,8 @@ test('reopening an incident from the history starts a run and continues its conv
 
 test('archived runs leave the active list and appear in the history', async ({ page }) => {
   await page.goto('/incidents/run-1004')
-  await page.getByRole('button', { name: 'Confirm resolution' }).click()
+  await page.getByRole('button', { name: 'Yes — issue resolved' }).click()
+  await page.getByRole('button', { name: 'Confirm & close incident' }).click()
   await expectStatus(page, 'completed')
   await page.getByRole('button', { name: 'Archive…' }).click()
   await page.getByRole('dialog', { name: 'Archive this run?' }).getByRole('button', { name: 'Archive' }).click()
@@ -91,7 +92,7 @@ test('dashboard to run: a listed incident opens its run view with the right pane
   await page.getByRole('region', { name: 'Active incidents' }).getByRole('link', { name: /Coolant temperature above set point/ }).click()
   await expect(page).toHaveURL(/\/incidents\/run-1003$/)
   await expect(page.getByRole('heading', { level: 2, name: 'Incident #43' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Conversation' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Incident Agent' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('region', { name: 'Waiting for CoolFlow Process Cooling' })).toBeVisible()
 })
 
@@ -147,8 +148,9 @@ test('a run searches the documents (RAG) and the proposed resolution names the o
   const feed = page.getByRole('region', { name: 'Agent steps' })
   const manuals = feed.locator('li[data-node="retrieve_manuals"]').first()
   await expect(manuals).toContainText(/\d+ passages from \d+ documents for the issue/)
+  await manuals.getByRole('button', { name: /Show details/ }).click()
   await expect(manuals.getByRole('list', { name: 'Passages found in the documents' }).getByRole('listitem').first()).toBeVisible()
   await expect(feed.locator('li[data-node="retrieve_evidence"]').first()).toContainText('for the hypotheses')
-  const panel = page.getByRole('region', { name: 'Confirm the proposed resolution' })
-  await expect(panel.getByRole('list', { name: 'Documents the resolution relies on' }).getByRole('listitem').first()).toContainText(/, p\. \d+$/)
+  const decision = page.getByRole('region', { name: 'Decision' })
+  await expect(decision.getByRole('list', { name: 'Documents the resolution relies on' }).getByRole('listitem').first()).toContainText(/, p\. \d+$/)
 })

@@ -115,7 +115,7 @@ export function IncidentList({ selected, machine }) {
               {filtered(list).map((i) => (
                 <li key={i.id} className={`run-list__item toned toned--${toneOf('outcome', i.outcome)}`} data-status={i.outcome}>
                   <Link to={incidentPath(i.id, machine)} className="run-list__link" aria-current={selected === i.id ? 'true' : undefined}>
-                    <span className="run-list__issue">{i.issue}</span>
+                    <span className="run-list__issue" title={i.issue}>{i.issue}</span>
                     <span className="run-list__meta">
                       <span>#{i.number}</span>
                       <span>{entityLabel(i.machineId)}</span>

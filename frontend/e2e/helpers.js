@@ -77,12 +77,24 @@ export async function expectStatus(page, status) {
 }
 
 /**
+ * Opens the escalation dialog of the shown run: from the clarification panel directly, from the
+ * resolution panel after "No — still not fixed".
+ */
+export async function openEscalation(page) {
+  const contact = page.getByRole('button', { name: 'Contact machine builder' })
+  const notFixed = page.getByRole('button', { name: 'No — still not fixed' })
+  await expect(contact.or(notFixed).first()).toBeVisible({ timeout: 30_000 })
+  if (await notFixed.isVisible()) await notFixed.click()
+  await contact.click()
+}
+
+/**
  * Sends the escalation of the shown run through the pre-flight dialog, without waiting for a status:
  * for scenarios whose machine builder answers at once, so that the run may already have moved past
  * `awaiting_machine_builder` when the test looks.
  */
 export async function sendEscalation(page) {
-  await page.getByRole('button', { name: 'Escalate to machine builder…' }).click()
+  await openEscalation(page)
   const dialog = page.getByRole('dialog', { name: 'Escalate to the machine builder' })
   await dialog.getByRole('button', { name: 'Escalate' }).click()
   await expect(dialog).toHaveCount(0)

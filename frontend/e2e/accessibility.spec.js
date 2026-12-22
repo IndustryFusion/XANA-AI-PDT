@@ -36,10 +36,11 @@ const RUN_STATES = [
   ['needs input', null, async (page) => { await page.goto('/incidents/run-1002'); await expectStatus(page, 'awaiting_input') }],
   ['confirm resolution with a rejected proposal', null, async (page) => {
     await page.goto('/incidents/run-1004')
-    await page.getByRole('button', { name: 'Reject…' }).click()
-    await page.getByLabel('Reason for rejecting').fill('Replaced yesterday.')
-    await page.getByRole('button', { name: 'Submit rejection' }).click()
-    await expect(page.getByRole('region', { name: 'Previously rejected resolutions' })).toBeVisible()
+    await page.getByRole('button', { name: 'No — still not fixed' }).click()
+    await page.getByLabel('What is still wrong?').fill('Replaced yesterday.')
+    await page.getByRole('button', { name: 'Analyse again' }).click()
+    await page.getByText('Previously rejected (1)').click()
+    await expect(page.getByRole('list', { name: 'Previously rejected resolutions' })).toBeVisible()
   }],
   ['running with expanded step', null, async (page) => {
     await page.goto('/incidents/run-1001')
@@ -47,7 +48,7 @@ const RUN_STATES = [
   }],
   ['escalation pre-flight dialog', null, async (page) => {
     await page.goto('/incidents/run-1002')
-    await page.getByRole('button', { name: 'Escalate to machine builder…' }).click()
+    await page.getByRole('button', { name: 'Contact machine builder' }).click()
     await expect(page.getByRole('dialog').getByText('Formwerk Press Technology')).toBeVisible()
   }],
   ['conversation awaiting the machine builder', null, async (page) => {
@@ -72,7 +73,8 @@ const RUN_STATES = [
   }],
   ['completed', 'happy_path', async (page) => {
     await startRun(page)
-    await page.getByRole('button', { name: 'Confirm resolution' }).click()
+    await page.getByRole('button', { name: 'Yes — issue resolved' }).click()
+    await page.getByRole('button', { name: 'Confirm & close incident' }).click()
     await expectStatus(page, 'completed')
   }],
   ['failed', 'failure', async (page) => { await startRun(page); await expectStatus(page, 'failed') }],
@@ -438,13 +440,13 @@ test('theme choice applies immediately and survives reload', async ({ page }) =>
 test('keyboard only: clarify, open and leave the escalation dialog, and use the conversation', async ({ page }) => {
   await presetControls(page, { authEnabled: false, speed: E2E_SPEED })
   await page.goto('/incidents/run-1002')
-  const clarification = page.getByLabel('Your clarification')
+  const clarification = page.getByLabel('Additional context')
   await clarification.focus()
   await page.keyboard.press('Tab')
   await expect(page.getByLabel('Attach files (optional)')).toBeFocused()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
-  const escalateButton = page.getByRole('button', { name: 'Escalate to machine builder…' })
+  const escalateButton = page.getByRole('button', { name: 'Contact machine builder' })
   await expect(escalateButton).toBeFocused()
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Escalate to the machine builder' })
@@ -456,20 +458,20 @@ test('keyboard only: clarify, open and leave the escalation dialog, and use the 
 
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Enter')
-  await expect(page.getByText('Enter a clarification or attach a file.')).toBeVisible()
+  await expect(page.getByText('Describe what you observe or attach a file.')).toBeVisible()
   await clarification.focus()
   await page.keyboard.type('Only on long parts.')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'Submit clarification' })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Provide more info' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('region', { name: 'Confirm the proposed resolution' })).toBeVisible()
+  await expect(page.getByRole('region', { name: /Did this solve the problem/ })).toBeVisible()
 
   await page.goto('/incidents/run-1003')
-  const tab = page.getByRole('tab', { name: 'Conversation' })
+  const tab = page.getByRole('tab', { name: 'Incident Agent' })
   await tab.focus()
   await page.keyboard.press('ArrowLeft')
-  await expect(page.getByRole('tab', { name: 'Diagnostics' })).toBeFocused()
+  await expect(page.getByRole('tab', { name: 'AI Diagnostics' })).toBeFocused()
   await expect(page.getByRole('region', { name: 'Agent steps' })).toBeVisible()
   await page.keyboard.press('ArrowRight')
   const act = page.getByLabel('Act', { exact: true })

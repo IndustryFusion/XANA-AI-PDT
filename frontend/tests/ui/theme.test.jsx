@@ -28,10 +28,10 @@ function renderSelect() {
   )
 }
 
-test('follows the system preference when the operator has not chosen', () => {
+test('is dark when the operator has not chosen', () => {
   renderSelect()
-  expect(document.documentElement).not.toHaveAttribute('data-theme')
-  expect(screen.getByLabelText('Theme')).toHaveValue('system')
+  expect(document.documentElement).toHaveAttribute('data-theme', 'dark')
+  expect(screen.getByLabelText('Theme')).toHaveValue('dark')
 })
 
 test('applies the chosen theme immediately and persists it', async () => {
@@ -48,10 +48,10 @@ test('restores the persisted choice after a reload', () => {
   expect(screen.getByLabelText('Theme')).toHaveValue('dark')
 })
 
-test('going back to system removes the override', async () => {
+test('choosing system follows the system preference, and stays chosen', async () => {
   localStorage.setItem('xana.theme', 'light')
   renderSelect()
   await userEvent.selectOptions(screen.getByLabelText('Theme'), 'system')
   expect(document.documentElement).not.toHaveAttribute('data-theme')
-  expect(localStorage.getItem('xana.theme')).toBeNull()
+  expect(localStorage.getItem('xana.theme')).toBe('system')
 })

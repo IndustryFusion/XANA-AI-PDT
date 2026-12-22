@@ -80,7 +80,7 @@ test('dashboard incidents lead to their run; entity actions prefill a new incide
   await expect(page).toHaveURL(/\/incidents\/run-1002$/)
   await expect(page.getByRole('heading', { level: 2, name: 'Incident #42' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Open runs' }).getByRole('link', { name: /Hydraulic pressure/ })).toHaveAttribute('aria-current', 'true')
-  await expect(page.getByRole('region', { name: 'The agent needs more information' })).toBeVisible()
+  await expect(page.getByRole('region', { name: /Insufficient confidence/ })).toBeVisible()
 
   await page.goBack()
   await tile.getByRole('button', { name: 'Actions for press-brake-02' }).click()

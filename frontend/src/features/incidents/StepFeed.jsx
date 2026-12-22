@@ -19,13 +19,11 @@ import { MESSAGE_KINDS } from '../../data/conversationActs'
 import { Link, paths } from '../../app/router'
 import { StatusBadge } from '../../ui/components'
 import { StructuredFields } from '../../ui/structured'
-import { confidenceTone } from '../../ui/status'
 import { formatTime, humanize, percent } from '../../ui/format'
 import { feedSteps, referenceLabels, stepLabel } from './runModel'
 
 const SENDERS = { operator: 'Operator', agent: 'Incident agent', machine_builder: 'Machine builder' }
 const count = (list, one, many) => `${list?.length ?? 0} ${list?.length === 1 ? one : many}`
-const lead = (hypotheses = []) => [...hypotheses].sort((a, b) => b.confidence - a.confidence)[0]
 const SHOWN_PASSAGES = 3
 
 /** What a retrieval step found, or why it found nothing. */
@@ -38,14 +36,12 @@ function retrieval(o, purpose) {
 
 /** One-line summaries of known step kinds. */
 const SUMMARIES = {
-  observe: (o) => o.summary,
+  observe: (o) => `Found ${count(o.entities, 'entity', 'entities')}, ${count(o.signals, 'signal', 'signals')}${o.partialData ?? o.partial_data ? '; continuing with partial data' : ''}`,
   retrieve_manuals: (o) => retrieval(o, 'for the issue'),
   retrieve_evidence: (o) => retrieval(o, 'for the hypotheses'),
-  hypothesize: (o) => `${count(o.hypotheses, 'hypothesis', 'hypotheses')}; leading: ${lead(o.hypotheses)?.title} (${percent(lead(o.hypotheses)?.confidence)})`,
-  validate: (o) => `${count(o.hypotheses, 'hypothesis', 'hypotheses')} validated; leading: ${lead(o.hypotheses)?.title} (${percent(lead(o.hypotheses)?.confidence)})`,
-  decide: (o) => (o.rootCause
-    ? `Root cause: ${o.rootCause} (${percent(o.confidence)})`
-    : `No root cause above the ${percent(o.threshold)} threshold (${percent(o.confidence)}); asking the operator`),
+  hypothesize: (o) => `Generated ${count(o.hypotheses, 'hypothesis', 'hypotheses')}`,
+  validate: (o) => `${count(o.hypotheses, 'hypothesis', 'hypotheses')} survived validation`,
+  decide: (o) => (o.rootCause ? `Root cause: ${o.rootCause}` : 'Decision pending…'),
   act: (o) => o.action,
   clarification: (o) => `Operator clarified: “${o.text || 'files only'}”${o.files?.length ? ` with ${count(o.files, 'file', 'files')}` : ''}`,
   resolution: (o) => (o.confirmed ? `Operator confirmed: ${o.rootCause}` : `Operator rejected “${o.rootCause}”: ${o.reason}`),
@@ -86,6 +82,33 @@ function FoundPassages({ passages }) {
   )
 }
 
+const CRITERIA = { machine: 'matches the machine', issue: 'helps with the issue', only: 'the only document', all: 'all searched' }
+
+/** Which documents a retrieval chose, and why: the criterion it meets and the words that match. */
+function ChosenDocuments({ selection }) {
+  if (!selection?.length) return null
+  return (
+    <ul className="plain-list step__passages" aria-label="Documents chosen">
+      {selection.map((d) => (
+        <li key={d.name}>
+          <strong>{d.name}</strong> <span className="muted">({CRITERIA[d.criterion] ?? d.criterion})</span>: {d.reason}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Hypotheses the validation removed for a confidence below 0.20. */
+function Dropped({ dropped }) {
+  if (!dropped?.length) return null
+  return (
+    <p className="step__references">
+      <span className="muted">Removed below 0.20: </span>
+      {dropped.map((d) => `${d.title} (${d.verdict}, ${percent(d.confidence)})`).join('; ')}
+    </p>
+  )
+}
+
 /** The places in the manuals a decision relied on. */
 function References({ decision }) {
   const labels = referenceLabels(decision)
@@ -113,30 +136,40 @@ function ObservedAlerts({ alerts }) {
   )
 }
 
-/** One step of the feed: kind, time, summary and expandable structured output. */
+/** Extra lists of a step (documents, passages, alerts, removed hypotheses, references), shown with its details. */
+function StepExtras({ step }) {
+  return (
+    <>
+      {step.node === 'policy_check' && <PolicyCheck output={step.output} />}
+      {step.node === 'observe' && <ObservedAlerts alerts={step.output?.alerts} />}
+      {step.node === 'retrieve_manuals' && <ChosenDocuments selection={step.output?.selection} />}
+      {step.node.startsWith('retrieve_') && <FoundPassages passages={step.output?.passages} />}
+      {step.node === 'validate' && <Dropped dropped={step.output?.dropped} />}
+      {step.node === 'decide' && <References decision={step.output} />}
+    </>
+  )
+}
+
+/** One step of the feed: a badge with its kind and a one-line summary; details on request. */
 export function StepItem({ step, showInput = false }) {
   const [open, setOpen] = useState(false)
   const detailsId = useId()
   const label = stepLabel(step.node)
   const summary = SUMMARIES[step.node]?.(step.output ?? {}) ?? genericSummary(step.output)
-  const confidence = step.output?.confidence ?? lead(step.output?.hypotheses)?.confidence
-  const toned = confidence != null ? ` toned toned--${confidenceTone(confidence)}` : ''
+  const kind = SUMMARIES[step.node] ? step.node : 'generic'
   return (
-    <li className={`step step--${SUMMARIES[step.node] ? step.node : 'generic'}${toned}`} data-node={step.node}>
-      <div className="step__head">
-        <span className="step__kind">{label}</span>
-        <time className="muted step__time" dateTime={step.at}>{formatTime(step.at)}</time>
+    <li className={`step step--${kind}`} data-node={step.node}>
+      <div className="step__line">
+        <span className={`step-badge step-badge--${kind}`}>{label}</span>
+        <span className="step__summary">{summary}</span>
+        <time className="visually-hidden" dateTime={step.at}>{formatTime(step.at)}</time>
+        <button type="button" className="step__toggle" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen((o) => !o)}>
+          {open ? 'Hide details' : 'Show details'}<span className="visually-hidden"> of {label} step</span>
+        </button>
       </div>
-      <p className="step__summary">{summary}</p>
-      {step.node === 'policy_check' && <PolicyCheck output={step.output} />}
-      {step.node === 'observe' && <ObservedAlerts alerts={step.output?.alerts} />}
-      {step.node.startsWith('retrieve_') && <FoundPassages passages={step.output?.passages} />}
-      {step.node === 'decide' && <References decision={step.output} />}
-      <button type="button" className="step__toggle" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen((o) => !o)}>
-        {open ? 'Hide details' : 'Show details'}<span className="visually-hidden"> of {label} step</span>
-      </button>
       {open && (
         <div id={detailsId} className="step__details">
+          <StepExtras step={step} />
           {showInput && (
             <section aria-label={`Input of ${label} step`}>
               <h4 className="step__details-title">Input</h4>
@@ -157,19 +190,19 @@ export function StepItem({ step, showInput = false }) {
 export default function StepFeed({ steps, running }) {
   const shown = feedSteps(steps)
   return (
-    <section className="card step-feed" aria-labelledby="step-feed-title">
-      <header className="card__header"><h3 id="step-feed-title" className="card__title">Agent steps</h3></header>
-      <div className="card__body">
-        {shown.length === 0 && !running && <p className="muted">No steps yet.</p>}
-        <ol className="step-feed__list">
-          {shown.map((step, i) => <StepItem key={`${i}-${step.node}`} step={step} />)}
-        </ol>
-        {running && (
-          <p className="step-feed__progress" role="status">
-            <span className="spinner" aria-hidden="true" /> The agent is working…
-          </p>
-        )}
-      </div>
+    <section className="step-feed" aria-labelledby="step-feed-title">
+      <h3 id="step-feed-title" className="visually-hidden">Agent steps</h3>
+      {shown.length === 0 && (
+        <p className="muted">{running ? 'Diagnostics in progress…' : 'No diagnostic steps recorded.'}</p>
+      )}
+      <ol className="step-feed__list">
+        {shown.map((step, i) => <StepItem key={`${i}-${step.node}`} step={step} />)}
+      </ol>
+      {running && shown.length > 0 && (
+        <p className="step-feed__progress" role="status">
+          <span className="spinner" aria-hidden="true" /> The agent is working…
+        </p>
+      )}
     </section>
   )
 }

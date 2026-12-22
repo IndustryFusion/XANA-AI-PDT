@@ -70,10 +70,15 @@ function hypothesesFor(ctx, round, values, validated) {
     }))
 }
 
+/** What the agent asks the operator when its diagnosis is below the threshold. */
+export const lowConfidenceMessage = (confidence) =>
+  `I cannot reach a confident conclusion (confidence: ${Math.round(confidence * 100)}%). Please provide additional information `
+  + '(e.g. a picture, log file, or audio recording) or allow me to register a support request with the machine builder.'
+
 function observe(ctx, { degraded }) {
   const sources = [
     { source: 'Context broker', status: 'ok', detail: 'Machine and component attributes read.' },
-    { source: 'Time-series database', status: degraded ? 'unavailable' : 'ok', detail: degraded ? 'Not reachable; trends could not be loaded.' : '24 h of sensor values read.' },
+    { source: 'Time-series database', status: degraded ? 'unavailable' : 'ok', detail: degraded ? 'Not reachable; trends could not be loaded.' : '2 h of sensor values read.' },
     { source: 'Alert manager', status: 'ok', detail: 'Active alerts of the machine read.' },
   ]
   return {
@@ -84,7 +89,8 @@ function observe(ctx, { degraded }) {
       output: {
         summary: degraded
           ? `Current values of ${ctx.content.machineName} read; history unavailable, continuing with partial data.`
-          : `Current values and 24 h history of ${ctx.content.machineName} read.`,
+          : `Current values and 2 h history of ${ctx.content.machineName} read.`,
+        entities: [ctx.run.machineId, ...ctx.content.signals.slice(0, 3).map((_, i) => `${ctx.run.machineId}-component-${i + 1}`)],
         signals: ctx.content.signals.map(([name, value, unit, assessment]) => ({ name, value, unit, assessment })),
         sources,
         partialData: degraded,
@@ -107,7 +113,15 @@ export function analysis(ctx, { mode = 'confident', degraded = false } = {}) {
     step: {
       node: 'retrieve_manuals',
       input: { documents: ctx.content.manuals.length },
-      output: { queries: [ctx.run.issue], documents: ctx.content.manuals, passages: found, sources: [manualSource(found)] },
+      output: {
+        queries: [ctx.run.issue],
+        documents: ctx.content.manuals,
+        selection: ctx.content.manuals.map((name, i) => ({
+          name, criterion: i === 0 ? 'machine' : 'issue', reason: i === 0 ? `${ctx.content.machineName} in its name` : 'troubleshooting for this symptom',
+        })),
+        passages: found,
+        sources: [manualSource(found)],
+      },
     },
   })
   const context = ctx.run.rejected.length
@@ -117,16 +131,6 @@ export function analysis(ctx, { mode = 'confident', degraded = false } = {}) {
     delay: 1300,
     step: { node: 'hypothesize', input: context, output: { hypotheses: hypothesesFor(ctx, round, [0.7, 0.55, 0.3], false) } },
   })
-  if (round === 1) {
-    events.push({
-      delay: 1000,
-      step: {
-        node: 'retrieve_similar_incidents',
-        input: { machineType: ctx.content.machineName },
-        output: { matches: [{ incident: 'Incident #17', rootCause: ctx.content.hypotheses[0].title, similarity: 0.71 }] },
-      },
-    })
-  }
   const evidence = manualPassages(ctx, 'e', 'Inspection procedure and threshold')
   events.push({
     delay: 900,
@@ -140,12 +144,15 @@ export function analysis(ctx, { mode = 'confident', degraded = false } = {}) {
   events.push({ delay: 1400, step: { node: 'validate', input: { hypotheses: validated.map((h) => h.id) }, output: { hypotheses: validated } } })
 
   if (mode === 'low') {
+    // As the agent: below the threshold it still decides, and asks the operator for more information.
     const confidence = values[0]
+    const question = lowConfidenceMessage(confidence)
+    const tentative = { rootCause: ctx.content.hypotheses[0].title, recommendedAction: ctx.content.actions[0], confidence }
     events.push({
       delay: 1000,
-      step: { node: 'decide', input: { threshold: CONFIDENT_THRESHOLD }, output: { rootCause: null, recommendedAction: null, confidence, threshold: CONFIDENT_THRESHOLD, question: ctx.content.question } },
+      step: { node: 'decide', input: { threshold: CONFIDENT_THRESHOLD }, output: { ...tentative, threshold: CONFIDENT_THRESHOLD, question } },
     })
-    events.push({ delay: 300, status: 'awaiting_input', data: { question: ctx.content.question, confidence, threshold: CONFIDENT_THRESHOLD } })
+    events.push({ delay: 300, status: 'awaiting_input', data: { question, confidence, threshold: CONFIDENT_THRESHOLD } })
     return events
   }
 

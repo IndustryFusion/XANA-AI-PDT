@@ -131,7 +131,7 @@
 }
 
 .details dt { color: var(--text-muted); }
-.details dd { margin: 0; }
+.details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .details__title { font-size: var(--text-sm); margin-bottom: var(--space-2); }
 
 /* ── Entity reference ───────────────────────────────────────────────────── */

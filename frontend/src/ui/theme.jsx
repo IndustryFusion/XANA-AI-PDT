@@ -18,12 +18,14 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 
 const STORAGE_KEY = 'xana.theme'
 export const THEME_CHOICES = ['system', 'dark', 'light']
+/** XANA looks dark until the operator chooses otherwise. */
+export const DEFAULT_THEME = 'dark'
 
-const ThemeContext = createContext({ choice: 'system', setChoice: () => {} })
+const ThemeContext = createContext({ choice: DEFAULT_THEME, setChoice: () => {} })
 
 function readChoice() {
   const stored = localStorage.getItem(STORAGE_KEY)
-  return THEME_CHOICES.includes(stored) ? stored : 'system'
+  return THEME_CHOICES.includes(stored) ? stored : DEFAULT_THEME
 }
 
 /**
@@ -41,8 +43,7 @@ export function ThemeProvider({ children }) {
 
   const setChoice = useCallback((next) => {
     if (!THEME_CHOICES.includes(next)) return
-    if (next === 'system') localStorage.removeItem(STORAGE_KEY)
-    else localStorage.setItem(STORAGE_KEY, next)
+    localStorage.setItem(STORAGE_KEY, next)
     setChoiceState(next)
   }, [])
 

@@ -99,7 +99,7 @@ export function RunList({ selected, machine, refreshKey, onArchived }) {
             {filter(list).map((r) => (
               <li key={r.runId} className={`run-list__item toned toned--${toneOf('run', r.status)}`} data-status={r.status}>
                 <Link to={runPath(r.runId, machine)} className="run-list__link" aria-current={selected === r.runId ? 'true' : undefined}>
-                  <span className="run-list__issue">{r.issue}</span>
+                  <span className="run-list__issue" title={r.issue}>{r.issue}</span>
                   <span className="run-list__meta">
                     <span>{names[r.machineId] ? <><span data-testid="machine-name">{names[r.machineId]}</span> · {entityLabel(r.machineId)}</> : entityLabel(r.machineId)}</span>
                     <span>{r.incidentId != null ? `#${r.incidentId}` : 'No incident number yet'}</span>

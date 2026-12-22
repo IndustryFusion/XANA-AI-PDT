@@ -51,12 +51,12 @@ test('steps and status events arrive over time in the documented order, then the
 
   await vi.advanceTimersByTimeAsync(20_000)
   expect(events.map((e) => (e.type === 'step' ? e.node : `status:${e.status}`))).toEqual([
-    'observe', 'retrieve_manuals', 'hypothesize', 'retrieve_similar_incidents', 'retrieve_evidence', 'validate', 'decide', 'status:awaiting_confirmation',
+    'observe', 'retrieve_manuals', 'hypothesize', 'retrieve_evidence', 'validate', 'decide', 'status:awaiting_confirmation',
   ])
   expect(events.at(-1)).toMatchObject({ type: 'status', data: { rootCause: expect.any(String), confidence: expect.any(Number) }, summary: { runId: 'run-t1', status: 'awaiting_confirmation' } })
 
   await vi.advanceTimersByTimeAsync(60_000)
-  expect(events).toHaveLength(8)
+  expect(events).toHaveLength(7)
   expect(stored(store)).toMatchObject({ status: 'awaiting_confirmation', wait: 'start' })
 })
 

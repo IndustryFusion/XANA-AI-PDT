@@ -54,6 +54,13 @@
   border-color: transparent;
 }
 
+.btn--special {
+  background-color: color-mix(in srgb, var(--tone-special) 28%, var(--surface));
+  border-color: var(--tone-special);
+  color: var(--text);
+}
+.btn--special:hover:not(:disabled) { background-color: color-mix(in srgb, var(--tone-special) 40%, var(--surface)); }
+
 .btn--danger {
   border-color: var(--tone-danger);
   color: var(--tone-danger);

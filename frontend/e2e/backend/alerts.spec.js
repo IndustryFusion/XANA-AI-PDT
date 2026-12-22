@@ -105,6 +105,8 @@ test('a run on a machine with an active alert shows it as evidence', async ({ pa
   await page.getByRole('button', { name: 'Start analysis' }).click()
   await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}$/)
   await expectStatus(page, 'awaiting_input')
+  // The alerts are part of the observe step's details.
+  await page.getByRole('button', { name: 'Show details of Observe step' }).click()
   const alerts = page.getByRole('list', { name: 'Active alerts' })
   await expect(alerts).toContainText(MACHINE)
   await alerts.getByRole('link').first().click()

@@ -41,10 +41,14 @@ async function startIncident(page, issue) {
 
 async function clarify(page, text) {
   await expectStatus(page, 'awaiting_input')
-  await page.getByLabel('Your clarification').fill(text)
-  await page.getByRole('button', { name: 'Submit clarification' }).click()
+  const ask = page.getByRole('region', { name: /Insufficient confidence/ })
+  await ask.getByLabel('Additional context').fill(text)
+  await ask.getByRole('button', { name: 'Provide more info' }).click()
   await expectStatus(page, 'awaiting_confirmation')
 }
+
+/** The decision section of the run view, with its root cause. */
+const decision = (page) => page.getByRole('region', { name: 'Decision' })
 
 const unique = (text) => `${text} (${Date.now().toString(36)})`
 
@@ -54,15 +58,17 @@ test('start → steps → clarify → confirm → archive → history with the f
 
   await expectStatus(page, 'awaiting_input')
   await expect.poll(() => stepNodes(steps(page))).toEqual(['observe', 'hypothesize', 'validate', 'decide'])
-  await expect(steps(page).locator('[data-node="observe"]')).toContainText('Read Laser cutter 01')
-  await expect(page.getByRole('heading', { name: 'The agent needs more information' })).toBeVisible()
+  await expect(steps(page).locator('[data-node="observe"]')).toContainText(/Found \d+ entities/)
+  await expect(page.getByRole('region', { name: /Insufficient confidence/ })).toBeVisible()
+  await expect(decision(page)).toHaveCount(0) // below the threshold the run asks, without a decision card
 
   await clarify(page, 'The nozzle was changed this morning.')
   await expect(steps(page)).toContainText('Operator clarified: “The nozzle was changed this morning.”')
-  const proposal = page.getByRole('region', { name: 'Confirm the proposed resolution' })
-  await expect(proposal).toContainText('Wear of a moving component')
+  await expect(decision(page)).toContainText('Wear of a moving component')
 
-  await page.getByRole('button', { name: 'Confirm resolution' }).click()
+  await page.getByRole('region', { name: /Did this solve the problem/ }).getByRole('button', { name: 'Yes — issue resolved' }).click()
+
+  await page.getByRole('button', { name: 'Confirm & close incident' }).click()
   await expectStatus(page, 'completed')
   await expect(steps(page).locator('[data-node="act"]')).toContainText('Incident logged with the confirmed resolution')
 
@@ -84,18 +90,19 @@ test('start → steps → clarify → confirm → archive → history with the f
 test('a rejected resolution is not proposed again and is listed with its reason', async ({ page }) => {
   await startIncident(page, unique('Cut quality dropped'))
   await clarify(page, 'Only on stainless steel.')
-  const proposal = page.getByRole('region', { name: 'Confirm the proposed resolution' })
-  await expect(proposal).toContainText('Wear of a moving component')
+  await expect(decision(page)).toContainText('Wear of a moving component')
 
-  await page.getByRole('button', { name: 'Reject…' }).click()
-  await page.getByLabel('Reason for rejecting').fill('The axis bearings were replaced last week.')
-  await page.getByRole('button', { name: 'Submit rejection' }).click()
+  const proposal = page.getByRole('region', { name: /Did this solve the problem/ })
+  await proposal.getByRole('button', { name: 'No — still not fixed' }).click()
+  await proposal.getByLabel('What is still wrong?').fill('The axis bearings were replaced last week.')
+  await proposal.getByRole('button', { name: 'Analyse again' }).click()
 
   await expect(steps(page)).toContainText('Operator rejected “Wear of a moving component”: The axis bearings were replaced last week.')
   await expect.poll(() => stepNodes(steps(page)).then((nodes) => nodes.filter((n) => n === 'decide').length)).toBe(3)
   await expectStatus(page, 'awaiting_confirmation')
-  await expect(proposal).toContainText('Cooling or supply problem')
-  const rejected = proposal.getByRole('region', { name: 'Previously rejected resolutions' })
+  await expect(decision(page)).toContainText('Cooling or supply problem')
+  await proposal.getByText(/Previously rejected/).click()
+  const rejected = proposal.getByRole('list', { name: 'Previously rejected resolutions' })
   await expect(rejected).toContainText('Wear of a moving component')
   await expect(rejected).toContainText('The axis bearings were replaced last week.')
 })
@@ -103,7 +110,7 @@ test('a rejected resolution is not proposed again and is listed with its reason'
 test('escalation is not offered: the dialog gives the backend reason', async ({ page }) => {
   await startIncident(page, unique('Gas pressure warning'))
   await expectStatus(page, 'awaiting_input')
-  await page.getByRole('button', { name: 'Escalate to machine builder…' }).click()
+  await page.getByRole('region', { name: /Insufficient confidence/ }).getByRole('button', { name: 'Contact machine builder' }).click()
   const dialog = page.getByRole('dialog', { name: 'Escalate to the machine builder' })
   await expect(dialog).toContainText('Escalation is not possible.')
   await expect(dialog).toContainText('No dataspace is configured for this installation.')
