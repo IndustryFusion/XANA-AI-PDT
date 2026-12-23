@@ -73,7 +73,7 @@ SOFTWARE.
 | [annotated-doc](https://pypi.org/project/annotated-doc/0.0.6/) | 0.0.6 | python | MIT | [6659f96a83](#text-6659f96a83) |
 | [annotated-doc](https://pypi.org/project/annotated-doc/0.0.7/) | 0.0.7 | python | MIT | [6659f96a83](#text-6659f96a83) |
 | [annotated-types](https://pypi.org/project/annotated-types/0.8.0/) | 0.8.0 | python | MIT | [aad13ad6c5](#text-aad13ad6c5) |
-| [anthropic](https://pypi.org/project/anthropic/2.23.0/) | 2.23.0 | python | Apache-2.0 | [6cd576e0ed](#text-6cd576e0ed) [96d7ea6f0a](#text-96d7ea6f0a) [d5fe83c6ad](#text-d5fe83c6ad) [d6ff8841b0](#text-d6ff8841b0) |
+| [anthropic](https://pypi.org/project/anthropic/2.24.0/) | 2.24.0 | python | Apache-2.0 | [6cd576e0ed](#text-6cd576e0ed) [96d7ea6f0a](#text-96d7ea6f0a) [d5fe83c6ad](#text-d5fe83c6ad) [d6ff8841b0](#text-d6ff8841b0) |
 | [anyio](https://pypi.org/project/anyio/4.15.1/) | 4.15.1 | python | MIT | [ce66931411](#text-ce66931411) |
 | [anyio](https://pypi.org/project/anyio/4.16.0/) | 4.16.0 | python | MIT | [ce66931411](#text-ce66931411) |
 | [asn1crypto](https://pypi.org/project/asn1crypto/1.5.1/) | 1.5.1 | python | MIT | [d54ff9ee22](#text-d54ff9ee22) |
@@ -181,7 +181,7 @@ SOFTWARE.
 | [langgraph-checkpoint](https://pypi.org/project/langgraph-checkpoint/4.4.1/) | 4.4.1 | python | MIT | [b15042e093](#text-b15042e093) |
 | [langgraph-prebuilt](https://pypi.org/project/langgraph-prebuilt/1.2.0/) | 1.2.0 | python | MIT | [b15042e093](#text-b15042e093) |
 | [langgraph-sdk](https://pypi.org/project/langgraph-sdk/0.4.17/) | 0.4.17 | python | MIT | [b15042e093](#text-b15042e093) |
-| [langsmith](https://pypi.org/project/langsmith/0.18.1/) | 0.18.1 | python | MIT | [3c893016d1](#text-3c893016d1) |
+| [langsmith](https://pypi.org/project/langsmith/0.18.2/) | 0.18.2 | python | MIT | [3c893016d1](#text-3c893016d1) |
 | [latex2mathml](https://pypi.org/project/latex2mathml/3.81.1/) | 3.81.1 | python | MIT | none in the package; general text: [MIT](https://spdx.org/licenses/MIT.html) |
 | [loose-envify](https://www.npmjs.com/package/loose-envify/v/1.4.0) | 1.4.0 | npm | MIT | [eea7cabed6](#text-eea7cabed6) |
 | [lxml](https://pypi.org/project/lxml/6.1.3/) | 6.1.3 | python | BSD-3-Clause | [7ba93437e4](#text-7ba93437e4) [ad8c603c45](#text-ad8c603c45) |
@@ -1146,7 +1146,7 @@ SOFTWARE.
 
 ### Text 6cd576e0ed
 
-Of anthropic 2.23.0
+Of anthropic 2.24.0
 
 ~~~text
                                  Apache License
@@ -1354,7 +1354,7 @@ Of anthropic 2.23.0
 
 ### Text 96d7ea6f0a
 
-Of anthropic 2.23.0
+Of anthropic 2.24.0
 
 ~~~text
 This repository changed its license from the MIT License to the Apache License, Version 2.0 (see LICENSE) in version 2.0.0. The MIT License below still applies to every version published under it, and to third-party contributions merged into this repository before the change.
@@ -1372,7 +1372,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ### Text d5fe83c6ad
 
-Of anthropic 2.23.0, openai 3.74.1
+Of anthropic 2.24.0, openai 3.74.1
 
 ~~~text
 Copyright © 2025, Karen Petrosyan.
@@ -1406,7 +1406,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### Text d6ff8841b0
 
-Of anthropic 2.23.0
+Of anthropic 2.24.0
 
 ~~~text
 # httpx_aiohttp (vendored)
@@ -5103,7 +5103,7 @@ SOFTWARE.
 
 ### Text 3c893016d1
 
-Of langsmith 0.18.1
+Of langsmith 0.18.2
 
 ~~~text
 Copyright 2026 langChain
