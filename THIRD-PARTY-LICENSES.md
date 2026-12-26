@@ -48,7 +48,7 @@ SOFTWARE.
 
 ## Packages
 
-286 packages. The last column leads to the texts.
+291 packages. The last column leads to the texts.
 
 | Package | Version | Type | License | Texts |
 |---|---|---|---|---|
@@ -73,7 +73,7 @@ SOFTWARE.
 | [annotated-doc](https://pypi.org/project/annotated-doc/0.0.6/) | 0.0.6 | python | MIT | [6659f96a83](#text-6659f96a83) |
 | [annotated-doc](https://pypi.org/project/annotated-doc/0.0.7/) | 0.0.7 | python | MIT | [6659f96a83](#text-6659f96a83) |
 | [annotated-types](https://pypi.org/project/annotated-types/0.8.0/) | 0.8.0 | python | MIT | [aad13ad6c5](#text-aad13ad6c5) |
-| [anthropic](https://pypi.org/project/anthropic/2.24.0/) | 2.24.0 | python | Apache-2.0 | [6cd576e0ed](#text-6cd576e0ed) [96d7ea6f0a](#text-96d7ea6f0a) [d5fe83c6ad](#text-d5fe83c6ad) [d6ff8841b0](#text-d6ff8841b0) |
+| [anthropic](https://pypi.org/project/anthropic/2.25.0/) | 2.25.0 | python | Apache-2.0 | [6cd576e0ed](#text-6cd576e0ed) [96d7ea6f0a](#text-96d7ea6f0a) [d5fe83c6ad](#text-d5fe83c6ad) [d6ff8841b0](#text-d6ff8841b0) |
 | [anyio](https://pypi.org/project/anyio/4.15.1/) | 4.15.1 | python | MIT | [ce66931411](#text-ce66931411) |
 | [anyio](https://pypi.org/project/anyio/4.16.0/) | 4.16.0 | python | MIT | [ce66931411](#text-ce66931411) |
 | [asn1crypto](https://pypi.org/project/asn1crypto/1.5.1/) | 1.5.1 | python | MIT | [d54ff9ee22](#text-d54ff9ee22) |
@@ -128,7 +128,7 @@ SOFTWARE.
 | [exceptiongroup](https://pypi.org/project/exceptiongroup/1.3.1/) | 1.3.1 | python | MIT License | [0d8698f211](#text-0d8698f211) |
 | [faker](https://pypi.org/project/faker/40.43.0/) | 40.43.0 | python | MIT License | [e24b9db086](#text-e24b9db086) |
 | [fastapi](https://pypi.org/project/fastapi/0.168.3/) | 0.168.3 | python | MIT | [886585583f](#text-886585583f) |
-| [fastapi](https://pypi.org/project/fastapi/0.168.4/) | 0.168.4 | python | MIT | [886585583f](#text-886585583f) |
+| [fastapi](https://pypi.org/project/fastapi/0.168.5/) | 0.168.5 | python | MIT | [886585583f](#text-886585583f) |
 | [fastmcp](https://pypi.org/project/fastmcp/3.4.10/) | 3.4.10 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) |
 | [fastmcp-slim](https://pypi.org/project/fastmcp-slim/3.4.10/) | 3.4.10 | python | Apache-2.0 | none in the package; general text: [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) |
 | [filelock](https://pypi.org/project/filelock/4.7.0/) | 4.7.0 | python | MIT | [b4974496c4](#text-b4974496c4) |
@@ -138,15 +138,17 @@ SOFTWARE.
 | [googleapis-common-protos](https://pypi.org/project/googleapis-common-protos/1.76.0/) | 1.76.0 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) |
 | [griffelib](https://pypi.org/project/griffelib/2.3.0/) | 2.3.0 | python | ISC | [bb8d3aa43b](#text-bb8d3aa43b) |
 | [h11](https://pypi.org/project/h11/0.16.0/) | 0.16.0 | python | MIT | [48986b884c](#text-48986b884c) |
-| [hf-xet](https://pypi.org/project/hf-xet/1.7.0/) | 1.7.0 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) |
+| [hf-xet](https://pypi.org/project/hf-xet/1.8.2/) | 1.8.2 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) |
 | [httpcore](https://pypi.org/project/httpcore/1.0.9/) | 1.0.9 | python | BSD-3-Clause | [8cce8ced2e](#text-8cce8ced2e) |
 | [httpcore2](https://pypi.org/project/httpcore2/2.18.1/) | 2.18.1 | python | BSD-3-Clause | [51ab5ce951](#text-51ab5ce951) |
+| [httpcore2](https://pypi.org/project/httpcore2/2.18.2/) | 2.18.2 | python | BSD-3-Clause | [51ab5ce951](#text-51ab5ce951) |
 | [httptools](https://pypi.org/project/httptools/0.9.0/) | 0.9.0 | python | MIT | [8bc96f4e9a](#text-8bc96f4e9a) [8932e8e47f](#text-8932e8e47f) [3695095a2f](#text-3695095a2f) |
 | [httpx](https://pypi.org/project/httpx/0.28.1/) | 0.28.1 | python | BSD-3-Clause | [93fa1c5c6e](#text-93fa1c5c6e) |
 | [httpx](https://pypi.org/project/httpx/0.29.0/) | 0.29.0 | python | BSD-3-Clause | [93fa1c5c6e](#text-93fa1c5c6e) |
 | [httpx-sse](https://pypi.org/project/httpx-sse/0.4.3/) | 0.4.3 | python | MIT | [852bcc5f11](#text-852bcc5f11) |
 | [httpx2](https://pypi.org/project/httpx2/2.18.1/) | 2.18.1 | python | BSD-3-Clause | [1cb363855d](#text-1cb363855d) |
-| [huggingface-hub](https://pypi.org/project/huggingface-hub/1.33.0/) | 1.33.0 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) |
+| [httpx2](https://pypi.org/project/httpx2/2.18.2/) | 2.18.2 | python | BSD-3-Clause | [1cb363855d](#text-1cb363855d) |
+| [huggingface-hub](https://pypi.org/project/huggingface-hub/2.8.0/) | 2.8.0 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) |
 | [idna](https://pypi.org/project/idna/3.20/) | 3.20 | python | BSD-3-Clause | [88b8a16841](#text-88b8a16841) |
 | [idna](https://pypi.org/project/idna/3.22/) | 3.22 | python | BSD-3-Clause | [88b8a16841](#text-88b8a16841) |
 | [immer](https://www.npmjs.com/package/immer/v/11.2.9) | 11.2.9 | npm | MIT | [2f7da96872](#text-2f7da96872) |
@@ -164,24 +166,25 @@ SOFTWARE.
 | [joserfc](https://pypi.org/project/joserfc/1.7.6/) | 1.7.6 | python | BSD-3-Clause | [f1e6ed319e](#text-f1e6ed319e) |
 | [js-tokens](https://www.npmjs.com/package/js-tokens/v/4.0.0) | 4.0.0 | npm | MIT | [5686262b72](#text-5686262b72) |
 | [jsonpatch](https://pypi.org/project/jsonpatch/1.49/) | 1.49 | python | BSD-3-Clause | [16e24e139c](#text-16e24e139c) |
-| [jsonpointer](https://pypi.org/project/jsonpointer/3.12/) | 3.12 | python | BSD-3-Clause | [5223468d81](#text-5223468d81) [5ff488cff7](#text-5ff488cff7) |
+| [jsonpointer](https://pypi.org/project/jsonpointer/3.13/) | 3.13 | python | BSD-3-Clause | [5223468d81](#text-5223468d81) [5ff488cff7](#text-5ff488cff7) |
 | [jsonref](https://pypi.org/project/jsonref/1.1.0/) | 1.1.0 | python | MIT | [5e6e6ba804](#text-5e6e6ba804) |
 | [jsonschema](https://pypi.org/project/jsonschema/4.26.0/) | 4.26.0 | python | MIT | [e0632e0254](#text-e0632e0254) |
 | [jsonschema-path](https://pypi.org/project/jsonschema-path/0.5.0/) | 0.5.0 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) |
 | [jsonschema-specifications](https://pypi.org/project/jsonschema-specifications/2025.9.1/) | 2025.9.1 | python | MIT | [2d108b18fc](#text-2d108b18fc) |
+| [kernels](https://pypi.org/project/kernels/0.19.3/) | 0.19.3 | python | Apache-2.0 | none in the package; general text: [Apache-2.0](https://spdx.org/licenses/Apache-2.0.html) |
 | [keyring](https://pypi.org/project/keyring/25.7.0/) | 25.7.0 | python | MIT | [4b7a3c4bff](#text-4b7a3c4bff) |
-| [langchain-anthropic](https://pypi.org/project/langchain-anthropic/1.9.2/) | 1.9.2 | python | MIT | [5a4fb1f5e5](#text-5a4fb1f5e5) |
+| [langchain-anthropic](https://pypi.org/project/langchain-anthropic/1.9.3/) | 1.9.3 | python | MIT | [5a4fb1f5e5](#text-5a4fb1f5e5) |
 | [langchain-core](https://pypi.org/project/langchain-core/1.9.6/) | 1.9.6 | python | MIT | [e254d5abf0](#text-e254d5abf0) |
 | [langchain-ollama](https://pypi.org/project/langchain-ollama/1.2.0/) | 1.2.0 | python | MIT | [b15042e093](#text-b15042e093) |
 | [langchain-openai](https://pypi.org/project/langchain-openai/1.8.11/) | 1.8.11 | python | MIT | [5a4fb1f5e5](#text-5a4fb1f5e5) |
 | [langchain-protocol](https://pypi.org/project/langchain-protocol/0.0.22/) | 0.0.22 | python | MIT | [726ac2e128](#text-726ac2e128) |
 | [langcodes](https://pypi.org/project/langcodes/3.5.1/) | 3.5.1 | python | MIT | [703178c369](#text-703178c369) |
 | [langfuse](https://pypi.org/project/langfuse/5.3.0/) | 5.3.0 | python | MIT | [e9c02afeb5](#text-e9c02afeb5) |
-| [langgraph](https://pypi.org/project/langgraph/1.3.5/) | 1.3.5 | python | MIT | [b15042e093](#text-b15042e093) |
-| [langgraph-checkpoint](https://pypi.org/project/langgraph-checkpoint/4.4.1/) | 4.4.1 | python | MIT | [b15042e093](#text-b15042e093) |
+| [langgraph](https://pypi.org/project/langgraph/1.3.6/) | 1.3.6 | python | MIT | [b15042e093](#text-b15042e093) |
+| [langgraph-checkpoint](https://pypi.org/project/langgraph-checkpoint/4.4.2/) | 4.4.2 | python | MIT | [b15042e093](#text-b15042e093) |
 | [langgraph-prebuilt](https://pypi.org/project/langgraph-prebuilt/1.2.0/) | 1.2.0 | python | MIT | [b15042e093](#text-b15042e093) |
 | [langgraph-sdk](https://pypi.org/project/langgraph-sdk/0.4.17/) | 0.4.17 | python | MIT | [b15042e093](#text-b15042e093) |
-| [langsmith](https://pypi.org/project/langsmith/0.18.2/) | 0.18.2 | python | MIT | [3c893016d1](#text-3c893016d1) |
+| [langsmith](https://pypi.org/project/langsmith/0.18.3/) | 0.18.3 | python | MIT | [3c893016d1](#text-3c893016d1) |
 | [latex2mathml](https://pypi.org/project/latex2mathml/3.81.1/) | 3.81.1 | python | MIT | none in the package; general text: [MIT](https://spdx.org/licenses/MIT.html) |
 | [loose-envify](https://www.npmjs.com/package/loose-envify/v/1.4.0) | 1.4.0 | npm | MIT | [eea7cabed6](#text-eea7cabed6) |
 | [lxml](https://pypi.org/project/lxml/6.1.3/) | 6.1.3 | python | BSD-3-Clause | [7ba93437e4](#text-7ba93437e4) [ad8c603c45](#text-ad8c603c45) |
@@ -202,7 +205,7 @@ SOFTWARE.
 | [olefile](https://pypi.org/project/olefile/0.47/) | 0.47 | python | BSD | [73f4049fcd](#text-73f4049fcd) [aa7bf85605](#text-aa7bf85605) |
 | [ollama](https://pypi.org/project/ollama/0.6.5/) | 0.6.5 | python | MIT | [b4a1723d5a](#text-b4a1723d5a) |
 | [omegaconf](https://pypi.org/project/omegaconf/2.4.0/) | 2.4.0 | python | BSD-3-Clause | [8f579a234a](#text-8f579a234a) [bf869f56c1](#text-bf869f56c1) |
-| [openai](https://pypi.org/project/openai/3.74.1/) | 3.74.1 | python | Apache-2.0 | [39cbec708f](#text-39cbec708f) [d5fe83c6ad](#text-d5fe83c6ad) |
+| [openai](https://pypi.org/project/openai/3.76.1/) | 3.76.1 | python | Apache-2.0 | [39cbec708f](#text-39cbec708f) [d5fe83c6ad](#text-d5fe83c6ad) |
 | [openapi-pydantic](https://pypi.org/project/openapi-pydantic/0.6.0/) | 0.6.0 | python | MIT | [8a677461d7](#text-8a677461d7) |
 | [opencv-python-headless](https://pypi.org/project/opencv-python-headless/5.0.0.93/) | 5.0.0.93 | python | Apache 2.0 | [4e36a28b5e](#text-4e36a28b5e) [4260e4577f](#text-4260e4577f) |
 | [openpyxl](https://pypi.org/project/openpyxl/3.1.5/) | 3.1.5 | python | MIT | [59459f44b2](#text-59459f44b2) |
@@ -233,8 +236,8 @@ SOFTWARE.
 | [polyfactory](https://pypi.org/project/polyfactory/3.3.0/) | 3.3.0 | python | MIT | [02e41721a2](#text-02e41721a2) |
 | [protobuf](https://pypi.org/project/protobuf/7.37.1/) | 7.37.1 | python | BSD-3-Clause | [649737b58e](#text-649737b58e) |
 | [psutil](https://pypi.org/project/psutil/7.2.2/) | 7.2.2 | python | BSD-3-Clause | [93425ad297](#text-93425ad297) |
-| [psycopg](https://pypi.org/project/psycopg/3.3.10/) | 3.3.10 | python | LGPL-3.0-only | [690578875b](#text-690578875b) |
-| [psycopg-binary](https://pypi.org/project/psycopg-binary/3.3.10/) | 3.3.10 | python | LGPL-3.0-only | [690578875b](#text-690578875b) |
+| [psycopg](https://pypi.org/project/psycopg/3.3.11/) | 3.3.11 | python | LGPL-3.0-only | [690578875b](#text-690578875b) |
+| [psycopg-binary](https://pypi.org/project/psycopg-binary/3.3.11/) | 3.3.11 | python | LGPL-3.0-only | [690578875b](#text-690578875b) |
 | [psycopg-pool](https://pypi.org/project/psycopg-pool/3.3.4/) | 3.3.4 | python | LGPL-3.0-only | [690578875b](#text-690578875b) |
 | [py-key-value-aio](https://pypi.org/project/py-key-value-aio/0.4.6/) | 0.4.6 | python | Apache-2.0 | [362e44d1b9](#text-362e44d1b9) |
 | [pyclipper](https://pypi.org/project/pyclipper/1.4.0/) | 1.4.0 | python | MIT | [db096a17a6](#text-db096a17a6) |
@@ -255,6 +258,7 @@ SOFTWARE.
 | [python-dateutil](https://pypi.org/project/python-dateutil/2.9.0.post0/) | 2.9.0.post0 | python | Dual License | [780b923b29](#text-780b923b29) |
 | [python-docx](https://pypi.org/project/python-docx/1.2.0/) | 1.2.0 | python | MIT | [f6d435c1f9](#text-f6d435c1f9) |
 | [python-dotenv](https://pypi.org/project/python-dotenv/1.2.4/) | 1.2.4 | python | BSD-3-Clause | [d0aa32b5b3](#text-d0aa32b5b3) |
+| [python-dotenv](https://pypi.org/project/python-dotenv/1.2.5/) | 1.2.5 | python | BSD-3-Clause | [d0aa32b5b3](#text-d0aa32b5b3) |
 | [python-multipart](https://pypi.org/project/python-multipart/0.0.32/) | 0.0.32 | python | Apache-2.0 | [0ffddef9e4](#text-0ffddef9e4) |
 | [python-oxmsg](https://pypi.org/project/python-oxmsg/0.0.2/) | 0.0.2 | python | MIT | [3f3e8ce268](#text-3f3e8ce268) |
 | [python-pptx](https://pypi.org/project/python-pptx/1.0.2/) | 1.0.2 | python | MIT | [f6d435c1f9](#text-f6d435c1f9) |
@@ -271,7 +275,7 @@ SOFTWARE.
 | [redux](https://www.npmjs.com/package/redux/v/5.0.1) | 5.0.1 | npm | MIT | [fb956d4282](#text-fb956d4282) |
 | [redux-thunk](https://www.npmjs.com/package/redux-thunk/v/3.1.0) | 3.1.0 | npm | MIT | [fb956d4282](#text-fb956d4282) |
 | [referencing](https://pypi.org/project/referencing/0.37.0/) | 0.37.0 | python | MIT | [2d108b18fc](#text-2d108b18fc) |
-| [regex](https://pypi.org/project/regex/2026.12.19/) | 2026.12.19 | python | Apache-2.0 AND CNRI-Python | [4f6f91c0d0](#text-4f6f91c0d0) |
+| [regex](https://pypi.org/project/regex/2026.12.25/) | 2026.12.25 | python | Apache-2.0 AND CNRI-Python | [4f6f91c0d0](#text-4f6f91c0d0) |
 | [regex](https://pypi.org/project/regex/2026.9.29/) | 2026.9.29 | python | Apache-2.0 AND CNRI-Python | [4f6f91c0d0](#text-4f6f91c0d0) |
 | [requests](https://pypi.org/project/requests/2.34.2/) | 2.34.2 | python | Apache-2.0 | [09ae9bf188](#text-09ae9bf188) [4dded41b56](#text-4dded41b56) |
 | [requests-toolbelt](https://pypi.org/project/requests-toolbelt/1.0.0/) | 1.0.0 | python | Apache 2.0 | [ec183a6174](#text-ec183a6174) |
@@ -303,10 +307,11 @@ SOFTWARE.
 | [tiny-invariant](https://www.npmjs.com/package/tiny-invariant/v/1.3.3) | 1.3.3 | npm | MIT | [59e3181881](#text-59e3181881) |
 | [tokenizers](https://pypi.org/project/tokenizers/0.23.3/) | 0.23.3 | python | Apache Software License | none in the package |
 | [tomli](https://pypi.org/project/tomli/2.4.0/) | 2.4.0 | python | MIT | [dac5dd6340](#text-dac5dd6340) |
+| [tomlkit](https://pypi.org/project/tomlkit/0.15.3/) | 0.15.3 | python | MIT | [e536e29827](#text-e536e29827) |
 | [torch](https://pypi.org/project/torch/2.14.1%2Bcpu/) | 2.14.1+cpu | python | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND MIT | [12da0dc06f](#text-12da0dc06f) [cb22ad396e](#text-cb22ad396e) [47747181d7](#text-47747181d7) [ad502d2df0](#text-ad502d2df0) [1e85ec2a08](#text-1e85ec2a08) [248a6df590](#text-248a6df590) [2f1c31f107](#text-2f1c31f107) [19b0cfdb4b](#text-19b0cfdb4b) [9189cb8f22](#text-9189cb8f22) [b50ab3e6c6](#text-b50ab3e6c6) [0ffddef9e4](#text-0ffddef9e4) [a9cd423043](#text-a9cd423043) [a95a026906](#text-a95a026906) [eadbf0c96b](#text-eadbf0c96b) [4c334a14ab](#text-4c334a14ab) [997b11aeb4](#text-997b11aeb4) [f06d202bfa](#text-f06d202bfa) [3ea2a1b2c7](#text-3ea2a1b2c7) [f8c0d561e2](#text-f8c0d561e2) [3ef8378a92](#text-3ef8378a92) [602f0b2db9](#text-602f0b2db9) [5bae039af8](#text-5bae039af8) [bb8c5e3769](#text-bb8c5e3769) [1f17794ed0](#text-1f17794ed0) [908b16eeff](#text-908b16eeff) [0c50177d82](#text-0c50177d82) [4c2a1c28a4](#text-4c2a1c28a4) [5f7c00665c](#text-5f7c00665c) [2b23657b26](#text-2b23657b26) [59602319ab](#text-59602319ab) [4dfc9a33e4](#text-4dfc9a33e4) [408349b38d](#text-408349b38d) [1fad713a8d](#text-1fad713a8d) [86f795cc9f](#text-86f795cc9f) [458c1810d6](#text-458c1810d6) [4b37978f06](#text-4b37978f06) [2afba0ce47](#text-2afba0ce47) [a716c64fef](#text-a716c64fef) [649737b58e](#text-649737b58e) [f500d9c2c6](#text-f500d9c2c6) [af9e93fa7a](#text-af9e93fa7a) [fe78c06fe3](#text-fe78c06fe3) [f97cd4732e](#text-f97cd4732e) [a11e31474a](#text-a11e31474a) [a796d5730b](#text-a796d5730b) [9a407d10d2](#text-9a407d10d2) [9d700ba6de](#text-9d700ba6de) [f09ac81f01](#text-f09ac81f01) [eb7274a04d](#text-eb7274a04d) [4456c8e282](#text-4456c8e282) [59d8f0ba87](#text-59d8f0ba87) [13c6a3608f](#text-13c6a3608f) |
 | [torchvision](https://pypi.org/project/torchvision/0.29.1%2Bcpu/) | 0.29.1+cpu | python | BSD | [994fbcad61](#text-994fbcad61) |
 | [tqdm](https://pypi.org/project/tqdm/4.70.1/) | 4.70.1 | python | MPL-2.0 AND MIT | [00a68144c2](#text-00a68144c2) |
-| [transformers](https://pypi.org/project/transformers/5.19.0/) | 5.19.0 | python | Apache 2.0 License | [c1232a2aaf](#text-c1232a2aaf) |
+| [transformers](https://pypi.org/project/transformers/5.25.0/) | 5.25.0 | python | Apache 2.0 License | [c1232a2aaf](#text-c1232a2aaf) |
 | [tree-sitter](https://pypi.org/project/tree-sitter/0.26.0/) | 0.26.0 | python | MIT | [cc0064061a](#text-cc0064061a) |
 | [tree-sitter-c](https://pypi.org/project/tree-sitter-c/0.24.2/) | 0.24.2 | python | MIT | [27340badb1](#text-27340badb1) |
 | [tree-sitter-javascript](https://pypi.org/project/tree-sitter-javascript/0.25.0/) | 0.25.0 | python | MIT | [27340badb1](#text-27340badb1) |
@@ -455,7 +460,7 @@ Of @types/d3-array 3.2.2, @types/d3-color 3.1.3, @types/d3-ease 3.0.2, @types/d3
 
 ### Text 0ffddef9e4
 
-Of accelerate 1.15.0, doclang 0.11.0, fastmcp 3.4.10, googleapis-common-protos 1.76.0, hf-xet 1.7.0, huggingface-hub 1.33.0, jsonschema-path 0.5.0, mail-parser 4.8.0, meteorjson 3.13.0, opentelemetry-api 1.45.2, opentelemetry-api 1.46.2, opentelemetry-exporter-http-transport 0.67b2, opentelemetry-exporter-otlp-common 0.67b2, opentelemetry-exporter-otlp-proto-common 1.46.2, opentelemetry-exporter-otlp-proto-http 1.46.2, opentelemetry-proto 1.46.2, opentelemetry-sdk 1.46.2, opentelemetry-semantic-conventions 0.67b2, ormsgpack 1.13.1, pathable 0.6.0, python-multipart 0.0.32, safetensors 0.8.0, sniffio 1.3.1, tenacity 9.2.1, torch 2.14.1+cpu, tzdata 2026.5
+Of accelerate 1.15.0, doclang 0.11.0, fastmcp 3.4.10, googleapis-common-protos 1.76.0, hf-xet 1.8.2, huggingface-hub 2.8.0, jsonschema-path 0.5.0, mail-parser 4.8.0, meteorjson 3.13.0, opentelemetry-api 1.45.2, opentelemetry-api 1.46.2, opentelemetry-exporter-http-transport 0.67b2, opentelemetry-exporter-otlp-common 0.67b2, opentelemetry-exporter-otlp-proto-common 1.46.2, opentelemetry-exporter-otlp-proto-http 1.46.2, opentelemetry-proto 1.46.2, opentelemetry-sdk 1.46.2, opentelemetry-semantic-conventions 0.67b2, ormsgpack 1.13.1, pathable 0.6.0, python-multipart 0.0.32, safetensors 0.8.0, sniffio 1.3.1, tenacity 9.2.1, torch 2.14.1+cpu, tzdata 2026.5
 
 ~~~text
                                  Apache License
@@ -1146,7 +1151,7 @@ SOFTWARE.
 
 ### Text 6cd576e0ed
 
-Of anthropic 2.24.0
+Of anthropic 2.25.0
 
 ~~~text
                                  Apache License
@@ -1354,7 +1359,7 @@ Of anthropic 2.24.0
 
 ### Text 96d7ea6f0a
 
-Of anthropic 2.24.0
+Of anthropic 2.25.0
 
 ~~~text
 This repository changed its license from the MIT License to the Apache License, Version 2.0 (see LICENSE) in version 2.0.0. The MIT License below still applies to every version published under it, and to third-party contributions merged into this repository before the change.
@@ -1372,7 +1377,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ### Text d5fe83c6ad
 
-Of anthropic 2.24.0, openai 3.74.1
+Of anthropic 2.25.0, openai 3.76.1
 
 ~~~text
 Copyright © 2025, Karen Petrosyan.
@@ -1406,7 +1411,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### Text d6ff8841b0
 
-Of anthropic 2.24.0
+Of anthropic 2.25.0
 
 ~~~text
 # httpx_aiohttp (vendored)
@@ -1566,7 +1571,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### Text 690578875b
 
-Of autocommand 2.2.2, psycopg 3.3.10, psycopg-binary 3.3.10, psycopg-pool 3.3.4
+Of autocommand 2.2.2, psycopg 3.3.11, psycopg-binary 3.3.11, psycopg-pool 3.3.4
 
 ~~~text
 GNU LESSER GENERAL PUBLIC LICENSE
@@ -4002,7 +4007,7 @@ THE SOFTWARE.
 
 ### Text 886585583f
 
-Of fastapi 0.168.3, fastapi 0.168.4
+Of fastapi 0.168.3, fastapi 0.168.5
 
 ~~~text
 The MIT License (MIT)
@@ -4241,7 +4246,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### Text 51ab5ce951
 
-Of httpcore2 2.18.1
+Of httpcore2 2.18.1, httpcore2 2.18.2
 
 ~~~text
 Copyright © 2026 to present Pydantic Services Inc. and individual contributors.
@@ -4406,7 +4411,7 @@ SOFTWARE.
 
 ### Text 1cb363855d
 
-Of httpx2 2.18.1
+Of httpx2 2.18.1, httpx2 2.18.2
 
 ~~~text
 Copyright © 2026 to present Pydantic Services Inc. and individual contributors.
@@ -4814,7 +4819,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 ### Text 5223468d81
 
-Of jsonpointer 3.12
+Of jsonpointer 3.13
 
 ~~~text
 Stefan Kögl <stefan@skoegl.net>
@@ -4824,7 +4829,7 @@ Christopher J. White <chris@grierwhite.com>
 
 ### Text 5ff488cff7
 
-Of jsonpointer 3.12
+Of jsonpointer 3.13
 
 ~~~text
 Copyright (c) 2011 Stefan Kögl <stefan@skoegl.net>
@@ -4936,7 +4941,7 @@ THE SOFTWARE.
 
 ### Text 5a4fb1f5e5
 
-Of langchain-anthropic 1.9.2, langchain-openai 1.8.11
+Of langchain-anthropic 1.9.3, langchain-openai 1.8.11
 
 ~~~text
 MIT License
@@ -4992,7 +4997,7 @@ SOFTWARE.
 
 ### Text b15042e093
 
-Of langchain-ollama 1.2.0, langgraph 1.3.5, langgraph-checkpoint 4.4.1, langgraph-prebuilt 1.2.0, langgraph-sdk 0.4.17
+Of langchain-ollama 1.2.0, langgraph 1.3.6, langgraph-checkpoint 4.4.2, langgraph-prebuilt 1.2.0, langgraph-sdk 0.4.17
 
 ~~~text
 MIT License
@@ -5103,7 +5108,7 @@ SOFTWARE.
 
 ### Text 3c893016d1
 
-Of langsmith 0.18.2
+Of langsmith 0.18.3
 
 ~~~text
 Copyright 2026 langChain
@@ -7469,7 +7474,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### Text 39cbec708f
 
-Of openai 3.74.1
+Of openai 3.76.1
 
 ~~~text
                                  Apache License
@@ -16018,7 +16023,7 @@ THE SOFTWARE.
 
 ### Text d0aa32b5b3
 
-Of python-dotenv 1.2.4
+Of python-dotenv 1.2.4, python-dotenv 1.2.5
 
 ~~~text
 Copyright (c) 2014, Saurabh Kumar (python-dotenv), 2013, Ted Tieken (django-dotenv-rw), 2013, Jacob Kaplan-Moss (django-dotenv)
@@ -16659,7 +16664,7 @@ Of recharts 3.10.1
 
 ### Text 4f6f91c0d0
 
-Of regex 2026.12.19, regex 2026.9.29
+Of regex 2026.12.25, regex 2026.9.29
 
 ~~~text
 This work was derived from the 're' module of CPython 2.6 and CPython 3.1,
@@ -21524,6 +21529,33 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ~~~
 
+### Text e536e29827
+
+Of tomlkit 0.15.3
+
+~~~text
+Copyright (c) 2018 Sébastien Eustace
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+~~~
+
 ### Text 0c50177d82
 
 Of torch 2.14.1+cpu
@@ -24554,7 +24586,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### Text c1232a2aaf
 
-Of transformers 5.19.0
+Of transformers 5.25.0
 
 ~~~text
 Copyright 2018- The Hugging Face team. All rights reserved.
